@@ -3,3 +3,7 @@ build*/
 .DS_Store
 .vscode/
 .idea/
+
+# Reference papers and books: kept locally, not in git
+*.pdf
+*.epub

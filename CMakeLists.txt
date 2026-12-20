@@ -7,12 +7,12 @@ cmake_minimum_required(VERSION 3.22)
 # plugin code must be unique within your company: both are four characters.
 # PLUGIN_KIND is effect, instrument or midi-effect (see below).
 # ---------------------------------------------------------------------------
-set(PLUGIN_TARGET            "WebViewStarter")
-set(PLUGIN_PRODUCT_NAME      "WebView Starter")
-set(PLUGIN_COMPANY           "Example Company")
-set(PLUGIN_BUNDLE_ID         "com.example.webviewstarter")
-set(PLUGIN_MANUFACTURER_CODE "Exmp")
-set(PLUGIN_CODE              "Wvs1")
+set(PLUGIN_TARGET            "LoveIsAVerb")
+set(PLUGIN_PRODUCT_NAME      "Love Is A Verb")
+set(PLUGIN_COMPANY           "Sean Stapleton Doyle")
+set(PLUGIN_BUNDLE_ID         "com.seanstapletondoyle.loveisaverb")
+set(PLUGIN_MANUFACTURER_CODE "Ssdo")
+set(PLUGIN_CODE              "Liv1")
 set(PLUGIN_VERSION           "0.1.0")
 set(PLUGIN_KIND              "effect")
 

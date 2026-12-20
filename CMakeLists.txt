@@ -207,7 +207,9 @@ target_sources(PluginTests
         tests/InstrumentTests.cpp
         tests/MidiEffectTests.cpp
         tests/BindingTests.cpp
-        tests/ResourceTests.cpp)
+        tests/ResourceTests.cpp
+        tests/DspTests.cpp
+        tests/GranularTests.cpp)
 
 # The test app compiles the plugin's sources itself instead of linking the
 # plugin target: that target passes on plugin-only settings (such as
@@ -234,6 +236,6 @@ target_link_libraries(PluginTests
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
-foreach(category render bindings resources)
+foreach(category render bindings resources dsp)
     add_test(NAME ${category} COMMAND PluginTests ${category})
 endforeach()

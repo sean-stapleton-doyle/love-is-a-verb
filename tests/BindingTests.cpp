@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 3);
+            expectEquals (total, 20);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,20 +71,46 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 3);
+            expectEquals (info.size(), 20);
 
-            if (const auto* gain = findParameter (info, params::gain); gain != nullptr)
+            if (const auto* decay = findParameter (info, params::decay); decay != nullptr)
             {
-                expectEquals ((*gain)["kind"].toString(), juce::String ("slider"));
-                expectEquals ((float) (*gain)["min"], params::minGainDb);
-                expectEquals ((float) (*gain)["max"], params::maxGainDb);
-                expectWithinAbsoluteError ((float) (*gain)["def"], 0.0f, 1.0e-4f);
-                expectEquals ((*gain)["label"].toString(), juce::String ("dB"));
-                expectEquals ((*gain)["name"].toString(), juce::String ("Gain"));
+                expectEquals ((*decay)["kind"].toString(), juce::String ("slider"));
+                expectEquals ((float) (*decay)["min"], params::ranges::decay.min);
+                expectEquals ((float) (*decay)["max"], params::ranges::decay.max);
+                expectWithinAbsoluteError ((float) (*decay)["def"], params::ranges::decay.def, 1.0e-4f);
+                expectEquals ((*decay)["name"].toString(), juce::String ("Decay"));
             }
             else
             {
-                expect (false, "gain is missing");
+                expect (false, "decay is missing");
+            }
+
+            if (const auto* damping = findParameter (info, params::damping); damping != nullptr)
+            {
+                expectEquals ((*damping)["label"].toString(), juce::String ("Hz"));
+                expectWithinAbsoluteError ((float) (*damping)["def"], params::ranges::dampingHz.def, 1.0f);
+            }
+            else
+            {
+                expect (false, "damping is missing");
+            }
+
+            if (const auto* envelope = findParameter (info, params::grainEnvelope); envelope != nullptr)
+            {
+                expectEquals ((*envelope)["kind"].toString(), juce::String ("choice"));
+                const auto* choices = (*envelope)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == 4, "grainEnvelope has four choices");
+
+                if (choices != nullptr && choices->size() == 4)
+                {
+                    expectEquals ((*choices)[0].toString(), juce::String ("Gaussian"));
+                    expectEquals ((*choices)[3].toString(), juce::String ("Rexpodec"));
+                }
+            }
+            else
+            {
+                expect (false, "grainEnvelope is missing");
             }
 
             if (const auto* bypass = findParameter (info, params::bypass); bypass != nullptr)
@@ -95,24 +121,6 @@ public:
             else
             {
                 expect (false, "bypass is missing");
-            }
-
-            if (const auto* channels = findParameter (info, params::channels); channels != nullptr)
-            {
-                expectEquals ((*channels)["kind"].toString(), juce::String ("choice"));
-                const auto* choices = (*channels)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 3, "channels has three choices");
-
-                if (choices != nullptr && choices->size() == 3)
-                {
-                    expectEquals ((*choices)[0].toString(), juce::String ("Stereo"));
-                    expectEquals ((*choices)[1].toString(), juce::String ("Mono"));
-                    expectEquals ((*choices)[2].toString(), juce::String ("Swap"));
-                }
-            }
-            else
-            {
-                expect (false, "channels is missing");
             }
         }
     }

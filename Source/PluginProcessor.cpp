@@ -1,146 +1,191 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Parameters.h"
+#include "modes/Plates.h"
+#include "modes/PreDiffusers.h"
 
 namespace
 {
-    float gainFor (float decibels)
+    std::atomic<float>& valueOf (juce::AudioProcessorValueTreeState& state, const char* id)
     {
-        return juce::Decibels::decibelsToGain (decibels, params::minGainDb);
+        return *state.getRawParameterValue (id);
+    }
+
+    // The choices' stored indices are the liv::dsp enums' values.
+    static_assert (static_cast<int> (params::Timing::synchronous) == static_cast<int> (liv::dsp::Timing::synchronous));
+    static_assert (static_cast<int> (params::Timing::asynchronous) == static_cast<int> (liv::dsp::Timing::asynchronous));
+    static_assert (static_cast<int> (params::Envelope::gaussian) == static_cast<int> (liv::dsp::EnvelopeShape::gaussian));
+    static_assert (static_cast<int> (params::Envelope::tukey) == static_cast<int> (liv::dsp::EnvelopeShape::tukey));
+    static_assert (static_cast<int> (params::Envelope::expodec) == static_cast<int> (liv::dsp::EnvelopeShape::expodec));
+    static_assert (static_cast<int> (params::Envelope::rexpodec) == static_cast<int> (liv::dsp::EnvelopeShape::rexpodec));
+
+    template <typename Enum>
+    Enum choiceOf (const std::atomic<float>& value, Enum last)
+    {
+        return static_cast<Enum> (juce::jlimit (0, static_cast<int> (last), juce::roundToInt (value.load())));
     }
 }
 
 PluginProcessor::BusesProperties PluginProcessor::busesForKind()
 {
-    if constexpr (plugin::isMidiEffect)
-        return {};
-    else if constexpr (plugin::isInstrument)
-        return BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true);
-    else
-        return BusesProperties()
-            .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-            .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+    return BusesProperties()
+        .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+        .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
 PluginProcessor::PluginProcessor()
     : AudioProcessor (busesForKind()),
       state (*this, nullptr, "PARAMETERS", params::createLayout()),
-      gainDb (*state.getRawParameterValue (params::gain)),
-      bypassed (*state.getRawParameterValue (params::bypass)),
-      channelMode (*state.getRawParameterValue (params::channels))
+      values { valueOf (state, params::bypass),
+               valueOf (state, params::predelay),
+               valueOf (state, params::bandwidth),
+               valueOf (state, params::inputDiffusion),
+               valueOf (state, params::decay),
+               valueOf (state, params::damping),
+               valueOf (state, params::modulationDepth),
+               valueOf (state, params::modulationRate),
+               valueOf (state, params::size),
+               valueOf (state, params::mix),
+               valueOf (state, params::grainAmount),
+               valueOf (state, params::grainDuration),
+               valueOf (state, params::grainDensity),
+               valueOf (state, params::grainTiming),
+               valueOf (state, params::grainPosition),
+               valueOf (state, params::grainPositionSpray),
+               valueOf (state, params::grainPitch),
+               valueOf (state, params::grainPitchSpray),
+               valueOf (state, params::grainEnvelope),
+               valueOf (state, params::grainPanSpray) },
+      preDiffuser (liv::modes::granularPreDiffuser),
+      plate (liv::modes::dattorroPlate)
 {
 }
 
-void PluginProcessor::prepareToPlay (double sampleRate, int)
+liv::dsp::PlateSettings PluginProcessor::targetSettings() const
 {
-    gain.reset (sampleRate, 0.02);
-    gain.setCurrentAndTargetValue (gainFor (gainDb.load()));
-    synth.setCurrentPlaybackSampleRate (sampleRate);
+    liv::dsp::PlateSettings s;
+    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.bandwidth = liv::units::Hertz { values.bandwidth.load() };
+    s.inputDiffusion = values.inputDiffusion.load();
+    s.decay = values.decay.load();
+    s.damping = liv::units::Hertz { values.damping.load() };
+    s.modulationDepth = values.modulationDepth.load();
+    s.modulationRate = liv::units::Hertz { values.modulationRate.load() };
+    s.size = values.size.load();
+    return s;
+}
+
+liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
+{
+    liv::dsp::EmitterSettings s;
+    s.duration = liv::units::Seconds { values.grainDuration.load() / 1000.0 };
+    s.density = liv::units::Hertz { values.grainDensity.load() };
+    s.timing = choiceOf (values.grainTiming, liv::dsp::Timing::asynchronous);
+    s.position = liv::units::Seconds { values.grainPosition.load() / 1000.0 };
+    s.positionSpray = liv::units::Seconds { values.grainPositionSpray.load() / 1000.0 };
+    s.pitch = values.grainPitch.load();
+    s.pitchSpray = values.grainPitchSpray.load();
+    s.shape = choiceOf (values.grainEnvelope, liv::dsp::EnvelopeShape::rexpodec);
+    s.panSpray = values.grainPanSpray.load();
+    return s;
+}
+
+void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    preDiffuser.prepare ({ sampleRate, samplesPerBlock });
+    preDiffuser.set (grainSettings());
+    plate.prepare ({ sampleRate, samplesPerBlock });
+
+    smoothed = targetSettings();
+    smoothedValid = true;
+    plate.set (smoothed);
+
+    // One block's step towards a 50 ms time constant.
+    blockSmoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (samplesPerBlock) / (0.05 * sampleRate)));
+
+    mix.reset (sampleRate, 0.02);
+    mix.setCurrentAndTargetValue (values.mix.load());
+    grainAmount.reset (sampleRate, 0.02);
+    grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
+    wasBypassed = false;
 }
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    if constexpr (plugin::isMidiEffect)
-        return layouts.inputBuses.isEmpty() && layouts.outputBuses.isEmpty();
-    else if constexpr (plugin::isInstrument)
-        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
-    else
-        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
-            && layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet();
+    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
+        && layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet();
 }
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+double PluginProcessor::getTailLengthSeconds() const
+{
+    const auto decayTime = liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate, values.decay.load(), values.size.load());
+
+    // With grains on, input can reach the plate as late as the furthest
+    // source position plus a grain.
+    const auto grainDelayMs = values.grainAmount.load() > 0.0f
+        ? values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()
+        : 0.0f;
+
+    return decayTime.value + (values.predelay.load() + grainDelayMs) / 1000.0;
+}
+
+void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
 
-    if constexpr (plugin::isMidiEffect)
-    {
-        buffer.clear();
-        processMidi (midi);
-        return;
-    }
+    const auto numSamples = buffer.getNumSamples();
 
     for (auto channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
-        buffer.clear (channel, 0, buffer.getNumSamples());
+        buffer.clear (channel, 0, numSamples);
 
-    if constexpr (plugin::isInstrument)
+    if (values.bypass.load() >= 0.5f)
     {
-        // Render even when bypassed, so the voices follow note-ons and offs.
-        synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
-
-        if (bypassed.load() >= 0.5f)
-            buffer.clear();
-    }
-
-    processAudio (buffer);
-}
-
-void PluginProcessor::processMidi (juce::MidiBuffer& midi)
-{
-    if (bypassed.load() >= 0.5f)
-        return;
-
-    // Velocity 0 would turn a note-on into a note-off, so the lowest is 1.
-    const auto scale = gainFor (gainDb.load());
-    juce::MidiBuffer scaled;
-
-    for (const auto metadata : midi)
-    {
-        auto message = metadata.getMessage();
-
-        if (message.isNoteOn())
-            message.setVelocity (juce::jlimit (1.0f / 127.0f, 1.0f, message.getFloatVelocity() * scale));
-
-        scaled.addEvent (message, metadata.samplePosition);
-    }
-
-    midi.swapWith (scaled);
-}
-
-void PluginProcessor::processAudio (juce::AudioBuffer<float>& buffer)
-{
-    const auto numSamples = buffer.getNumSamples();
-    gain.setTargetValue (gainFor (gainDb.load()));
-
-    if (bypassed.load() >= 0.5f)
-    {
-        // Pass the input through untouched. The ramp jumps to the current
-        // gain, so un-bypassing doesn't fade from an old value.
-        gain.setCurrentAndTargetValue (gain.getTargetValue());
+        // Pass the input through untouched. Clear the tank once, so that
+        // un-bypassing doesn't bring back an old tail.
+        if (! wasBypassed)
+        {
+            preDiffuser.reset();
+            plate.reset();
+        }
+        wasBypassed = true;
+        mix.setCurrentAndTargetValue (values.mix.load());
+        grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
     }
     else if (buffer.getNumChannels() >= 2)
     {
+        wasBypassed = false;
+
+        const auto target = targetSettings();
+        const auto k = static_cast<double> (blockSmoothing);
+        const auto toward = [k] (auto from, auto to) { return static_cast<decltype (from)> (from + k * (to - from)); };
+
+        smoothed.predelay.value = toward (smoothed.predelay.value, target.predelay.value);
+        smoothed.bandwidth.value = toward (smoothed.bandwidth.value, target.bandwidth.value);
+        smoothed.inputDiffusion = toward (smoothed.inputDiffusion, target.inputDiffusion);
+        smoothed.decay = toward (smoothed.decay, target.decay);
+        smoothed.damping.value = toward (smoothed.damping.value, target.damping.value);
+        smoothed.modulationDepth = toward (smoothed.modulationDepth, target.modulationDepth);
+        smoothed.modulationRate = target.modulationRate;
+        smoothed.size = target.size;
+        plate.set (smoothed);
+
+        mix.setTargetValue (values.mix.load());
+        grainAmount.setTargetValue (values.grainAmount.load());
+        preDiffuser.set (grainSettings());
+
         auto* left = buffer.getWritePointer (0);
         auto* right = buffer.getWritePointer (1);
 
-        switch (static_cast<params::Channels> (juce::roundToInt (channelMode.load())))
+        for (int i = 0; i < numSamples; ++i)
         {
-            case params::Channels::stereo:
-                break;
+            // The plate's input is mono: the pre-diffuser works on the sum.
+            const auto mono = preDiffuser.process (0.5f * (left[i] + right[i]), grainAmount.getNextValue());
+            float wetLeft = 0.0f, wetRight = 0.0f;
+            plate.processMono (mono, wetLeft, wetRight);
 
-            case params::Channels::mono:
-                for (int i = 0; i < numSamples; ++i)
-                    left[i] = right[i] = 0.5f * (left[i] + right[i]);
-                break;
-
-            case params::Channels::swap:
-                for (int i = 0; i < numSamples; ++i)
-                    std::swap (left[i], right[i]);
-                break;
-        }
-
-        if (gain.isSmoothing())
-        {
-            for (int i = 0; i < numSamples; ++i)
-            {
-                const auto g = gain.getNextValue();
-                left[i] *= g;
-                right[i] *= g;
-            }
-        }
-        else
-        {
-            buffer.applyGain (gain.getTargetValue());
+            const auto m = mix.getNextValue();
+            left[i] = (1.0f - m) * left[i] + m * wetLeft;
+            right[i] = (1.0f - m) * right[i] + m * wetRight;
         }
     }
 

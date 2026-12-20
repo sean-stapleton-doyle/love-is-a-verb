@@ -23,8 +23,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int defaultWidth = 480;
-    static constexpr int defaultHeight = 320;
+    static constexpr int defaultWidth = 800;
+    static constexpr int defaultHeight = 580;
 
 private:
     // Sends the output peaks to the page's meter, about 30 times a second.

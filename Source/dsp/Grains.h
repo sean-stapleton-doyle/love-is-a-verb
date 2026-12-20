@@ -1,0 +1,254 @@
+#pragma once
+
+#include "Concepts.h"
+#include "DelayLine.h"
+#include "Envelopes.h"
+#include "Random.h"
+#include "Units.h"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+
+// Grains, the emitter that births them and the cloud that holds them
+// (docs/domain-model.md, "Granular" and "The granular pre-diffuser").
+//
+// A grain is a transient, enveloped, moving read of a delay line, the history.
+// Times here are in samples at the current rate; EmitterSettings holds them in
+// seconds and the emitter converts.
+
+namespace liv::dsp
+{
+    // What the emitter decides for one grain.
+    struct GrainSpec
+    {
+        double position = 0.0;  // source position: samples behind the write head at onset
+        int length = 2;         // duration in samples, at least 2
+        double rate = 1.0;      // playback rate; 1 is the original pitch
+        float pan = 0.0f;       // -1 left .. 1 right
+        EnvelopeShape shape = EnvelopeShape::tukey;
+    };
+
+    // The read invariants. A grain born p samples behind the write head and
+    // read at rate r is, n samples later, p + n·(1 − r) samples behind it. Over
+    // its life that read must stay at or after the interpolator's minimum delay
+    // (it can't read the future: p ≥ (r − 1)·d + minimum) and inside the
+    // history (max (p, p + (1 − r)·d) ≤ capacity).
+    template <Interpolator I>
+    constexpr bool readsInside (const GrainSpec& g, double historyCapacity)
+    {
+        const auto end = g.position + static_cast<double> (g.length) * (1.0 - g.rate);
+        return g.length >= 2
+            && std::min (g.position, end) >= I::minimumDelay
+            && std::max (g.position, end) <= historyCapacity;
+    }
+
+    class Grain
+    {
+    public:
+        void start (const GrainSpec& spec, const EnvelopeTable& table)
+        {
+            delay = spec.position;
+            step = 1.0 - spec.rate;
+            length = spec.length;
+            age = 0;
+            envelope = &table;
+
+            // Equal-power pan.
+            const auto angle = (std::clamp (spec.pan, -1.0f, 1.0f) + 1.0f) * 0.25f * std::numbers::pi_v<float>;
+            leftGain = std::cos (angle);
+            rightGain = std::sin (angle);
+        }
+
+        bool finished() const { return age >= length; }
+
+        // Adds this sample of the grain to left and right, then moves on.
+        template <Interpolator I>
+        void process (const DelayLine& history, float& left, float& right)
+        {
+            // The first and last samples land on the envelope's zeros.
+            const auto phase = static_cast<float> (age) / static_cast<float> (length - 1);
+            const auto x = envelope->at (phase) * history.read<I> (delay);
+            left += leftGain * x;
+            right += rightGain * x;
+            delay += step;
+            ++age;
+        }
+
+    private:
+        double delay = 0.0;
+        double step = 0.0;
+        int length = 0;
+        int age = 0;
+        const EnvelopeTable* envelope = nullptr;
+        float leftGain = 0.0f;
+        float rightGain = 0.0f;
+    };
+
+    enum class Timing { synchronous, asynchronous };
+
+    struct EmitterSettings
+    {
+        units::Seconds duration { 0.04 };
+        units::Hertz density { 50.0 };
+        Timing timing = Timing::asynchronous;
+        units::Seconds position { 0.05 };
+        units::Seconds positionSpray { 0.02 };
+        float pitch = 0.0f;       // semitones
+        float pitchSpray = 0.0f;  // semitones
+        EnvelopeShape shape = EnvelopeShape::tukey;
+        float panSpray = 0.5f;    // 0 .. 1
+    };
+
+    // Decides when grains are born and draws each one's parameters. Spray is
+    // a uniform spread of ± the spray around the set value. A drawn position
+    // is moved as little as needed to keep the read invariants; a grain that
+    // can't keep them at any position is refused and counted.
+    template <Interpolator I = interpolation::Cubic>
+    class Emitter
+    {
+    public:
+        void prepare (const ProcessContext& context, units::Samples historyCapacity)
+        {
+            sampleRate = context.sampleRate;
+            capacity = historyCapacity.value;
+            reset();
+        }
+
+        void reset (std::uint64_t seed = Random::defaultSeed)
+        {
+            random.reseed (seed);
+            countdown = 0.0;
+            refusals = 0;
+        }
+
+        void set (const EmitterSettings& s) { settings = s; }
+
+        // Call once per sample. Returns true when a grain is born on this
+        // sample, with its parameters in spec.
+        bool next (GrainSpec& spec)
+        {
+            countdown -= 1.0;
+            if (countdown > 0.0)
+                return false;
+
+            countdown += interval();
+            return draw (spec);
+        }
+
+        std::uint64_t refused() const { return refusals; }
+
+    private:
+        double interval()
+        {
+            const auto mean = sampleRate / std::max (settings.density.value, 1.0e-3);
+            return settings.timing == Timing::synchronous ? mean : random.exponential (mean);
+        }
+
+        bool draw (GrainSpec& spec)
+        {
+            const auto length = std::max (2, static_cast<int> (std::lround (settings.duration.value * sampleRate)));
+            const auto semitones = static_cast<double> (settings.pitch) + static_cast<double> (settings.pitchSpray) * random.bipolar();
+            const auto rate = std::exp2 (semitones / 12.0);
+            const auto travel = static_cast<double> (length) * (1.0 - rate);   // change in delay over the life
+
+            // Earliest and latest onset positions that keep the whole read
+            // inside, a thousandth of a sample in from each bound so that
+            // rounding can't take the last read past it.
+            constexpr double margin = 1.0e-3;
+            const auto lowest = I::minimumDelay + std::max (0.0, -travel) + margin;
+            const auto highest = capacity - std::max (0.0, travel) - margin;
+
+            const auto wanted = (settings.position.value + settings.positionSpray.value * random.bipolar()) * sampleRate;
+            const auto pan = static_cast<float> (static_cast<double> (settings.panSpray) * random.bipolar());
+
+            if (lowest > highest)
+            {
+                ++refusals;
+                return false;
+            }
+
+            spec.position = std::clamp (wanted, lowest, highest);
+            spec.length = length;
+            spec.rate = rate;
+            spec.pan = pan;
+            spec.shape = settings.shape;
+            assert (readsInside<I> (spec, capacity));
+            return true;
+        }
+
+        EmitterSettings settings;
+        Random random;
+        double sampleRate = 48000.0;
+        double capacity = 0.0;
+        double countdown = 0.0;
+        std::uint64_t refusals = 0;
+    };
+
+    // The live grains, at most Capacity of them. When the cloud is full a new
+    // grain is dropped and counted: a live grain is never cut off, because
+    // that clicks. Finished grains leave by swapping with the last live one,
+    // so processing costs only the live grains.
+    template <std::size_t Capacity, Interpolator I = interpolation::Cubic>
+    class Cloud
+    {
+    public:
+        static constexpr std::size_t capacity = Capacity;
+
+        // Builds the envelope tables: not on the audio thread.
+        explicit Cloud (const EnvelopeShapes& shapes = {})
+        {
+            for (std::size_t i = 0; i < envelopeShapeCount; ++i)
+                tables[i] = tableFor (static_cast<EnvelopeShape> (i), shapes);
+        }
+
+        void reset()
+        {
+            live = 0;
+            drops = 0;
+        }
+
+        bool spawn (const GrainSpec& spec)
+        {
+            if (live == Capacity)
+            {
+                ++drops;
+                return false;
+            }
+
+            grains[live++].start (spec, tables[static_cast<std::size_t> (spec.shape)]);
+            return true;
+        }
+
+        // The sum of the live grains for this sample. Read, then write: call
+        // before writing this sample's input to the history.
+        void process (const DelayLine& history, float& left, float& right)
+        {
+            left = 0.0f;
+            right = 0.0f;
+
+            for (std::size_t i = 0; i < live;)
+            {
+                grains[i].template process<I> (history, left, right);
+
+                if (grains[i].finished())
+                    grains[i] = grains[--live];
+                else
+                    ++i;
+            }
+        }
+
+        std::size_t liveCount() const { return live; }
+        std::uint64_t dropped() const { return drops; }
+
+    private:
+        std::array<Grain, Capacity> grains {};
+        std::array<EnvelopeTable, envelopeShapeCount> tables {};
+        std::size_t live = 0;
+        std::uint64_t drops = 0;
+    };
+}

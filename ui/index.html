@@ -13,21 +13,122 @@
       </header>
 
       <section class="controls">
-        <div class="control">
-          <div class="knob" role="slider" data-param="gain"></div>
-          <label>Gain</label>
-          <output data-param-value="gain">0.0 dB</output>
-        </div>
+        <fieldset class="group">
+          <legend>Input</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="predelay"></div>
+            <label>Predelay</label>
+            <output data-param-value="predelay"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="bandwidth"></div>
+            <label>Bandwidth</label>
+            <output data-param-value="bandwidth"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="inputDiffusion"></div>
+            <label>Diffusion</label>
+            <output data-param-value="inputDiffusion"></output>
+          </div>
+        </fieldset>
 
-        <div class="control">
-          <select data-param="channels" aria-label="Channels"></select>
-          <label>Channels</label>
-        </div>
+        <fieldset class="group">
+          <legend>Tank</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="decay"></div>
+            <label>Decay</label>
+            <output data-param-value="decay"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="damping"></div>
+            <label>Damping</label>
+            <output data-param-value="damping"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="size"></div>
+            <label>Size</label>
+            <output data-param-value="size"></output>
+          </div>
+        </fieldset>
 
-        <div class="meter" aria-label="Output level">
-          <div class="bar" id="meter-left"></div>
-          <div class="bar" id="meter-right"></div>
-        </div>
+        <fieldset class="group">
+          <legend>Modulation</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="modulationDepth"></div>
+            <label>Depth</label>
+            <output data-param-value="modulationDepth"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="modulationRate"></div>
+            <label>Rate</label>
+            <output data-param-value="modulationRate"></output>
+          </div>
+        </fieldset>
+
+        <fieldset class="group grains">
+          <legend>Grains</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainAmount"></div>
+            <label>Amount</label>
+            <output data-param-value="grainAmount"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainDuration"></div>
+            <label>Duration</label>
+            <output data-param-value="grainDuration"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainDensity"></div>
+            <label>Density</label>
+            <output data-param-value="grainDensity"></output>
+          </div>
+          <div class="control">
+            <select data-param="grainTiming" aria-label="Grain timing"></select>
+            <label>Timing</label>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainPosition"></div>
+            <label>Position</label>
+            <output data-param-value="grainPosition"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainPositionSpray"></div>
+            <label>Pos. spray</label>
+            <output data-param-value="grainPositionSpray"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainPitch"></div>
+            <label>Pitch</label>
+            <output data-param-value="grainPitch"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainPitchSpray"></div>
+            <label>Pitch spray</label>
+            <output data-param-value="grainPitchSpray"></output>
+          </div>
+          <div class="control">
+            <select data-param="grainEnvelope" aria-label="Grain envelope"></select>
+            <label>Envelope</label>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="grainPanSpray"></div>
+            <label>Pan spray</label>
+            <output data-param-value="grainPanSpray"></output>
+          </div>
+        </fieldset>
+
+        <fieldset class="group">
+          <legend>Output</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="mix"></div>
+            <label>Mix</label>
+            <output data-param-value="mix"></output>
+          </div>
+          <div class="meter" aria-label="Output level">
+            <div class="bar" id="meter-left"></div>
+            <div class="bar" id="meter-right"></div>
+          </div>
+        </fieldset>
       </section>
 
       <p class="notice">Not running inside the plugin: the controls aren't connected.</p>

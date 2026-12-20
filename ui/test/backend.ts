@@ -2,23 +2,61 @@
 // without the plugin. Import it before anything from src/: JUCE's bridge
 // reads window.__JUCE__ when it loads.
 //
-// It answers getParameterInfo with the example plugin's parameters, answers
+// It answers getParameterInfo with the plugin's parameters, answers
 // each relay's first request with a value, and records every event the page
 // sends.
 
 import type { ParameterInfo } from '../src/params'
 
+/** The skew JUCE's setSkewForCentre gives a range. */
+function skewFor(min: number, max: number, centre: number): number {
+  return Math.log(0.5) / Math.log((centre - min) / (max - min))
+}
+
+const frequencySkew = skewFor(1000, 20000, 4500)
+
 export const parameters: ParameterInfo[] = [
-  { id: 'gain', name: 'Gain', kind: 'slider', min: -60, max: 12, skew: 1, interval: 0.1, def: 0, label: 'dB' },
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
+  { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
+  { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
+  { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
+  { id: 'decay', name: 'Decay', kind: 'slider', min: 0, max: 0.99, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'damping', name: 'Damping', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 18000, label: 'Hz' },
+  { id: 'modulationDepth', name: 'Modulation depth', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'modulationRate', name: 'Modulation rate', kind: 'slider', min: 0.1, max: 4, skew: 1, interval: 0.01, def: 1, label: 'Hz' },
+  { id: 'size', name: 'Size', kind: 'slider', min: 0.5, max: 1.5, skew: 1, interval: 0.001, def: 1, label: '' },
+  { id: 'mix', name: 'Mix', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'grainAmount', name: 'Grain amount', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0, label: '' },
+  { id: 'grainDuration', name: 'Grain duration', kind: 'slider', min: 5, max: 200, skew: skewFor(5, 200, 40), interval: 0.1, def: 40, label: 'ms' },
+  { id: 'grainDensity', name: 'Grain density', kind: 'slider', min: 1, max: 200, skew: skewFor(1, 200, 30), interval: 0.1, def: 50, label: 'Hz' },
   {
-    id: 'channels', name: 'Channels', kind: 'choice', min: 0, max: 2, skew: 1, interval: 1, def: 0, label: '',
-    choices: ['Stereo', 'Mono', 'Swap'],
+    id: 'grainTiming', name: 'Grain timing', kind: 'choice', min: 0, max: 1, skew: 1, interval: 1, def: 1, label: '',
+    choices: ['Synchronous', 'Asynchronous'],
   },
+  { id: 'grainPosition', name: 'Grain position', kind: 'slider', min: 0, max: 1000, skew: skewFor(0, 1000, 200), interval: 0.1, def: 50, label: 'ms' },
+  { id: 'grainPositionSpray', name: 'Grain position spray', kind: 'slider', min: 0, max: 1000, skew: skewFor(0, 1000, 200), interval: 0.1, def: 20, label: 'ms' },
+  { id: 'grainPitch', name: 'Grain pitch', kind: 'slider', min: -12, max: 12, skew: 1, interval: 0.01, def: 0, label: 'st' },
+  { id: 'grainPitchSpray', name: 'Grain pitch spray', kind: 'slider', min: 0, max: 12, skew: 1, interval: 0.01, def: 0, label: 'st' },
+  {
+    id: 'grainEnvelope', name: 'Grain envelope', kind: 'choice', min: 0, max: 3, skew: 1, interval: 1, def: 1, label: '',
+    choices: ['Gaussian', 'Tukey', 'Expodec', 'Rexpodec'],
+  },
+  { id: 'grainPanSpray', name: 'Grain pan spray', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
 ]
 
-/** The values each relay reports first: gain -6 dB, bypass off, channels Mono. */
-export const initialValues = { gain: -6, bypass: false, channels: 0.5 }
+/**
+ * The values each relay reports first: the defaults, except decay 0.7, damping off and mix 50 %.
+ * A choice relay reports its index normalised to 0..1.
+ */
+export const initialValues: Record<string, number | boolean> = {
+  ...Object.fromEntries(parameters.map((p) => [
+    p.id,
+    p.kind === 'toggle' ? p.def !== 0 : p.kind === 'choice' ? p.def / p.max : p.def,
+  ])),
+  decay: 0.7,
+  damping: 20000,
+  mix: 0.5,
+}
 
 /** Every event the page sent, as [event ID, payload]. */
 export const sent: [string, Record<string, unknown>][] = []
@@ -31,7 +69,7 @@ export function fire(eventId: string, payload: unknown): void {
   for (const listener of listeners.get(eventId) ?? []) listener(payload)
 }
 
-/** The events the page sent for one relay, such as "__juce__slidergain". */
+/** The events the page sent for one relay, such as "__juce__sliderdecay". */
 export function sentTo(eventId: string): Record<string, unknown>[] {
   return sent.filter(([id]) => id === eventId).map(([, payload]) => payload)
 }
@@ -44,17 +82,19 @@ function respond(eventId: string, payload: Record<string, unknown>): void {
 
   if (payload.eventType !== 'requestInitialUpdate') return
 
-  if (eventId === '__juce__slidergain') {
-    fire(eventId, {
-      eventType: 'propertiesChanged', start: -60, end: 12, skew: 1, name: 'Gain', label: 'dB',
-      numSteps: 721, interval: 0.1, parameterIndex: 0,
-    })
-    fire(eventId, { eventType: 'valueChanged', value: initialValues.gain })
-  } else if (eventId === '__juce__togglebypass') {
-    fire(eventId, { eventType: 'valueChanged', value: initialValues.bypass })
-  } else if (eventId === '__juce__comboBoxchannels') {
-    fire(eventId, { eventType: 'propertiesChanged', name: 'Channels', parameterIndex: 2, choices: ['Stereo', 'Mono', 'Swap'] })
-    fire(eventId, { eventType: 'valueChanged', value: initialValues.channels })
+  for (const p of parameters) {
+    if (p.kind === 'slider' && eventId === `__juce__slider${p.id}`) {
+      fire(eventId, {
+        eventType: 'propertiesChanged', start: p.min, end: p.max, skew: p.skew, name: p.name, label: p.label,
+        numSteps: Math.round((p.max - p.min) / p.interval) + 1, interval: p.interval, parameterIndex: parameters.indexOf(p),
+      })
+      fire(eventId, { eventType: 'valueChanged', value: initialValues[p.id] })
+    } else if (p.kind === 'toggle' && eventId === `__juce__toggle${p.id}`) {
+      fire(eventId, { eventType: 'valueChanged', value: initialValues[p.id] })
+    } else if (p.kind === 'choice' && eventId === `__juce__comboBox${p.id}`) {
+      fire(eventId, { eventType: 'propertiesChanged', name: p.name, parameterIndex: parameters.indexOf(p), choices: p.choices })
+      fire(eventId, { eventType: 'valueChanged', value: initialValues[p.id] })
+    }
   }
 }
 
@@ -62,9 +102,9 @@ window.__JUCE__ = {
   initialisationData: {
     __juce__platform: ['macos'],
     __juce__functions: ['getParameterInfo'],
-    __juce__sliders: ['gain'],
-    __juce__toggles: ['bypass'],
-    __juce__comboBoxes: ['channels'],
+    __juce__sliders: parameters.filter((p) => p.kind === 'slider').map((p) => p.id),
+    __juce__toggles: parameters.filter((p) => p.kind === 'toggle').map((p) => p.id),
+    __juce__comboBoxes: parameters.filter((p) => p.kind === 'choice').map((p) => p.id),
   },
   backend: {
     addEventListener(eventId, fn) {

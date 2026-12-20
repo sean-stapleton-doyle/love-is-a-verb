@@ -1,6 +1,30 @@
 import './style.css'
 import { bindMeter } from './meter'
-import { bindParameters, defaultFormat, hasBackend } from './params'
+import { bindParameters, hasBackend, type Formatter } from './params'
+
+const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
+const hertz: Formatter = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} kHz` : `${String(Math.round(value))} Hz`)
+
+/** How each parameter's value reads on the page, by parameter ID (see Source/Parameters.h). */
+export const formats: Record<string, Formatter> = {
+  predelay: (value) => `${String(Math.round(value))} ms`,
+  bandwidth: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
+  inputDiffusion: percent,
+  decay: (value) => value.toFixed(2),
+  damping: (value, info) => (value >= info.max ? 'off' : hertz(value, info)),
+  size: (value) => `${value.toFixed(2)}×`,
+  modulationDepth: percent,
+  modulationRate: (value) => `${value.toFixed(2)} Hz`,
+  mix: percent,
+  grainAmount: percent,
+  grainDuration: (value) => `${value.toFixed(1)} ms`,
+  grainDensity: (value) => `${value.toFixed(1)} /s`,
+  grainPosition: (value) => `${String(Math.round(value))} ms`,
+  grainPositionSpray: (value) => `±${String(Math.round(value))} ms`,
+  grainPitch: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
+  grainPitchSpray: (value) => `±${value.toFixed(2)} st`,
+  grainPanSpray: percent,
+}
 
 function element(selector: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(selector)
@@ -17,12 +41,7 @@ async function start(): Promise<void> {
 
   bindMeter(element('#meter-left'), element('#meter-right'))
 
-  await bindParameters(document, {
-    format: {
-      // The lowest gain is silence (see Source/Parameters.h).
-      gain: (value, info) => (value <= info.min ? '-inf dB' : defaultFormat(value, info)),
-    },
-  })
+  await bindParameters(document, { format: formats })
 }
 
 start().catch((error: unknown) => {

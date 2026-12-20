@@ -1,9 +1,10 @@
 # Agent guide
 
-This repo is a template for a JUCE 8 audio plugin (VST3, AU, Standalone) whose
-editor is a web page: TypeScript and Vite in `ui/`, embedded in the plugin and
-bound to its parameters through JUCE's WebView relays. The example plugin has
-three parameters (`gain`, `bypass`, `channels`) and an output meter.
+Love Is A Verb is a JUCE 8 reverb effect (VST3, AU, Standalone), made from a
+template whose editor is a web page: TypeScript and Vite in `ui/`, embedded in
+the plugin and bound to its parameters through JUCE's WebView relays. The
+reverb's code follows the domain model in `docs/domain-model.md`: plain C++ in
+`Source/dsp/` and `Source/modes/`, with `PluginProcessor` as the adapter.
 
 ## Is this a fresh copy?
 
@@ -39,7 +40,8 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/SineSynth.cpp` | The example instrument's voices |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate |
+| `Source/modes/` | Mode descriptions: data only, checked at compile time |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider |
 | `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `meter.ts`, `style.css` |

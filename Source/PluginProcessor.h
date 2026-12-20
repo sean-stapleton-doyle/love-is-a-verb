@@ -2,24 +2,25 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PeakMeter.h"
-#include "SineSynth.h"
+#include "dsp/Plate.h"
+#include "dsp/PreDiffuser.h"
 
 //==============================================================================
-// The example plugin. PLUGIN_KIND in CMakeLists.txt picks what it is, through
-// JUCE's JucePlugin_IsSynth and JucePlugin_IsMidiEffect macros:
+// Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
+// "Layers"). It reads the parameters once per block, turns them into
+// settings, runs the pre-diffuser into the plate and mixes the plate with the
+// dry input.
 //
-//   effect       stereo gain, with stereo, mono or swapped channels
-//   instrument   a sine synth, then the same gain and channels
-//   midi-effect  passes MIDI through, scaling note velocities by the gain
-//
-// Bypass passes an effect's audio and a MIDI effect's MIDI through unchanged,
-// and silences an instrument. Replace processBlock with your own processing.
+// The template this came from supports instruments and MIDI effects too; this
+// plugin is an effect only (PLUGIN_KIND effect).
 //==============================================================================
 namespace plugin
 {
     inline constexpr bool isInstrument = JucePlugin_IsSynth != 0;
     inline constexpr bool isMidiEffect = JucePlugin_IsMidiEffect != 0;
     inline constexpr bool isEffect = ! isInstrument && ! isMidiEffect;
+
+    static_assert (isEffect, "Love Is A Verb is an effect: set PLUGIN_KIND to effect");
 }
 
 class PluginProcessor : public juce::AudioProcessor
@@ -40,7 +41,7 @@ public:
     bool acceptsMidi() const override { return JucePlugin_WantsMidiInput != 0; }
     bool producesMidi() const override { return JucePlugin_ProducesMidiOutput != 0; }
     bool isMidiEffect() const override { return plugin::isMidiEffect; }
-    double getTailLengthSeconds() const override { return plugin::isInstrument ? plugin::SineSynth::releaseSeconds : 0.0; }
+    double getTailLengthSeconds() const override;
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -59,22 +60,53 @@ public:
 
 private:
     static BusesProperties busesForKind();
-    void processAudio (juce::AudioBuffer<float>&);
-    void processMidi (juce::MidiBuffer&);
+    liv::dsp::PlateSettings targetSettings() const;
+    liv::dsp::EmitterSettings grainSettings() const;
 
     juce::AudioProcessorValueTreeState state;
 
-    std::atomic<float>& gainDb;
-    std::atomic<float>& bypassed;
-    std::atomic<float>& channelMode;
+    struct ParameterValues
+    {
+        std::atomic<float>& bypass;
+        std::atomic<float>& predelay;
+        std::atomic<float>& bandwidth;
+        std::atomic<float>& inputDiffusion;
+        std::atomic<float>& decay;
+        std::atomic<float>& damping;
+        std::atomic<float>& modulationDepth;
+        std::atomic<float>& modulationRate;
+        std::atomic<float>& size;
+        std::atomic<float>& mix;
+        std::atomic<float>& grainAmount;
+        std::atomic<float>& grainDuration;
+        std::atomic<float>& grainDensity;
+        std::atomic<float>& grainTiming;
+        std::atomic<float>& grainPosition;
+        std::atomic<float>& grainPositionSpray;
+        std::atomic<float>& grainPitch;
+        std::atomic<float>& grainPitchSpray;
+        std::atomic<float>& grainEnvelope;
+        std::atomic<float>& grainPanSpray;
+    };
 
-    // Ramps gain changes over 20 ms, so moving the knob doesn't click.
-    juce::SmoothedValue<float> gain;
+    ParameterValues values;
+
+    liv::dsp::PreDiffuser preDiffuser;
+    liv::dsp::Plate plate;
+
+    // Settings move towards their targets once per block (50 ms time
+    // constant), so decay and damping changes don't zipper.
+    liv::dsp::PlateSettings smoothed;
+    bool smoothedValid = false;
+    float blockSmoothing = 1.0f;
+
+    // Mix and Grain amount are ramped per sample.
+    juce::SmoothedValue<float> mix;
+    juce::SmoothedValue<float> grainAmount;
+
+    bool wasBypassed = false;
 
     plugin::PeakMeter outputMeter;
-
-    // Used only when the plugin is an instrument.
-    plugin::SineSynth synth;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

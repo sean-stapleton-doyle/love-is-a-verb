@@ -1,0 +1,338 @@
+# Domain model: reverb and granular processing
+
+Dec 20, 2026 · draft for review
+
+## Goal
+
+Model the reverb and granular domain in code, in the vocabulary the literature uses, so that each reverb mode is a description written in that vocabulary, not a new piece of hand-written DSP. The first two features built on the model are:
+
+1. **The plate**, after Dattorro's tank ([Reverb_Design_Research.md](Reverb_Design_Research.md), "Griesinger and Dattorro").
+2. **The granular pre-diffuser**: grains read from the input's recent history, fed into the plate's input.
+
+The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Research.md). This document defines the terms, the types and the rules; it does not repeat the research.
+
+### In scope
+
+- The glossary: each term, its meaning, its unit and the names the literature uses for it.
+- The layers of the code and the rule for what may depend on what.
+- The C++ concepts that name each role.
+- The descriptions of the plate and the pre-diffuser.
+- What makes each piece done.
+
+### Out of scope for now
+
+- Other modes (halls, rooms, FDN tanks). The model has to allow them, and the [Extension check](#extension-check) shows that it does, but none is built.
+- Era colour. The model keeps every time in seconds so that a tank can later run at 20 or 32 kHz, but no era profile is built.
+- The page's design beyond a control for each new parameter.
+- Granular synthesis from stored files, time-shrinking and freeze.
+
+## Glossary
+
+One name per thing, used the same way in code, tests, parameters and the page. Where the literature uses another name, it is listed so that a reader can map a paper onto the code.
+
+### Shared
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Delay line | A circular buffer written once per sample, read at one or more positions behind the write position | length in seconds | delay, line, shift register |
+| Read position | How far behind the write position a read happens; may be fractional | seconds, converted to samples at prepare | tap position, offset |
+| Tap | A read position with a gain, fixed for the life of the processor apart from modulation | seconds, gain | output tap, pickup |
+| Interpolation | How a fractional read position is turned into a value: none, linear, allpass or cubic | — | fractional delay |
+| Modulation | A slow change to a read position, given as excursion and rate | seconds, hertz | chorus, wander, jitter, excursion |
+| Excursion | The peak deviation of a modulated read position | seconds | depth |
+| Sample rate context | The rate a processor runs at, given at prepare | hertz | — |
+
+### Reverb
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Allpass | A Schroeder allpass: a delay with a coefficient, output −c·x + (1 − c²)·(loop) | seconds, coefficient in (−1, 1) | allpass lattice, diffuser stage |
+| Diffuser | Allpasses in series, used to raise echo density before or inside the tank | — | input diffusion, diffusion network |
+| Diffusion | The coefficient of a diffuser's allpasses | coefficient | input diffusion 1 and 2, decay diffusion 1 and 2 |
+| Bandwidth | A one-pole lowpass at the tank's input | cutoff in hertz | bandwidth (Dattorro gives a filter coefficient) |
+| Damping | A one-pole lowpass inside a loop, so that high frequencies decay faster | cutoff in hertz | damping, absorption, loop filter |
+| Decay | The gain applied once per pass around a loop | gain in [0, 1) | decay, loop gain, feedback, g |
+| Decay time | The time for the tail to fall by 60 dB; derived from decay and loop length | seconds | T60, RT60, reverb time |
+| Stage | One element of a loop: a delay, an allpass, a damping filter or a decay gain | — | — |
+| Loop | Stages in order, whose output returns to the tank | — | recirculating path, tank half |
+| Tank | The loops and the way they connect | — | reverberator core, network |
+| Coupling | How the end of one loop reaches the start of others: the plate's figure eight, or a feedback matrix | — | cross-feed, feedback matrix |
+| Feedback matrix | A square matrix, orthogonal before decay is applied, that mixes loop outputs back into loop inputs | — | orthogonal matrix, unitary network, FDN matrix |
+| Predelay | A plain delay before everything else | seconds | pre-delay |
+| Output taps | Per-channel taps read from delays inside the tank, summed with signs and gains | — | output tap table, pickups |
+| Mix | The balance of dry input and reverb at the output | 0 to 1 | wet/dry |
+
+### Granular
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| History | The delay line that holds the recent input for grains to read | seconds | source buffer, grain buffer |
+| Grain | One windowed read from the history: born, read for its duration, then gone | — | particle, splice |
+| Onset | When a grain is born | sample time | start time |
+| Grain duration | How long a grain lasts | seconds (1 ms to 1 s) | grain size, window length |
+| Source position | Where in the history the grain starts reading | seconds behind the write position | offset, position |
+| Playback rate | How fast the grain reads, as a ratio; 1 is the original pitch | ratio | pitch, transposition |
+| Envelope | The amplitude shape over a grain's duration | — | window, grain envelope |
+| Envelope shape | Gaussian, Tukey (with a taper fraction), expodec or rexpodec | — | Hann, trapezoid |
+| Pan | A grain's stereo position | −1 to 1 | spatial position |
+| Emitter | Decides when grains are born and draws their parameters | — | scheduler, grain generator |
+| Synchronous | Grains born at regular intervals | — | stream |
+| Asynchronous | Grains born at random intervals with a given mean | — | cloud scattering |
+| Density | Mean grains born per second | hertz | grain rate |
+| Spray | Random spread of a parameter around its set value | same unit as the parameter | jitter, deviation, scatter |
+| Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
+| Fill factor | density × grain duration: under 0.5 sparse, about 1 covered, over 1 packed | — | — |
+
+## Layers
+
+```
+liv::units        Seconds, Samples, Hertz, Gain, Coefficient, conversions, literals
+liv::dsp          domain types: DelayLine, Tap, Allpass, Loop, Tank, Grain, Cloud, ...
+liv::modes        descriptions: PlateDescription, PreDiffuserDescription, checks
+Source/ (JUCE)    PluginProcessor and Parameters: the adapter between the host and liv::
+```
+
+Rules:
+
+1. `liv::` code includes no JUCE header. It uses the standard library only, so it can be tested without a host and reused.
+2. Dependencies point down the list: modes use dsp, dsp uses units. Nothing in `liv::` knows about parameters, the page or the host.
+3. The adapter in `Source/` reads parameters, turns them into description values or processor settings, and calls `process`.
+4. New code lives in `Source/dsp/` (headers, mostly inline) and `Source/modes/`.
+5. Description *types* (such as `PlateDescription`) live in `liv::dsp` beside the processor that reads them, because `dsp` may not depend on `modes`. `liv::modes` holds only the description *values*, such as `dattorroPlate`: a mode is data.
+
+## Descriptions and processors
+
+Every feature has two halves:
+
+- A **description** is plain data: times in seconds, coefficients, gains, tap lists. It can be `constexpr`. It says what a mode is.
+- A **processor** is built from a description at prepare time. It owns the buffers, converts seconds to samples for the current rate, and runs per sample. It says how the mode runs.
+
+Why the split:
+
+- A mode is a description, so a new mode is new data, checked by the compiler, not new DSP.
+- Descriptions are checked once, at compile time where possible (see [Checks on descriptions](#checks-on-descriptions)).
+- Processors can be statically composed, with no virtual calls on the per-sample path.
+- The same description can be prepared at any sample rate, which keeps the door open for era colour.
+
+## Concepts
+
+Concepts name the roles. They are kept few and shallow.
+
+```cpp
+namespace liv::dsp {
+
+struct ProcessContext { double sampleRate; int maxBlockSize; };
+
+// Anything that sits in a signal path and runs one sample at a time.
+template <typename P>
+concept SampleProcessor = requires (P p, const ProcessContext& c, float x) {
+    p.prepare (c);
+    p.reset();
+    { p.process (x) } -> std::same_as<float>;
+};
+
+// Turns a fractional read position into a value.
+template <typename I>
+concept Interpolator = requires (std::span<const float> buffer, std::size_t writeIndex, double delaySamples) {
+    { I::read (buffer, writeIndex, delaySamples) } -> std::same_as<float>;
+};
+
+// Produces the next offset for a modulated read position, in samples.
+template <typename M>
+concept Modulator = requires (M m, const ProcessContext& c) {
+    m.prepare (c);
+    { m.next() } -> std::same_as<double>;
+};
+
+// Gives an amplitude for a position through a grain, phase in [0, 1].
+template <typename E>
+concept Envelope = requires (const E e, float phase) {
+    { e.at (phase) } -> std::same_as<float>;
+};
+
+}
+```
+
+Allpasses, damping filters, decay gains and plain delays all satisfy `SampleProcessor`, which is what lets a `Loop` be a list of stages:
+
+```cpp
+template <SampleProcessor... Stages>
+class Loop { /* runs Stages in order; exposes each stage's delay line for taps */ };
+```
+
+Interpolation is a policy because it changes the sound: Dattorro warns that linear interpolation adds a time-varying lowpass. The plate's modulated allpasses use linear interpolation first; allpass interpolation can replace it without touching the tank.
+
+## Units
+
+```cpp
+namespace liv::units {
+struct Seconds     { double value; };
+struct Samples     { double value; };     // fractional allowed
+struct Hertz       { double value; };
+struct Gain        { float value; };
+struct Coefficient { float value; };      // checked to lie in (-1, 1) where it must
+
+constexpr Samples toSamples (Seconds, Hertz sampleRate);
+constexpr Seconds toSeconds (Samples, Hertz sampleRate);
+
+// Published values keep the rate they were published at:
+constexpr Seconds samplesAt (double samples, double publishedRate);   // e.g. samplesAt (4453, 29761)
+}
+```
+
+There is no implicit conversion between these types. A description stores `Seconds`; a processor stores `Samples` for its current rate.
+
+## Real-time rules
+
+These apply to everything a processor does after `prepare`:
+
+1. No allocation, no locks, no waits, no exceptions on the audio thread. Buffers are sized in `prepare` for the longest time the description and the parameter ranges allow.
+2. No virtual calls per sample. Runtime choice (which mode, which envelope shape) happens at most once per block, through `std::variant` or a switch.
+3. The cloud has a fixed capacity. When it is full, a new grain is dropped and a counter records it; the oldest grain is never cut off, because that clicks.
+4. Randomness comes from a small seeded generator owned by the processor, so a render with a given seed is repeatable in tests.
+5. Parameter changes are smoothed per block before they reach a loop, to avoid zipper noise in decay and damping.
+
+## The plate
+
+### Signal flow
+
+```
+input L+R → mono sum → Predelay → Bandwidth → Diffuser (4 allpasses)
+          → Tank: Loop A and Loop B in a figure eight
+          → Output taps L and R
+→ Mix with the dry input
+```
+
+Loop A, in stage order: sum (diffuser output + end of loop B), modulated allpass, delay, damping, decay, allpass, delay, decay. Loop B is the same with its own times and modulation in quadrature. The end of each loop feeds the sum at the start of the other.
+
+### Description
+
+The published values, written once:
+
+```cpp
+inline constexpr double kDattorroRate = 29761.0;
+
+inline constexpr PlateDescription dattorroPlate {
+    .diffuser = {{
+        { samplesAt (142, kDattorroRate), Coefficient { 0.75f } },
+        { samplesAt (107, kDattorroRate), Coefficient { 0.75f } },
+        { samplesAt (379, kDattorroRate), Coefficient { 0.625f } },
+        { samplesAt (277, kDattorroRate), Coefficient { 0.625f } },
+    }},
+    .loops = {{
+        { .modulatedAllpass = { samplesAt (672, kDattorroRate), Coefficient { -0.70f } },
+          .delay1 = samplesAt (4453, kDattorroRate),
+          .allpass = { samplesAt (1800, kDattorroRate), Coefficient { 0.50f } },
+          .delay2 = samplesAt (3720, kDattorroRate) },
+        { .modulatedAllpass = { samplesAt (908, kDattorroRate), Coefficient { -0.70f } },
+          .delay1 = samplesAt (4217, kDattorroRate),
+          .allpass = { samplesAt (2656, kDattorroRate), Coefficient { 0.50f } },
+          .delay2 = samplesAt (3163, kDattorroRate) },
+    }},
+    .excursion = samplesAt (16, kDattorroRate),
+    .taps = { /* Table 2: seven taps per channel, each naming a loop, a stage and a time */ },
+};
+```
+
+A tap names what it reads, not a buffer: `{ Loop::B, Stage::Delay1, samplesAt (266, kDattorroRate), Gain { +0.6f } }`. The processor resolves the name to a buffer at prepare.
+
+### Parameters
+
+| Parameter | Range | Default | Maps to |
+| --- | --- | --- | --- |
+| Predelay | 0 to 500 ms | 0 ms | predelay time |
+| Bandwidth | 1 kHz to 20 kHz | 20 kHz | input lowpass cutoff; the top of the range bypasses the filter, as Dattorro's 0.9995 does (its cutoff is above Nyquist) |
+| Input diffusion | 0 to 1 | 1 | scales the four diffuser coefficients from 0 up to 0.75 and 0.625 |
+| Decay | 0 to 0.99 | 0.5 | decay gain; second decay diffusion follows Dattorro's rule, decay + 0.15 clamped to 0.25 to 0.50 |
+| Damping | 1 kHz to 20 kHz | 18 kHz | loop lowpass cutoff; the top of the range bypasses the filter |
+| Modulation depth | 0 to 1 | 0.5 | excursion, up to 16 samples at Dattorro's rate |
+| Modulation rate | 0.1 to 4 Hz | 1 Hz | LFO rate, quadrature between loops |
+| Size | 0.5 to 1.5 | 1 | scales every time in the description |
+| Mix | 0 to 1 | 0.3 | dry and wet balance |
+
+The plugin is not released, so the template's example parameters `gain` and `channels` are replaced. `bypass` stays, because it drives the host's own bypass button. Once released, these IDs are fixed (AGENTS.md).
+
+## The granular pre-diffuser
+
+### Signal flow
+
+```
+input L+R → mono sum → History (delay line)
+History → Cloud (up to N grains, each a moving read with an envelope and a pan)
+Cloud L+R → mono sum → blended with the dry mono sum by Grain amount → Predelay of the plate
+```
+
+The cloud's stereo output is kept for a later per-grain send, but in this first version it is summed to mono because the plate's input is mono.
+
+### Invariants
+
+- A grain never reads ahead of the write position. With playback rate r > 1, duration d and source position p behind the write head, the grain must satisfy p ≥ (r − 1)·d. The emitter enforces this when it draws the grain's parameters; this is the "can't read the future" rule from Truax.
+- A grain never reads behind the history's start. Its read moves from p to p + (1 − r)·d behind the write head, so max (p, p + (1 − r)·d) ≤ history length. (For r < 1 the read falls further behind as the grain plays.)
+- The envelope is zero at both ends, so a grain begins and ends at silence.
+- Output of a grain of duration below one period of its content has a DC component; a DC blocker sits after the cloud.
+
+### Description and parameters
+
+| Parameter | Range | Default |
+| --- | --- | --- |
+| Grain amount | 0 to 1 | 0 (pre-diffuser off) |
+| Grain duration | 5 to 200 ms | 40 ms |
+| Density | 1 to 200 grains/s | 50 |
+| Timing | synchronous or asynchronous | asynchronous |
+| Position | 0 to 1 s behind the input | 50 ms |
+| Position spray | 0 to 1 s | 20 ms |
+| Pitch | −12 to +12 semitones | 0 |
+| Pitch spray | 0 to 12 semitones | 0 |
+| Envelope shape | Gaussian, Tukey, expodec, rexpodec | Tukey |
+| Pan spray | 0 to 1 | 0.5 |
+
+The cloud's capacity is fixed at 128 grains, which covers 200 grains/s at 200 ms (fill factor 40) with room to spare. The page can show the fill factor as a derived value.
+
+## Checks on descriptions
+
+A `consteval bool isValid (const PlateDescription&)` checks, and `static_assert` enforces for every built-in mode:
+
+- every time is positive and below the buffer limit;
+- every allpass coefficient lies in (−1, 1);
+- every tap reads inside the delay it names, including the largest Size and excursion;
+- in a future FDN description, the feedback matrix is orthogonal to rounding error.
+
+## Tests
+
+A new test category, `dsp`, runs without a host. Each type has a property test:
+
+| Type | Test |
+| --- | --- |
+| Units | round trip seconds → samples → seconds at 29761, 44100 and 48000 Hz |
+| DelayLine and interpolators | integer delay is exact; fractional delay of a sine has the expected phase |
+| Allpass | magnitude response flat within 0.01 dB from 20 Hz to 20 kHz |
+| Loop | with decay < 1, an impulse's energy falls monotonically per pass |
+| Plate | at 29761 Hz with modulation off, the first samples of the impulse response come from the published tap times; the tail's decay matches the decay setting; output is silent after 30 s at decay 0.5 |
+| Plate | no NaN or denormal, and no output growth, across the full parameter range |
+| Emitter | over at least 10 s and 10,000 grains the mean density is within 5% of the set density; no grain violates the read invariants |
+| Cloud | never exceeds capacity; reports drops |
+| Envelopes | zero at both ends; Gaussian and Tukey are symmetric |
+| Pre-diffuser | Grain amount 0 is bit-identical to the plate alone |
+
+The existing `render` tests keep checking the plugin end to end.
+
+## Extension check
+
+To show the model is not plate-specific, these must be expressible without changing `liv::dsp`, only by adding descriptions and, at most, one new tank type:
+
+- Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass.
+- A four-delay FDN: four loops of one delay, damping and decay each, coupled by Stautner and Puckette's matrix.
+- Gerzon's two-stage network: two FDN tanks in series inside an allpass-style wrapper.
+
+## Done means
+
+- `docs/domain-model.md` reviewed, and the glossary used unchanged in code, tests and parameter names.
+- The plate and the pre-diffuser built on `liv::dsp`, with the tests in [Tests](#tests) passing.
+- The repo's own checks pass (AGENTS.md "Done means").
+- The plate tuned by ear against the description, with any change from Dattorro's values recorded here.
+
+## Open questions
+
+1. **Decay control.** A raw decay gain, as Dattorro gives it, or a decay time in seconds converted using the loop lengths and Size? The second is what users expect; the first is what the paper tunes.
+2. **True stereo.** The plate takes a mono sum. A later stereo-in version could feed each loop from one channel. Leave for later?
+3. **Description loading.** Built-in descriptions are `constexpr` and checked at compile time. Loading them at run time (user-editable modes) would need the same checks run on load. Leave for later?

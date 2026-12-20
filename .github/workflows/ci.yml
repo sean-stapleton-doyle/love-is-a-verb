@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # JUCE is fetched by CPM into this folder, which is cached between runs.
+  CPM_SOURCE_CACHE: ${{ github.workspace }}/.cpm
+  # The version JUCE's FindWebView2.cmake suggests.
+  WEBVIEW2_VERSION: 1.0.1901.177
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      # CMake and Ninja on every runner.
+      - uses: lukka/get-cmake@latest
+
+      # MSVC on PATH, so Ninja can use it.
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - uses: actions/cache@v4
+        with:
+          path: .cpm
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      # JUCE links WebView2 statically on Windows, from Microsoft's NuGet package.
+      - if: runner.os == 'Windows'
+        name: Fetch WebView2
+        shell: pwsh
+        run: |
+          $dir = ($env:RUNNER_TEMP -replace '\\', '/') + '/webview2'
+          nuget install Microsoft.Web.WebView2 -Version $env:WEBVIEW2_VERSION -OutputDirectory $dir
+          "WEBVIEW2_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Check the page
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+
+      - name: Check the agent docs
+        if: runner.os == 'macOS'
+        run: python3 scripts/check-docs.py
+
+      - name: Configure
+        shell: bash
+        run: |
+          flags=(-DCMAKE_BUILD_TYPE=Release -DCOPY_PLUGINS=OFF)
+          if [ -n "${WEBVIEW2_DIR:-}" ]; then
+            flags+=("-DJUCE_WEBVIEW2_PACKAGE_LOCATION=$WEBVIEW2_DIR")
+          fi
+          cmake -S . -B build -G Ninja "${flags[@]}"
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugins-${{ runner.os }}
+          path: |
+            build/*_artefacts/Release/VST3
+            build/*_artefacts/Release/AU
+            build/*_artefacts/Release/Standalone
+          if-no-files-found: ignore
+
+  rename:
+    name: Rename, then build
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: ui/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+          cache-dependency-path: ui/pnpm-lock.yaml
+
+      - uses: lukka/get-cmake@latest
+
+      - uses: actions/cache@v4
+        with:
+          path: .cpm
+          key: cpm-${{ runner.os }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Rename a copy, build it and run its tests
+        run: scripts/test-rename.sh

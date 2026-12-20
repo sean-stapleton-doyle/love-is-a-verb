@@ -1,0 +1,83 @@
+# Agent guide
+
+This repo is a template for a JUCE 8 audio plugin (VST3, AU, Standalone) whose
+editor is a web page: TypeScript and Vite in `ui/`, embedded in the plugin and
+bound to its parameters through JUCE's WebView relays. The example plugin has
+three parameters (`gain`, `bypass`, `channels`) and an output meter.
+
+## Is this a fresh copy?
+
+If `CMakeLists.txt` still says `set(PLUGIN_COMPANY           "Example Company")`,
+nobody has set up the plugin yet. Before you build features, follow
+`docs/agents/initial-setup.md`: ask the user for the plugin's names, codes and
+kind, then run `scripts/rename.py`.
+
+## Commands
+
+Run these from the repo root unless a line says otherwise.
+
+```sh
+cmake -S . -B build -G Ninja                 # configure (builds the page too)
+cmake --build build                          # build the plugin, page and tests
+ctest --test-dir build --output-on-failure   # C++ tests: render, bindings, resources
+ctest --test-dir build -R '^render$'         # one test group
+cd ui && pnpm test                           # page tests (Vitest)
+cd ui && pnpm typecheck                      # page types
+cd ui && pnpm lint                           # page lint
+cd ui && pnpm dev                            # dev server; a Debug build shows it
+scripts/rename.py --help                     # set the plugin's identity and kind
+scripts/test-rename.sh                       # rename a copy, build and test each kind
+python3 scripts/check-docs.py                # check these docs name real files
+```
+
+Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
+
+## Where things are
+
+| Path | What it holds |
+|---|---|
+| `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
+| `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
+| `Source/PluginProcessor.cpp` | The audio and MIDI processing |
+| `Source/SineSynth.cpp` | The example instrument's voices |
+| `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
+| `Source/editor/` | The bridge: relays, parameter info, the resource provider |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `meter.ts`, `style.css` |
+| `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
+| `tests/` | The C++ tests |
+| `ui/test/` | The page tests and the stand-in JUCE backend |
+| `scripts/` | Rename, the rename check and the docs check |
+
+## Rules
+
+- Never change or remove a parameter ID, the manufacturer code or the plugin
+  code once the plugin is released: hosts and saved sessions depend on them.
+  Add a new ID instead.
+- Set the plugin kind with `PLUGIN_KIND` (or `scripts/rename.py --kind`), not
+  by editing the flags in `juce_add_plugin`.
+- Don't edit `ui/src/juce/`. It is JUCE's code; replace it only when you
+  update JUCE.
+- Keep the member order in `Source/PluginEditor.h`: relays, then the browser,
+  then the attachments. `docs/agents/architecture.md` explains why.
+- Keep `ui/dist` flat, with unhashed names, as `ui/vite.config.ts` sets it.
+  Don't commit `ui/dist`, `ui/node_modules`, `build/` or `.cpm/`.
+- In `processBlock`, don't allocate, lock or wait. Read parameters through the
+  atomics the processor already holds.
+- Add tests with each change: render tests for processing, page tests for
+  the page.
+
+## Done means
+
+- `cmake --build build` passes with no new warnings in `Source/` or `tests/`.
+- `ctest --test-dir build --output-on-failure` passes.
+- In `ui/`: `pnpm test`, `pnpm typecheck` and `pnpm lint` pass.
+- If you changed `scripts/rename.py`, the identity block or the plugin kind:
+  `scripts/test-rename.sh` passes.
+- If you changed these docs: `python3 scripts/check-docs.py` passes.
+
+## More detail
+
+- `docs/agents/initial-setup.md`: setting up a new plugin from the template
+- `docs/agents/testing.md`: the tests, and how to add them
+- `docs/agents/parameters-and-page.md`: adding parameters, controls, events and native functions
+- `docs/agents/architecture.md`: how the page reaches the plugin, and the pitfalls

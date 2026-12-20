@@ -1,0 +1,5 @@
+build*/
+.cpm/
+.DS_Store
+.vscode/
+.idea/

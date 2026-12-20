@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebView Starter</title>
+  </head>
+  <body>
+    <main class="panel">
+      <header>
+        <h1>WebView Starter</h1>
+        <button class="toggle" data-param="bypass">Bypass</button>
+      </header>
+
+      <section class="controls">
+        <div class="control">
+          <div class="knob" role="slider" data-param="gain"></div>
+          <label>Gain</label>
+          <output data-param-value="gain">0.0 dB</output>
+        </div>
+
+        <div class="control">
+          <select data-param="channels" aria-label="Channels"></select>
+          <label>Channels</label>
+        </div>
+
+        <div class="meter" aria-label="Output level">
+          <div class="bar" id="meter-left"></div>
+          <div class="bar" id="meter-right"></div>
+        </div>
+      </section>
+
+      <p class="notice">Not running inside the plugin: the controls aren't connected.</p>
+    </main>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

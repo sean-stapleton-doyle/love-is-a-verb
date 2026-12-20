@@ -7,3 +7,6 @@ build*/
 # Reference papers and books: kept locally, not in git
 *.pdf
 *.epub
+
+# clangd index
+.cache/

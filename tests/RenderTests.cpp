@@ -147,10 +147,10 @@ public:
             expectGreaterThan (h.processor.getTailLengthSeconds(), longTail + 0.5);
         }
 
-        beginTest ("switching Mode while noise plays makes no step larger than either mode's own");
+        beginTest ("switching between any two modes while noise plays makes no step larger than either mode's own");
         {
-            // Renders `blocks` blocks of the same noise; switches to Moorer at block `switchAt`.
-            const auto run = [] (int startMode, int switchAt, int blocks)
+            // Renders `blocks` blocks of the same noise; switches to `nextMode` at block `switchAt`.
+            const auto run = [] (int startMode, int nextMode, int switchAt, int blocks)
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
@@ -161,7 +161,7 @@ public:
                 for (int b = 0; b < blocks; ++b)
                 {
                     if (b == switchAt)
-                        h.set (params::mode, static_cast<float> (params::Mode::moorer));
+                        h.set (params::mode, static_cast<float> (nextMode));
                     for (int n = 0; n < blockSize; ++n)
                     {
                         const auto x = 0.5f * (rng.nextFloat() * 2.0f - 1.0f);
@@ -184,18 +184,28 @@ public:
             };
 
             constexpr int blocks = 200, switchAt = 100;
-            const auto plateOnly = run (static_cast<int> (params::Mode::plate), -1, blocks);
-            const auto moorerOnly = run (static_cast<int> (params::Mode::moorer), -1, blocks);
-            const auto switched = run (static_cast<int> (params::Mode::plate), switchAt, blocks);
-
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
-            const auto own = std::max (largestStep (plateOnly, from, to), largestStep (moorerOnly, from, to));
-            const auto atSwitch = largestStep (switched, from, to);
-            logMessage ("largest step at the switch " + juce::String (atSwitch, 4) + ", the modes' own " + juce::String (own, 4));
-            expectLessOrEqual (atSwitch, own);
+            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn };
+            const juce::StringArray names { "Plate", "Moorer", "FDN" };
+
+            std::array<float, 3> alone {};
+            for (std::size_t m = 0; m < modes.size(); ++m)
+                alone[m] = largestStep (run (static_cast<int> (modes[m]), -1, -1, blocks), from, to);
+
+            for (std::size_t a = 0; a < modes.size(); ++a)
+                for (std::size_t b = 0; b < modes.size(); ++b)
+                {
+                    if (a == b)
+                        continue;
+                    const auto own = std::max (alone[a], alone[b]);
+                    const auto atSwitch = largestStep (run (static_cast<int> (modes[a]), static_cast<int> (modes[b]), switchAt, blocks), from, to);
+                    logMessage (names[static_cast<int> (a)] + " to " + names[static_cast<int> (b)] + ": largest step at the switch "
+                                + juce::String (atSwitch, 4) + ", the modes' own " + juce::String (own, 4));
+                    expectLessOrEqual (atSwitch, own);
+                }
         }
 
-        beginTest ("at Mix 1 and the defaults, the Moorer tail is within 6 dB of the plate's");
+        beginTest ("at Mix 1 and the defaults, the Moorer and FDN tails are within 6 dB of the plate's");
         {
             const auto tailRms = [] (params::Mode mode)
             {
@@ -212,6 +222,11 @@ public:
             const auto db = 20.0 * std::log10 (moorer / plate);
             logMessage ("Moorer tail against the plate's: " + juce::String (db, 2) + " dB");
             expectLessThan (std::abs (db), 6.0);
+
+            const auto fdn = tailRms (params::Mode::fdn);
+            const auto fdnDb = 20.0 * std::log10 (fdn / plate);
+            logMessage ("FDN tail against the plate's: " + juce::String (fdnDb, 2) + " dB");
+            expectLessThan (std::abs (fdnDb), 6.0);
         }
 
         beginTest ("the tail length is the active mode's");
@@ -223,6 +238,8 @@ public:
             const auto moorer = h.processor.getTailLengthSeconds();
             expectWithinAbsoluteError (plate, 30.0, 0.01, "30 s needs a gain of about 0.96: under the clamp");
             expectWithinAbsoluteError (moorer, 30.0 + 0.0797, 1.0e-3, "the Moorer's tail starts after the early reflections");
+            h.set (params::mode, static_cast<float> (params::Mode::fdn));
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 30.0 + 0.0797, 1.0e-3, "so does the FDN's");
         }
 
         beginTest ("the meter reports the output peak, then clears");

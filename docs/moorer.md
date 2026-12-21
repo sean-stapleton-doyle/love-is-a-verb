@@ -57,9 +57,9 @@ Controls are shared where they mean the same thing in every mode, and belong to 
 | Grains | `grain*` | all: the pre-diffuser feeds whichever mode runs |
 | Bandwidth | `bandwidth` | Plate |
 | Input diffusion | `inputDiffusion` | Plate |
-| Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate |
-| Early | `early` | Moorer |
-| Width | `width` | Moorer |
+| Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate, FDN ([fdn.md](fdn.md)) |
+| Early | `early` | Moorer, FDN |
+| Width | `width` | Moorer, FDN |
 
 A control that belongs to another mode keeps its value while hidden.
 

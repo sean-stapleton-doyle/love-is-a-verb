@@ -26,9 +26,9 @@ namespace params
     inline constexpr auto size = "size";                        // scales the tank's times
     inline constexpr auto mix = "mix";                          // 0 dry .. 1 wet
 
-    // The Moorer mode only (docs/moorer.md).
+    // The Moorer and FDN modes (docs/moorer.md, docs/fdn.md).
     inline constexpr auto early = "early";                      // 0..1, early reflections' gain
-    inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank
+    inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank or taps
 
     // The granular pre-diffuser.
     inline constexpr auto grainAmount = "grainAmount";              // 0 off .. 1 grains only
@@ -45,7 +45,7 @@ namespace params
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer };
+    enum class Mode { plate, moorer, fdn };
     enum class Timing { synchronous, asynchronous };
     enum class Envelope { gaussian, tukey, expodec, rexpodec };
 

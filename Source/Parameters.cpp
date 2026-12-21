@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));

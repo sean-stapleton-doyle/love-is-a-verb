@@ -4,6 +4,7 @@
 #include "PeakMeter.h"
 #include "audition/Audition.h"
 #include "audition/Player.h"
+#include "dsp/Fdn.h"
 #include "dsp/ModeCrossfade.h"
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
@@ -12,9 +13,9 @@
 //==============================================================================
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
 // "Layers"). It reads the parameters once per block, turns them into
-// settings, runs the pre-diffuser into the active mode (the plate or the
-// Moorer reverb) and mixes it with the dry input. Switching Mode crossfades
-// the two (docs/moorer.md, "Switching").
+// settings, runs the pre-diffuser into the active mode (the plate, the
+// Moorer reverb or the FDN) and mixes it with the dry input. Switching Mode
+// crossfades the old mode and the new (docs/moorer.md, "Switching").
 //
 // The template this came from supports instruments and MIDI effects too; this
 // plugin is an effect only (PLUGIN_KIND effect).
@@ -79,7 +80,7 @@ private:
     liv::dsp::MoorerSettings targetMoorerSettings() const;
     int wantedMode() const;
     void resetMode (int mode);
-    void processMode (int mode, float mono, float& wetLeft, float& wetRight);
+    liv::dsp::WetParts processMode (int mode, float mono);
     liv::dsp::EmitterSettings grainSettings() const;
 
     juce::AudioProcessorValueTreeState state;
@@ -116,6 +117,7 @@ private:
     liv::dsp::PreDiffuser preDiffuser;
     liv::dsp::Plate plate;
     liv::dsp::MoorerReverb moorer;
+    liv::dsp::FdnReverb fdn;
     liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time

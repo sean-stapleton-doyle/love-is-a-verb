@@ -90,6 +90,10 @@ public:
             {
                 expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
                 expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
+                const auto* choices = (*mode)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == 3, "mode has three choices");
+                if (choices != nullptr && choices->size() == 3)
+                    expectEquals ((*choices)[2].toString(), juce::String ("FDN"));
             }
             else
             {

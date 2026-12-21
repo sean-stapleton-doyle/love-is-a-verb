@@ -18,11 +18,12 @@ The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Researc
 - The C++ concepts that name each role.
 - The descriptions of the plate and the pre-diffuser.
 - The Moorer reverb and switching between modes, specified in [moorer.md](moorer.md).
+- The FDN reverb, specified in [fdn.md](fdn.md).
 - What makes each piece done.
 
 ### Out of scope for now
 
-- Other modes (FDN tanks, Gerzon's network). The model has to allow them, and the [Extension check](#extension-check) shows that it does; only the Moorer reverb is built.
+- Gerzon's network and other modes. The model has to allow them, and the [Extension check](#extension-check) shows that it does.
 - Era colour. The model keeps every time in seconds so that a tank can later run at 20 or 32 kHz, but no era profile is built.
 - The page's design beyond a control for each new parameter.
 - Granular synthesis from stored files, time-shrinking and freeze.
@@ -59,6 +60,10 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Tank | The loops and the way they connect | — | reverberator core, network |
 | Coupling | How the end of one loop reaches the start of others: the plate's figure eight, or a feedback matrix | — | cross-feed, feedback matrix |
 | Feedback matrix | A square matrix, orthogonal before decay is applied, that mixes loop outputs back into loop inputs | — | orthogonal matrix, unitary network, FDN matrix |
+| FDN | Delay lines whose outputs return to their inputs through a feedback matrix ([fdn.md](fdn.md)) | — | feedback delay network, Jot reverb |
+| Hadamard matrix | An orthogonal matrix whose entries are all ±1/√N; every line feeds every other equally | — | — |
+| Absorption filter | The filter on one FDN line that sets its loss per pass at each frequency, so that every line falls at the same rate per second | gain, hertz | attenuation filter, G_i(z) |
+| Half-decay frequency | The frequency at which the decay time is half the Decay control's time: what Damping sets in the FDN | hertz | — |
 | Predelay | A plain delay before everything else | seconds | pre-delay |
 | Output taps | Per-channel taps read from delays inside the tank, summed with signs and gains | — | output tap table, pickups |
 | Mix | The balance of dry input and reverb at the output | 0 to 1 | wet/dry |
@@ -296,7 +301,7 @@ A `consteval bool isValid (const PlateDescription&)` checks, and `static_assert`
 - every time is positive and below the buffer limit;
 - every allpass coefficient lies in (−1, 1);
 - every tap reads inside the delay it names, including the largest Size and excursion;
-- in a future FDN description, the feedback matrix is orthogonal to rounding error.
+- the FDN's feedback matrix is a Hadamard matrix by construction; a `dsp` test checks that it keeps energy to rounding error ([fdn.md](fdn.md), "Checks on the description").
 
 ## Tests
 
@@ -315,14 +320,14 @@ A new test category, `dsp`, runs without a host. Each type has a property test:
 | Envelopes | zero at both ends; Gaussian and Tukey are symmetric |
 | Pre-diffuser | Grain amount 0 is bit-identical to the plate alone |
 
-The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests".
+The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests". The FDN's are in [fdn.md](fdn.md), "Tests".
 
 ## Extension check
 
 To show the model is not plate-specific, these must be expressible without changing `liv::dsp`, only by adding descriptions and, at most, one new tank type:
 
 - Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass. Built: see [moorer.md](moorer.md).
-- A four-delay FDN: four loops of one delay, damping and decay each, coupled by Stautner and Puckette's matrix.
+- An FDN: loops of one delay and an absorption filter each, coupled by a feedback matrix. Built with 16 lines and a Hadamard matrix: see [fdn.md](fdn.md).
 - Gerzon's two-stage network: two FDN tanks in series inside an allpass-style wrapper.
 
 ## Done means

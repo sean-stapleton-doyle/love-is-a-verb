@@ -17,7 +17,7 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer'] },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 2, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer', 'FDN'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },

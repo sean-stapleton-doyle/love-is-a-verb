@@ -112,36 +112,51 @@ describe('the page sends changes', () => {
 
 describe('modes', () => {
   const shown = (selector: string) => !query(selector).closest('[data-modes]')?.hasAttribute('hidden')
-  const plateOnly = ['.knob[data-param="bandwidth"]', '.knob[data-param="inputDiffusion"]', '.knob[data-param="modulationDepth"]', '.knob[data-param="modulationRate"]']
-  const moorerOnly = ['.knob[data-param="early"]', '.knob[data-param="width"]']
+  const plateOnly = ['.knob[data-param="bandwidth"]', '.knob[data-param="inputDiffusion"]']
+  const modulation = ['.knob[data-param="modulationDepth"]', '.knob[data-param="modulationRate"]']
+  const space = ['.knob[data-param="early"]', '.knob[data-param="width"]']
+  const plateShows = [...plateOnly, ...modulation]
+  const moorerOnly = space
   const everyMode = ['.knob[data-param="decayTime"]', '.knob[data-param="damping"]', '.knob[data-param="size"]', '.knob[data-param="mix"]', '.knob[data-param="grainAmount"]']
 
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer'])
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN'])
     expect(select.value).toBe('0')
   })
 
   test('the plate shows its own controls and hides the Moorer\'s', () => {
-    for (const s of [...plateOnly, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of [...plateShows, ...everyMode]) expect(shown(s), s).toBe(true)
     for (const s of moorerOnly) expect(shown(s), s).toBe(false)
   })
 
-  test('choosing Moorer sends its index', () => {
+  // A combo box's value is normalised: index / (choices - 1), so Moorer is 0.5 and FDN 1.
+  test('choosing Moorer sends its normalised index', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 })
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 0.5 })
   })
 
   test('Moorer from the plugin hides the plate\'s controls and shows Early and Width; Plate brings them back', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0.5 })
     for (const s of [...moorerOnly, ...everyMode]) expect(shown(s), s).toBe(true)
-    for (const s of plateOnly) expect(shown(s), s).toBe(false)
+    for (const s of plateShows) expect(shown(s), s).toBe(false)
 
     fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
-    for (const s of [...plateOnly, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of [...plateShows, ...everyMode]) expect(shown(s), s).toBe(true)
     for (const s of moorerOnly) expect(shown(s), s).toBe(false)
+  })
+
+  test('FDN shows Modulation and Space, and hides Bandwidth and Diffusion', () => {
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
+    for (const s of [...modulation, ...space, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of plateOnly) expect(shown(s), s).toBe(false)
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
+  })
+
+  test('the group that holds Early and Width is called Space', () => {
+    expect(query('.knob[data-param="early"]').closest('fieldset')?.querySelector('legend')?.textContent).toBe('Space')
   })
 
   test('Early and Width read as percentages', () => {

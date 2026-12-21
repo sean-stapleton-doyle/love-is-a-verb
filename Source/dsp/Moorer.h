@@ -2,6 +2,7 @@
 
 #include "Combs.h"
 #include "DelayLine.h"
+#include "ModeCrossfade.h"
 #include "Stages.h"
 
 #include <algorithm>
@@ -41,6 +42,22 @@ namespace liv::dsp
         inline constexpr units::Seconds shortestComb { 0.010 };   // at the smallest Size
     }
 
+    // Tap times are non-negative, rise and fit the buffers; gains are
+    // positive. Shared by every description with early reflections.
+    template <std::size_t N>
+    constexpr bool earlyTapsValid (const std::array<EarlyTap, N>& early)
+    {
+        for (std::size_t i = 0; i < N; ++i)
+        {
+            const auto t = early[i].time.value;
+            if (! (t >= 0.0 && t < moorerLimits::longestTime.value) || ! (early[i].gain.value > 0.0f))
+                return false;
+            if (i > 0 && ! (early[i - 1].time.value < t))
+                return false;
+        }
+        return true;
+    }
+
     // Checks every built-in description at compile time (static_assert) and
     // can check a loaded one at run time (docs/moorer.md, "Checks on the
     // description").
@@ -48,13 +65,8 @@ namespace liv::dsp
     {
         const auto inRange = [] (units::Seconds t) { return t.value >= 0.0 && t.value < moorerLimits::longestTime.value; };
 
-        for (std::size_t i = 0; i < d.early.size(); ++i)
-        {
-            if (! inRange (d.early[i].time) || ! (d.early[i].gain.value > 0.0f))
-                return false;
-            if (i > 0 && ! (d.early[i - 1].time.value < d.early[i].time.value))
-                return false;
-        }
+        if (! earlyTapsValid (d.early))
+            return false;
 
         for (std::size_t i = 0; i < d.combs.size(); ++i)
         {
@@ -221,6 +233,14 @@ namespace liv::dsp
         // One sample of an input already summed to mono; returns the wet output only.
         void processMono (float mono, float& outLeft, float& outRight)
         {
+            const auto p = processParts (mono);
+            outLeft = p.early + p.left;
+            outRight = p.early + p.right;
+        }
+
+        // The same, with the early reflections apart from the late reverb.
+        WetParts processParts (float mono)
+        {
             const auto x = predelay.process (mono);
             const auto er = earlyGain * early.process (x);
             const auto lateIn = late.process (x);
@@ -228,8 +248,7 @@ namespace liv::dsp
             const auto wetLeft = allpassLeft.process (left.process (lateIn) * combScale);
             const auto wetRight = allpassRight.process (right.process (lateIn) * combScale);
 
-            outLeft = er + same * wetLeft + cross * wetRight;
-            outRight = er + same * wetRight + cross * wetLeft;
+            return { er, same * wetLeft + cross * wetRight, same * wetRight + cross * wetLeft };
         }
 
         // Each comb's gain is set from the decay time, so it is the decay time.

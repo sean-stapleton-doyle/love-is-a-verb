@@ -1,9 +1,11 @@
 #include "../Source/dsp/Combs.h"
 #include "../Source/dsp/DelayLine.h"
+#include "../Source/dsp/Fdn.h"
 #include "../Source/dsp/ModeCrossfade.h"
 #include "../Source/dsp/Loop.h"
 #include "../Source/dsp/Modulators.h"
 #include "../Source/dsp/Stages.h"
+#include "../Source/modes/Fdns.h"
 #include "../Source/modes/Moorers.h"
 #include "../Source/modes/Plates.h"
 #include "../Source/dsp/Units.h"
@@ -916,7 +918,392 @@ public:
     }
 };
 
+class FadePartsTests : public juce::UnitTest
+{
+public:
+    FadePartsTests() : UnitTest ("Mode crossfade parts", "dsp") {}
+
+    void runTest() override
+    {
+        beginTest ("Across a fade, the linear gains sum to 1 and the equal-power gains keep power");
+        {
+            ModeCrossfade x;
+            x.prepare (48000.0);
+            x.jumpTo (1);
+            x.begin (2);
+            for (int n = 0; n < x.lengthInSamples(); ++n)
+            {
+                const auto g = x.nextGains();
+                expectWithinAbsoluteError (g.activeLinear + g.oldLinear, 1.0f, 1.0e-6f);
+                expectWithinAbsoluteError (g.active * g.active + g.old * g.old, 1.0f, 1.0e-6f);
+            }
+            const auto after = x.nextGains();
+            expectEquals (after.old, 0.0f);
+            expectEquals (after.oldLinear, 0.0f);
+        }
+
+        beginTest ("The same early reflections in both modes pass through a fade unchanged");
+        {
+            ModeCrossfade x;
+            x.prepare (48000.0);
+            x.jumpTo (1);
+            x.begin (2);
+            float largest = 0.0f;
+            for (int n = 0; n < x.lengthInSamples(); ++n)
+            {
+                const WetParts both { 0.5f, 0.0f, 0.0f };
+                float l = 0.0f, r = 0.0f;
+                mixFade (both, both, x.nextGains(), l, r);
+                largest = std::max (largest, std::abs (l - 0.5f));
+                expectEquals (l, r);
+            }
+            expectLessThan (largest, 1.0e-6f);
+        }
+    }
+};
+
+class FdnMatrixTests : public juce::UnitTest
+{
+public:
+    FdnMatrixTests() : UnitTest ("FDN matrix and absorption", "dsp") {}
+
+    void runTest() override
+    {
+        constexpr std::size_t n = 16;
+        juce::Random rng (7);
+        std::array<float, n> v {};
+        for (auto& x : v)
+            x = rng.nextFloat() * 2.0f - 1.0f;
+
+        beginTest ("The fast Hadamard transform is the matrix product, scaled by 1/4");
+        {
+            auto fast = v;
+            hadamard (fast);
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                double sum = 0.0;
+                for (std::size_t j = 0; j < n; ++j)
+                    sum += hadamardSign (i, j) * v[j];
+                expectWithinAbsoluteError (static_cast<double> (fast[i]), sum / 4.0, 1.0e-6);
+            }
+        }
+
+        beginTest ("It is its own inverse and keeps energy");
+        {
+            auto w = v;
+            hadamard (w);
+            double before = 0.0, after = 0.0;
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                before += static_cast<double> (v[i]) * v[i];
+                after += static_cast<double> (w[i]) * w[i];
+            }
+            expectWithinAbsoluteError (after, before, 1.0e-6 * before);
+            hadamard (w);
+            for (std::size_t i = 0; i < n; ++i)
+                expectWithinAbsoluteError (w[i], v[i], 1.0e-6f);
+        }
+
+        beginTest ("The rows are orthogonal");
+        for (std::size_t a = 0; a < n; ++a)
+            for (std::size_t b = a + 1; b < n; ++b)
+            {
+                float dot = 0.0f;
+                for (std::size_t j = 0; j < n; ++j)
+                    dot += hadamardSign (a, j) * hadamardSign (b, j);
+                expectEquals (dot, 0.0f);
+            }
+
+        beginTest ("The absorption filter's gain is g at DC and g squared at the half-decay frequency");
+        for (const auto line : { 0.030, 0.100 })
+            for (const auto decayTime : { 1.0, 5.0 })
+            {
+                constexpr double rate = 48000.0;
+                const auto halfDecay = Hertz { 2000.0 };
+                AbsorptionFilter f;
+                f.set (Seconds { line }, Seconds { decayTime }, halfDecay, rate);
+                const auto g = static_cast<double> (f.decayGain());
+                expectWithinAbsoluteError (g, std::pow (10.0, -3.0 * line / decayTime), 1.0e-6);
+                expectWithinAbsoluteError (f.magnitudeAt (Hertz { 0.0 }, rate), g, 1.0e-4);
+                expectWithinAbsoluteError (f.magnitudeAt (halfDecay, rate), g * g, 1.0e-4);
+
+                // Measured: a sine at the half-decay frequency, after it settles.
+                f.reset();
+                // The amplitude is the projection on sine and cosine over
+                // whole cycles (24 samples each), not the largest sample.
+                double sinPart = 0.0, cosPart = 0.0;
+                for (int k = 0; k < 48000; ++k)
+                {
+                    const auto phase = 2.0 * std::numbers::pi * halfDecay.value * k / rate;
+                    const auto y = static_cast<double> (f.process (static_cast<float> (std::sin (phase))));
+                    if (k >= 24000)
+                    {
+                        sinPart += y * std::sin (phase);
+                        cosPart += y * std::cos (phase);
+                    }
+                }
+                const auto amplitude = 2.0 * std::hypot (sinPart, cosPart) / 24000.0;
+                expectWithinAbsoluteError (amplitude, g * g, 1.0e-3);
+            }
+
+        beginTest ("Damping off, or a gain of 1, leaves the filter flat");
+        {
+            expectEquals (absorptionPole (0.9f, Hertz { 20000.0 }, 48000.0), 0.0);
+            expectEquals (absorptionPole (1.0f, Hertz { 2000.0 }, 48000.0), 0.0);
+            expectEquals (absorptionPole (0.9f, Hertz { 23000.0 }, 44100.0, Hertz { 30000.0 }), 0.0);
+        }
+    }
+};
+
+class FdnReverbTests : public juce::UnitTest
+{
+public:
+    FdnReverbTests() : UnitTest ("FDN reverb", "dsp") {}
+
+    static constexpr double rate = 48000.0;
+
+    static std::pair<std::vector<float>, std::vector<float>> impulse (FdnReverb& f, std::size_t length)
+    {
+        std::vector<float> l (length), r (length);
+        for (std::size_t n = 0; n < length; ++n)
+            f.processMono (n == 0 ? 1.0f : 0.0f, l[n], r[n]);
+        return { l, r };
+    }
+
+    static FdnReverb prepared (const FdnSettings& s)
+    {
+        FdnReverb f (liv::modes::fdnHall);
+        f.prepare ({ rate, 512 });
+        f.set (s);
+        f.reset();
+        return f;
+    }
+
+    // A third-octave band around fc: an RBJ band-pass run over v three
+    // times, so that the slower bass outside the band doesn't take over the
+    // end of a fast-decaying band.
+    static std::vector<float> octaveBand (const std::vector<float>& v, double fc)
+    {
+        return bandPass (bandPass (bandPass (v, fc), fc), fc);
+    }
+
+    static std::vector<float> bandPass (const std::vector<float>& v, double fc)
+    {
+        const auto w = 2.0 * std::numbers::pi * fc / rate;
+        const auto alpha = std::sin (w) * std::sinh (std::log (2.0) / 2.0 * (1.0 / 3.0) * w / std::sin (w));
+        const auto a0 = 1.0 + alpha;
+        const auto b0 = alpha / a0, b2 = -alpha / a0, a1 = -2.0 * std::cos (w) / a0, a2 = (1.0 - alpha) / a0;
+        std::vector<float> out (v.size());
+        double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+        for (std::size_t n = 0; n < v.size(); ++n)
+        {
+            const auto x = static_cast<double> (v[n]);
+            const auto y = b0 * x + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x; y2 = y1; y1 = y;
+            out[n] = static_cast<float> (y);
+        }
+        return out;
+    }
+
+    void runTest() override
+    {
+        beginTest ("At Size 1 and 1.5, Early 0, the first late echo arrives at the last tap time");
+        for (const auto size : { 1.0, 1.5 })
+        {
+            FdnSettings s;
+            s.early = 0.0f;
+            s.size = size;
+            s.modulationDepth = 0.0f;
+            auto f = prepared (s);
+            const auto [l, r] = impulse (f, 8000);
+            expectWithinAbsoluteError (static_cast<double> (MoorerReverbTests::firstAbove (l, 1.0e-6f)), 0.0797 * size * rate, 1.0);
+            expectWithinAbsoluteError (f.firstLateEcho().value, 0.0797 * size, 1.0e-12);
+        }
+
+        beginTest ("With no absorption, the network keeps its energy");
+        {
+            FdnSettings s;
+            s.decayTime = Seconds { 1.0e12 };   // every line's gain rounds to 1
+            s.modulationDepth = 0.0f;
+            auto f = prepared (s);
+            for (std::size_t i = 0; i < fdnLines; ++i)
+                expectEquals (f.absorptionOf (i).decayGain(), 1.0f);
+
+            float l, r;
+            f.processMono (1.0f, l, r);
+            for (int n = 0; n < 4800; ++n)   // until the input has left the late delay
+                f.processMono (0.0f, l, r);
+            const auto start = f.storedEnergy();
+            for (int n = 0; n < 48000; ++n)
+                f.processMono (0.0f, l, r);
+            const auto end = f.storedEnergy();
+            logMessage ("FDN energy, lossless: " + juce::String (start, 6) + " then " + juce::String (end, 6));
+            expectGreaterThan (start, 0.0);
+            expectWithinAbsoluteError (end, start, 1.0e-4 * start);
+        }
+
+        beginTest ("The tail falls 60 dB in the decay time set, within 10%");
+        for (const auto decayTime : { 1.0, 2.0, 5.0 })
+        {
+            FdnSettings s;
+            s.decayTime = Seconds { decayTime };
+            s.early = 0.0f;
+            s.modulationDepth = 0.0f;
+            auto f = prepared (s);
+            const auto [l, r] = impulse (f, static_cast<std::size_t> (rate * (decayTime * 1.5 + 0.2)));
+            const auto measured = MoorerReverbTests::measuredDecayTime (l, r, rate);
+            logMessage ("FDN, decay time " + juce::String (decayTime) + " s: measured " + juce::String (measured, 2) + " s");
+            expectWithinAbsoluteError (measured, decayTime, 0.1 * decayTime);
+        }
+
+        beginTest ("Damping halves the decay time at its frequency, and leaves the bass");
+        {
+            FdnSettings s;
+            s.decayTime = Seconds { 2.0 };
+            s.damping = Hertz { 2000.0 };
+            s.early = 0.0f;
+            s.modulationDepth = 0.0f;
+            auto f = prepared (s);
+            const auto [l, r] = impulse (f, static_cast<std::size_t> (rate * 3.5));
+            const auto high = MoorerReverbTests::measuredDecayTime (octaveBand (l, 2000.0), octaveBand (r, 2000.0), rate);
+            const auto low = MoorerReverbTests::measuredDecayTime (octaveBand (l, 250.0), octaveBand (r, 250.0), rate);
+            logMessage ("FDN, Damping 2 kHz at 2 s: " + juce::String (high, 2) + " s in the third-octave at 2 kHz, " + juce::String (low, 2) + " s at 250 Hz");
+            expectWithinAbsoluteError (high, 1.0, 0.2);
+            expectWithinAbsoluteError (low, 2.0, 0.4);
+        }
+
+        beginTest ("Width 0 gives the same on both channels; Width 1 decorrelates the tail");
+        {
+            FdnSettings s;
+            s.width = 0.0f;
+            auto narrow = prepared (s);
+            const auto [nl, nr] = impulse (narrow, 48000);
+            expect (nl == nr);
+
+            s.width = 1.0f;
+            s.early = 0.0f;
+            auto wide = prepared (s);
+            const auto [wl, wr] = impulse (wide, 96000);
+            double lr = 0.0, ll = 0.0, rr = 0.0;
+            for (std::size_t n = 9600; n < wl.size(); ++n)
+            {
+                lr += static_cast<double> (wl[n]) * wr[n];
+                ll += static_cast<double> (wl[n]) * wl[n];
+                rr += static_cast<double> (wr[n]) * wr[n];
+            }
+            const auto correlation = lr / std::sqrt (ll * rr);
+            logMessage ("FDN tail correlation at Width 1: " + juce::String (correlation, 3));
+            expectLessThan (std::abs (correlation), 0.3);
+        }
+
+        beginTest ("With Depth 0, the Rate changes nothing");
+        {
+            FdnSettings s;
+            s.modulationDepth = 0.0f;
+            s.modulationRate = Hertz { 0.1 };
+            auto slow = prepared (s);
+            s.modulationRate = Hertz { 4.0 };
+            auto fast = prepared (s);
+            const auto a = impulse (slow, 24000);
+            const auto b = impulse (fast, 24000);
+            expect (a.first == b.first && a.second == b.second);
+        }
+
+        beginTest ("Silent within the decay time plus 1 s at a 1 s decay time");
+        {
+            FdnSettings s;
+            s.decayTime = Seconds { 1.0 };
+            auto f = prepared (s);
+            const auto [l, r] = impulse (f, 48000 * 3);
+            float peak = 0.0f;
+            for (std::size_t n = 48000 * 2; n < l.size(); ++n)
+                peak = std::max ({ peak, std::abs (l[n]), std::abs (r[n]) });
+            expectLessThan (peak, 1.0e-5f);
+        }
+
+        beginTest ("No NaN, no denormal and no growth across the parameter range");
+        {
+            juce::Random rng (99);
+            bool finite = true, normal = true;
+            float peak = 0.0f;
+            for (const auto decayTime : { 0.2, 2.0, 30.0 })
+                for (const auto size : { 0.5, 1.0, 1.5 })
+                    for (const auto damping : { 1000.0, 20000.0 })
+                        for (const auto depth : { 0.0f, 1.0f })
+                        {
+                            FdnSettings s;
+                            s.decayTime = Seconds { decayTime };
+                            s.size = size;
+                            s.damping = Hertz { damping };
+                            s.modulationDepth = depth;
+                            s.modulationRate = Hertz { 4.0 };
+                            s.predelay = Seconds { 0.5 };
+                            auto f = prepared (s);
+                            for (int n = 0; n < 48000 * 3; ++n)
+                            {
+                                const auto x = n < 48000 ? rng.nextFloat() * 2.0f - 1.0f : 0.0f;
+                                float l, r;
+                                f.processMono (x, l, r);
+                                finite = finite && std::isfinite (l) && std::isfinite (r);
+                                normal = normal && std::fpclassify (l) != FP_SUBNORMAL && std::fpclassify (r) != FP_SUBNORMAL;
+                                peak = std::max ({ peak, std::abs (l), std::abs (r) });
+                            }
+                        }
+            expect (finite);
+            expect (normal);
+            expectLessThan (peak, 20.0f);
+        }
+
+        beginTest ("Settings can change every block without breaking");
+        {
+            auto f = prepared ({});
+            FdnSettings s;
+            float l = 0.0f, r = 0.0f;
+            for (int block = 0; block < 200; ++block)
+            {
+                s.size = 0.5 + block / 200.0;
+                s.decayTime = Seconds { 0.5 + 0.05 * block };
+                s.damping = Hertz { 1000.0 + 90.0 * block };
+                s.width = static_cast<float> (block % 2);
+                s.modulationDepth = static_cast<float> (block % 3) / 2.0f;
+                f.set (s);
+                for (int n = 0; n < 512; ++n)
+                    f.processMono (n == 0 ? 0.5f : 0.0f, l, r);
+            }
+            expect (std::isfinite (l) && std::isfinite (r));
+        }
+
+        beginTest ("CPU time against the plate (a measure, not a check)");
+        {
+            auto f = prepared ({});
+            Plate plate (liv::modes::dattorroPlate);
+            plate.prepare ({ rate, 512 });
+            juce::Random rng (3);
+            std::vector<float> noise (48000 * 10);
+            for (auto& x : noise)
+                x = rng.nextFloat() * 2.0f - 1.0f;
+            float l, r, sink = 0.0f;
+            const auto time = [&] (auto& reverb)
+            {
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                for (const auto x : noise)
+                {
+                    reverb.processMono (x, l, r);
+                    sink += l;
+                }
+                return (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0;
+            };
+            const auto fdnMs = time (f), plateMs = time (plate);
+            logMessage ("CPU per second of audio: FDN " + juce::String (fdnMs, 2) + " ms, plate " + juce::String (plateMs, 2) + " ms");
+            expect (std::isfinite (sink));
+        }
+    }
+};
+
 static UnitsTests unitsTests;
+static FdnReverbTests fdnReverbTests;
+static FdnMatrixTests fdnMatrixTests;
+static FadePartsTests fadePartsTests;
 static ModeCrossfadeTests modeCrossfadeTests;
 static MoorerReverbTests moorerReverbTests;
 static MoorerDescriptionTests moorerDescriptionTests;

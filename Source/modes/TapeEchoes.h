@@ -34,6 +34,9 @@ namespace liv::modes
         .trebleCorner = 2000_Hz,
         .curveGain = 0.63f,
         .largestLoopGain = 1.5f,
+        .limitKnee = 0.7f,
+        .limitCeiling = 1.0f,
+        .limitRelease = 0.2_s,
         .springs = {{
             { .transition = 3500_Hz, .echoPeriod = 40_ms, .decay = 2_s, .modulationDepth = units::samplesAt (8, 48000) },
             { .transition = 4300_Hz, .echoPeriod = 55_ms, .decay = 2_s, .modulationDepth = units::samplesAt (8, 48000) },

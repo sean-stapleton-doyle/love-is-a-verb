@@ -64,6 +64,10 @@ public:
             auto spring = d;
             spring.springs[0].echoPeriod = 2_ms;   // shorter than its chain
             expect (! isValid (spring));
+
+            auto limit = d;
+            limit.limitKnee = limit.limitCeiling;   // no room to bend
+            expect (! isValid (limit));
         }
 
         beginTest ("the springs' stretch is a whole number of samples");
@@ -500,6 +504,100 @@ public:
 
 static TapePathTests tapePathTests;
 
+class SoftLimiterTests : public juce::UnitTest
+{
+public:
+    SoftLimiterTests() : UnitTest ("Soft limiter", "dsp") {}
+
+    static SoftLimiter made (double rate)
+    {
+        const auto& d = liv::modes::tapeEcho;
+        SoftLimiter l;
+        l.prepare (rate, d.limitRelease.value);
+        l.setShape (d.limitKnee, d.limitCeiling);
+        l.reset();
+        return l;
+    }
+
+    void runTest() override
+    {
+        const auto& d = liv::modes::tapeEcho;
+        constexpr double rate = 48000.0;
+
+        beginTest ("below the knee it changes nothing");
+        {
+            auto l = made (rate);
+            auto largest = 0.0f;
+            for (int n = 0; n < static_cast<int> (rate); ++n)
+            {
+                const auto x = static_cast<float> (0.69 * std::sin (2.0 * std::numbers::pi * 440.0 * n / rate));
+                largest = std::max (largest, std::abs (l.process (x) - x));
+            }
+            expectEquals (largest, 0.0f);
+        }
+
+        beginTest ("the curve bends smoothly at the knee and only rises");
+        {
+            auto l = made (rate);
+            const auto k = d.limitKnee;
+            expectEquals (l.gainAt (k), 1.0f);
+            // Same slope on both sides of the knee: just above it the level
+            // out is the level in, to first order.
+            const auto e = k + 1.0e-3f;
+            expectWithinAbsoluteError (e * l.gainAt (e), e, 1.0e-6f);
+
+            // Far above the knee tanh rounds to 1 in float, so the level
+            // lands on the ceiling, and level × gain can fall an ulp short.
+            auto last = 0.0f, falls = 0.0f, highest = 0.0f;
+            for (auto level = 0.01f; level < 100.0f; level *= 1.05f)
+            {
+                const auto out = level * l.gainAt (level);
+                falls = std::max (falls, last - out);
+                highest = std::max (highest, out);
+                last = out;
+            }
+            expectLessOrEqual (falls, 1.0e-6f);
+            expectLessOrEqual (highest, d.limitCeiling);
+        }
+
+        beginTest ("no sample passes the ceiling, however loud");
+        {
+            auto l = made (rate);
+            Random r (11);
+            auto peak = 0.0f;
+            for (int n = 0; n < static_cast<int> (2.0 * rate); ++n)
+            {
+                // Bursts of noise up to +26 dBFS, with sudden steps.
+                const auto loud = (n / 4800) % 2 == 0 ? 20.0 : 0.3;
+                peak = std::max (peak, std::abs (l.process (static_cast<float> (loud * r.bipolar()))));
+            }
+            expectLessOrEqual (peak, d.limitCeiling);
+            expectGreaterThan (peak, 0.95f * d.limitCeiling);
+        }
+
+        beginTest ("after a loud passage the gain comes back with the release");
+        {
+            auto l = made (rate);
+            for (int n = 0; n < static_cast<int> (0.1 * rate); ++n)
+                l.process (static_cast<float> (20.0 * std::sin (2.0 * std::numbers::pi * 220.0 * n / rate)));
+
+            // From 20 down to the knee takes the release time × ln (20 / 0.7),
+            // 0.67 s; after 1 s a quiet tone passes untouched.
+            auto changed = 0.0f;
+            for (int n = 0; n < static_cast<int> (1.5 * rate); ++n)
+            {
+                const auto x = static_cast<float> (0.3 * std::sin (2.0 * std::numbers::pi * 220.0 * n / rate));
+                const auto y = l.process (x);
+                if (n >= static_cast<int> (rate))
+                    changed = std::max (changed, std::abs (y - x));
+            }
+            expectEquals (changed, 0.0f);
+        }
+    }
+};
+
+static SoftLimiterTests softLimiterTests;
+
 class TapeEchoLoopTests : public juce::UnitTest
 {
 public:
@@ -574,7 +672,7 @@ public:
             }
         }
 
-        beginTest ("above the threshold it starts from silence and stays within the curve's ceiling");
+        beginTest ("above the threshold it starts from silence and settles under the soft limit");
         {
             TapeEcho echo (d);
             echo.prepare ({ rate, 512 });
@@ -595,12 +693,77 @@ public:
             }
             lastSecond = std::sqrt (lastSecond / rate);
 
-            // The tape curve can't record more than 1 / g, and the
-            // playback filters' peak is about 1; the heads sustain in phase,
-            // so the echo can reach three times that.
-            expectLessThan (static_cast<double> (peak), 3.0 * 1.05 / static_cast<double> (d.curveGain));
+            // Without the limit, three heads in phase reached 4.6 here
+            // (docs/tape-echo.md, "Soft limit").
+            expectLessOrEqual (static_cast<double> (peak), static_cast<double> (d.limitCeiling));
             expectGreaterThan (lastSecond, 0.1);
             logMessage ("self-oscillation: peak " + juce::String (peak, 3) + ", RMS " + juce::String (lastSecond, 3));
+        }
+
+        beginTest ("the soft limit holds the echo under its ceiling at the loudest settings");
+        {
+            // The shelves sit after the tape curve, so with Bass and Treble
+            // up the echo went far past the curve's ceiling: 17 (+25 dBFS)
+            // before the limit.
+            auto loudest = 0.0f;
+            auto finite = true;
+            for (const auto heads : { 0, 6 })
+                for (const auto toneDb : { 0.0, 10.0 })
+                    for (const auto driveDb : { -12.0, 0.0, 12.0 })
+                        for (const auto played : { false, true })
+                        {
+                            TapeEcho echo (d);
+                            echo.prepare ({ rate, 512 });
+                            auto s = plain (heads, 1.0f);
+                            s.repeatRate = 0.5;
+                            s.bassDb = s.trebleDb = toneDb;
+                            s.tapeDriveDb = driveDb;
+                            s.inputDb = 24.0;
+                            echo.set (s);
+                            echo.reset();
+
+                            for (int n = 0; n < static_cast<int> (3.0 * rate); ++n)
+                            {
+                                const auto in = played && n < static_cast<int> (rate)
+                                                    ? static_cast<float> (std::sin (2.0 * std::numbers::pi * 110.0 * n / rate))
+                                                    : 0.0f;
+                                const auto p = echo.processParts (in);
+                                finite = finite && std::isfinite (p.left);
+                                loudest = std::max (loudest, std::abs (p.left));
+                            }
+                        }
+            expect (finite);
+            expectLessOrEqual (loudest, d.limitCeiling);
+            logMessage ("loudest echo: " + juce::String (loudest, 4));
+        }
+
+        beginTest ("below the knee the soft limit leaves the echo as it was");
+        {
+            // The same echo with the limit moved out of reach.
+            auto unlimited = d;
+            unlimited.limitKnee = 100.0f;
+            unlimited.limitCeiling = 101.0f;
+
+            TapeEcho limited (d), open (unlimited);
+            for (auto* echo : { &limited, &open })
+            {
+                echo->prepare ({ rate, 512 });
+                echo->set (plain (6, 0.4f));
+                echo->reset();
+            }
+
+            Random r (5);
+            auto largest = 0.0f, difference = 0.0f;
+            for (int n = 0; n < static_cast<int> (3.0 * rate); ++n)
+            {
+                const auto in = n < static_cast<int> (0.1 * rate) ? static_cast<float> (0.1 * r.bipolar()) : 0.0f;
+                const auto a = limited.processParts (in).left;
+                const auto b = open.processParts (in).left;
+                largest = std::max (largest, std::abs (b));
+                difference = std::max (difference, std::abs (a - b));
+            }
+            expectLessThan (largest, d.limitKnee);
+            expectEquals (difference, 0.0f);
         }
 
         beginTest ("changing the heads while a tone plays doesn't click");

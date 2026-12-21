@@ -109,6 +109,7 @@ From [tape-echo.md](tape-echo.md).
 | Playback loss | The high-frequency loss at playback. Its cutoff is proportional to tape speed | Hz per m/s | spacing, thickness and gap loss |
 | Intensity | The loop gain from the heads back to the record head | 0 to 1 | feedback, regeneration |
 | Threshold | The Intensity at which the loop sustains itself | — | self-oscillation point |
+| Soft limit | The gain inside the loop that holds the echo under 0 dBFS, from a knee at −3 dBFS | — | limiter, AGC |
 | Spring | A parametric spring reverb: two loops of stretched allpass chains | — | spring tank |
 | Stretched allpass | A first-order allpass whose unit delay is k samples long | — | dispersion filter |
 | Transition frequency | The spring's frequency where its echoes are most delayed, and where its chirps turn | Hz | F_C |

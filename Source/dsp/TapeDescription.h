@@ -35,6 +35,9 @@ namespace liv::dsp
         units::Hertz bassCorner, trebleCorner;
         float curveGain = 0.63f;         // g: 3% third harmonic for a full-scale sine at Tape drive 0 dB
         float largestLoopGain = 1.5f;    // β at Intensity 1
+        float limitKnee = 0.7f;          // the echo's soft limit: the level where it starts to bend
+        float limitCeiling = 1.0f;       // and the level it never passes
+        units::Seconds limitRelease;     // how fast the gain comes back
         std::array<SpringDescription, 2> springs;
     };
 
@@ -72,6 +75,8 @@ namespace liv::dsp
         if (d.bassCorner.value <= 0.0 || ! (d.bassCorner.value < d.trebleCorner.value) || d.trebleCorner.value >= 20000.0)
             return false;
         if (d.curveGain <= 0.0f || d.largestLoopGain <= 0.0f)
+            return false;
+        if (d.limitKnee <= 0.0f || ! (d.limitKnee < d.limitCeiling) || d.limitRelease.value <= 0.0)
             return false;
 
         for (const auto& s : d.springs)

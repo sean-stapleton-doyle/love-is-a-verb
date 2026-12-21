@@ -22,7 +22,7 @@
 //
 //   u = Preamp (Predelay (in))
 //   tape ← TapeCurve (RecordBandPass (u + feedback + noise))
-//   t = Tone (PlaybackLoss (Σ heads chosen))
+//   t = SoftLimit (Tone (PlaybackLoss (Σ heads chosen)))
 //   feedback = β t / heads, β = 1.5 × Intensity
 //   out L, R = Echo × t + Spring × Spring L, R (u)
 
@@ -125,6 +125,8 @@ namespace liv::dsp
             recordLow.set (biquad::highpass (d.recordLow, sampleRate));
             recordHigh.set (biquad::lowpass (d.recordHigh, sampleRate));
             headFade = static_cast<float> (1.0 / (0.01 * sampleRate));
+            limiter.prepare (sampleRate, d.limitRelease.value);
+            limiter.setShape (d.limitKnee, d.limitCeiling);
             for (std::size_t i = 0; i < springs.size(); ++i)
                 springs[i].prepare (sampleRate, d.springs[i]);
             set (settings);
@@ -146,6 +148,7 @@ namespace liv::dsp
             loss.reset();
             bass.reset();
             treble.reset();
+            limiter.reset();
             noise.reseed (noiseSeed);
             for (auto& spring : springs)
                 spring.reset();
@@ -204,7 +207,10 @@ namespace liv::dsp
                 heads += headGains[k];
             }
 
-            const auto t = static_cast<float> (treble.process (bass.process (loss.process (static_cast<double> (sum)))));
+            // The soft limit sits inside the loop: above the threshold it lowers
+            // the loop's gain until the sustained tone settles under the
+            // ceiling, and it holds the first repeats of a loud input there too.
+            const auto t = limiter.process (static_cast<float> (treble.process (bass.process (loss.process (static_cast<double> (sum))))));
             feedback = beta * t / std::max (1.0f, heads);
 
             // The springs hear the preamp, not the tape. With Spring at 0
@@ -237,6 +243,7 @@ namespace liv::dsp
         Preamp preamp;
         TapeCurve curve;
         Biquad recordLow, recordHigh, loss, bass, treble;
+        SoftLimiter limiter;
         Random noise;
         std::uint64_t noiseSeed;
 

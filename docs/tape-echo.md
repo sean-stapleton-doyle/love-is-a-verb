@@ -75,7 +75,7 @@ in L, R → (pre-diffuser) → mono sum → Predelay → Preamp (Input) = u
 u → Spring L, Spring R
 u + feedback + noise → Record band-pass → Tape curve (Tape drive, 2× oversampled)
   → tape (signal and position buffers) → Heads (the chosen ones, summed)
-  → Playback loss (cutoff ∝ speed) → Tone (Bass, Treble) = t
+  → Playback loss (cutoff ∝ speed) → Tone (Bass, Treble) → Soft limit = t
 t → Echo
 t × Intensity gain ÷ heads → feedback
 out L = Echo × t + Spring × Spring L;  out R = Echo × t + Spring × Spring R
@@ -154,9 +154,23 @@ The heads' sum, after the playback loss and the tone, is the echo t. The feedbac
 
 - With one head and the tone flat, the loop's filters peak at about 1 near 1 kHz, so the threshold is at Intensity 2/3, where the research asks for it. Boosting Bass or Treble lowers it, as on the hardware.
 - Dividing by n keeps the threshold near 2/3 for every choice of heads. Without it, three heads in phase would reach the threshold at Intensity 0.22, and most of the knob would be runaway. Where the heads' delays line up, the loop still has its peaks, so the pitch it sustains at depends on the heads. This choice is made here, not taken from the research.
-- Above the threshold the tape curve limits the level, so the sustained tone grows smoothly from silence as Intensity rises.
+- Above the threshold the tape curve and the soft limit hold the level, so the sustained tone grows smoothly from silence as Intensity rises.
 - White noise at −80 dBFS goes into the record input, so the loop can start from silence. The 80 Hz high-pass keeps DC out.
 - The shortest delay is 69 ms, far longer than a block, so the loop needs no special order: each sample, the heads are read, then the tape is written.
+
+### Soft limit
+
+The echo t passes through a soft limit before it goes to the output and back to the record head. Its gain rides the echo's level, with no lookahead and no added delay:
+
+- The level follows |t| at once on the way up and falls with a 0.2 s release on the way down.
+- Up to the knee, 0.7 (−3 dBFS), the gain is 1, so ordinary echoes pass unchanged.
+- Above the knee the level L is bent towards the ceiling C = 1 (0 dBFS): L(e) = k + (C − k) · tanh((e − k) / (C − k)), which meets the straight line at the knee with the same slope. No sample passes the ceiling.
+
+The limit sits inside the loop, not after it. Above the threshold it lowers the loop's gain until the sustained tone settles just under the ceiling, instead of the loop running hot and the output being squashed. Its other job is the first repeats of a loud input, which the heads' sum and the tone shelves can take past the tape curve's ceiling.
+
+The tape curve still shapes the oscillation. At Tape drive +12 dB its ceiling, 1/(g · D) = 0.40, is below the knee, so the tape alone holds the level, as before; at lower drive the soft limit holds it, and the tone is cleaner. Before the limit, the echo's peak reached 4.6 (+13 dBFS) with three heads at Intensity 1, and 17 (+25 dBFS) with Bass and Treble at +10 dB as well, because the shelves come after the tape curve.
+
+The knee, the ceiling and the release are starting points to tune by ear.
 
 ## The springs
 
@@ -193,6 +207,8 @@ struct TapeEchoDescription {
     units::Hertz bassCorner, trebleCorner;               // 300 Hz, 2 kHz
     float curveGain;                                     // g: 0.63
     float largestLoopGain;                               // β at Intensity 1: 1.5
+    float limitKnee, limitCeiling;                       // the soft limit: 0.7, 1.0
+    units::Seconds limitRelease;                         // 0.2 s
     std::array<SpringDescription, 2> springs;
 };
 
@@ -210,6 +226,7 @@ inline constexpr TapeEchoDescription tapeEcho { /* the tables above */ };
 - the longest delay at the slowest speed, plus 2% for flutter, fits the one-second tape;
 - the record band-pass's corners are in order and below 20 kHz;
 - the loss cutoff at the fastest speed is below 20 kHz;
+- the soft limit's knee is above 0 and below its ceiling, and its release is above 0;
 - each spring's echo period is longer than its low chain's group delay at DC at 96 kHz, so the delay left over is positive;
 - each spring's decay is above 0, and every allpass coefficient lies in (−1, 1).
 
@@ -248,12 +265,16 @@ As [ui.md](ui.md) sets out, the mode has its own panel:
 | Tone | flat at 0 dB; ±10 dB within 0.5 dB at 20 Hz and 20 kHz at the extremes |
 | Loop | with one head and the tone flat, noise bursts die away at Intensity 0.62 and sustain at 0.72 |
 | Loop | for every choice of heads, the threshold lies between Intensity 0.55 and 0.75 |
-| Loop | above the threshold the output stays bounded for 10 s, and starts from silence: its peak stays under the number of chosen heads over the curve's gain g, the most the heads' sum can reach |
+| Loop | above the threshold the output starts from silence and stays bounded for 10 s, its peak under the soft limit's ceiling |
+| Soft limit | below the knee it changes nothing; the bent level only rises, never passes the ceiling, and meets the straight line at the knee with the same slope |
+| Soft limit | noise bursts up to +26 dBFS never pass the ceiling; after a loud passage a quiet tone passes unchanged once the release has run |
+| Soft limit | at Intensity 1, with one head and with all three, the tone flat and at +10 dB, Tape drive −12, 0 and +12 dB and Input +24 dB, from silence and after a loud tone, the echo never passes the ceiling |
+| Soft limit | below the knee the echo is sample for sample the same as with the limit out of reach |
 | Spring | an impulse's spectrogram has its most delayed energy at the realised transition frequency within 10% |
 | Spring | the decay (Schroeder backward integration, −5 to −35 dB) is within 10% of 2 s |
 | Heads | changing the choice while a tone plays gives no step larger than the signal's own largest step |
 | Tape echo | no NaN, no denormal and no growth across the full parameter range at Intensity up to 0.6; bounded above it |
-| Description | `isValid (tapeEcho)` holds, and a description with heads out of order fails |
+| Description | `isValid (tapeEcho)` holds, and a description with heads out of order, or a soft limit with its knee at its ceiling, fails |
 
 `render`:
 
@@ -282,7 +303,7 @@ Page: switching to Tape echo shows the Heads, Tape, Tone and Levels groups, the 
 ## Notes from the build
 
 - **Aliases.** The half-band filter's transition band folds the 25 kHz harmonic of a 5 kHz tone at +12 dB to 23 kHz at −38.5 dB. That is above hearing; below 20 kHz the worst alias is −106.7 dB. The alias test covers bins below 20 kHz.
-- **Self-oscillation level.** Above the threshold the loop runs into the tape curve, whose ceiling is 1/g = 1.59 per head. The heads' sum can reach the number of chosen heads times that: with all three heads at Echo 1 and Intensity 1 the peak measured 4.6 (+13 dBFS) and the RMS 3.7. The mode doesn't limit its output. Whether it should (a limiter, or dividing the output by the number of heads) is open.
+- **Self-oscillation level.** The first build didn't limit the echo: the loop ran into the tape curve, whose ceiling is 1/g = 1.59 per head, and the heads' sum and the tone shelves took it past that. With all three heads at Intensity 1 the peak measured 4.6 (+13 dBFS), and 17 (+25 dBFS) with the tone at +10 dB. The soft limit (see "Soft limit") now holds it under 0 dBFS. With it, the sustained tone's RMS settles between 0.3 and 0.75, steady within 0.5 dB over 100 ms windows for one head; with three heads on the slowest tape it moves by up to 3 dB, as their three loop lengths beat.
 - **Denormals in the springs.** An impulse's leading edge through 200 allpasses with a = 0.6 is 0.6²⁰⁰ ≈ 10⁻⁴⁵ of it, below single precision's normal range. Each chain's input carries a constant 10⁻¹⁸, and the chains start from its steady state, so no stage goes subnormal.
 - **Seeds.** Each instance seeds its flutter, noise and springs differently, so that two instances don't wobble in step. A render's copy of the processor takes the seed of the instance it copies, so two renders with the same settings are sample-identical.
 - **Page names.** The page marks the mode's controls `data-modes="tape-echo"`: a choice's name in lower case, with hyphens for spaces.

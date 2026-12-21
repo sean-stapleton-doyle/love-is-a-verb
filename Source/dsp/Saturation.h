@@ -2,12 +2,14 @@
 
 #include <array>
 #include <cmath>
+#include <algorithm>
 #include <cstddef>
 #include <numbers>
 
 // The tape echo's two curves (docs/tape-echo.md, "Preamp", "Tape curve"):
 // tanh with first-order antiderivative antialiasing, and for the tape, a
-// 2x oversampler around it.
+// 2x oversampler around it. And its soft limit (docs/tape-echo.md, "Soft
+// limit"), a gain that rides the echo's level.
 
 namespace liv::dsp
 {
@@ -199,5 +201,57 @@ namespace liv::dsp
         HalfBand upsampler, downsampler;
         AntialiasedTanh curve;
         double scale = 0.63;
+    };
+
+    //==========================================================================
+    // The soft limit
+    //==========================================================================
+
+    // A gain that rides the level, with no lookahead and no added delay.
+    // The level e follows |x| at once on the way up and falls with the
+    // release time on the way down. Up to the knee k the gain is 1; above it
+    // the level is bent towards the ceiling C,
+    //
+    //   L (e) = k + (C - k) tanh ((e - k) / (C - k)),   gain = L (e) / e,
+    //
+    // which meets the straight line at the knee with the same slope. Since
+    // e >= |x| and the gain falls as e rises, |y| <= L (|x|) <= C: no sample
+    // goes past the ceiling. (L only nears C, but in float tanh rounds to 1
+    // far above the knee, so a sample can land on C.)
+    class SoftLimiter
+    {
+    public:
+        void prepare (double sampleRate, double releaseSeconds)
+        {
+            fall = static_cast<float> (std::exp (-1.0 / (releaseSeconds * sampleRate)));
+        }
+
+        void setShape (float kneeLevel, float ceilingLevel)
+        {
+            knee = kneeLevel;
+            span = ceilingLevel - kneeLevel;
+        }
+
+        void reset() { level = 0.0f; }
+
+        float process (float x)
+        {
+            level = std::max (std::abs (x), level * fall);
+            return x * gainAt (level);
+        }
+
+        float gainAt (float e) const
+        {
+            if (e <= knee)
+                return 1.0f;
+            return (knee + span * std::tanh ((e - knee) / span)) / e;
+        }
+
+        float lastLevel() const { return level; }
+
+    private:
+        float knee = 0.7f, span = 0.3f;
+        float fall = 0.9999f;
+        float level = 0.0f;
     };
 }

@@ -3,7 +3,7 @@
 // scale against time, from the parameters' current values. The curves
 // illustrate the mode; they aren't measurements.
 
-import { getSliderState } from './juce/index.js'
+import { getComboBoxState, getSliderState } from './juce/index.js'
 
 /** The values the graph reads, in the parameters' own units. */
 export interface PlotValues {
@@ -21,6 +21,15 @@ export interface PlotValues {
   size: number
   spread: number
   balance: number
+  /** The tape echo's: the Heads choice's index, and the rest in their own units. */
+  heads: number
+  repeatRate: number
+  intensity: number
+  echoLevel: number
+  springLevel: number
+  /** Decibels. */
+  bass: number
+  treble: number
 }
 
 /** SVG path data for each part of the graph; an empty string draws nothing. */
@@ -40,7 +49,63 @@ export interface PlotPaths {
 /** The ids of the parameters the graph reads. */
 export const plotParameters = [
   'predelay', 'decayTime', 'damping', 'modulationDepth', 'modulationRate', 'early', 'size', 'spread', 'balance',
+  'repeatRate', 'intensity', 'echoLevel', 'springLevel', 'bass', 'treble',
 ] as const
+
+// The tape echo, as in tapeEcho (Source/modes/TapeEchoes.h) and headChoices
+// (Source/dsp/TapeEcho.h): each head's delay at the fastest speed, in
+// seconds; the slowest speed takes head 1 to 177 ms.
+export const tapeHeadDelays = [0.069, 0.131, 0.189] as const
+const tapeSpeedRange = 0.177 / 0.069
+/** The heads each Heads choice plays, by index, and the choice's name. */
+export const tapeHeadChoices: readonly (readonly [string, readonly number[]])[] = [
+  ['1', [0]], ['2', [1]], ['3', [2]], ['1+2', [0, 1]], ['2+3', [1, 2]], ['1+3', [0, 2]], ['1+2+3', [0, 1, 2]],
+]
+/** How long the graph shows of the tape echo, in seconds, and how long the springs ring. */
+const tapeWindow = 2
+const springDecay = 2
+
+/** A head's delay at a Repeat rate: the speed is v_min (v_max / v_min)^rate (docs/tape-echo.md, "Speeds and heads"). */
+export function headDelay(head: number, repeatRate: number): number {
+  const rate = Math.min(1, Math.max(0, repeatRate))
+  return (tapeHeadDelays[head] ?? 0) * tapeSpeedRange ** (1 - rate)
+}
+
+/**
+ * What a repeat keeps each pass: 1.5 x Intensity times the larger shelf's
+ * gain, at least 1. At 1 or more the loop sustains itself (as gainPerPass
+ * in Source/dsp/TapeEcho.h).
+ */
+export function tapeGainPerPass(intensity: number, bass: number, treble: number): number {
+  return 1.5 * intensity * Math.max(1, 10 ** (bass / 20), 10 ** (treble / 20))
+}
+
+function tapeHeads(v: PlotValues): readonly [string, readonly number[]] {
+  return tapeHeadChoices[Math.min(6, Math.max(0, Math.round(v.heads)))] ?? ['1', [0]]
+}
+
+/**
+ * The echo train over the graph's window, in 1 ms steps: an impulse goes
+ * onto the tape, every chosen head plays it back, and the loop records the
+ * heads' sum times the gain per pass over the number of heads (docs/tape-echo.md,
+ * "The loop"). Returns the output level at each step.
+ */
+export function echoTrain(v: PlotValues, step = 0.001): number[] {
+  const [, heads] = tapeHeads(v)
+  const g = tapeGainPerPass(v.intensity, v.bass, v.treble) / heads.length
+  const delays = heads.map((head) => Math.round(headDelay(head, v.repeatRate) / step))
+  const n = Math.round(tapeWindow / step)
+  const recorded = new Array<number>(n + 1).fill(0)
+  const out = new Array<number>(n + 1).fill(0)
+  recorded[0] = 1
+  for (let i = 1; i <= n; i++) {
+    let sum = 0
+    for (const d of delays) if (i >= d) sum += recorded[i - d] ?? 0
+    out[i] = sum
+    recorded[i] = g * sum
+  }
+  return out
+}
 
 // Moorer's 19-tap Boston Symphony Hall pattern, as in moorerHall
 // (Source/modes/Moorers.h): time in seconds, gain.
@@ -178,6 +243,31 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     p.dialBase = `M${String(cx)} ${String(cy)} H${String(cx + r)} M${String(cx)} ${String(cy)} L${fixed(cx + r * Math.SQRT1_2)} ${fixed(cy - r * Math.SQRT1_2)}`
     p.dial = `M${String(cx)} ${String(cy)} L${ex} ${ey} M${String(cx + r)} ${String(cy)} A${String(r)} ${String(r)} 0 0 0 ${ex} ${ey}`
     p.end = end
+  } else if (mode === 'tape-echo') {
+    // Each repeat a stem at its time, scaled by Echo; the springs a faint
+    // wash under them, scaled by Spring, fading over their 2 s.
+    const xOf = (time: number) => left + (time / tapeWindow) * (right - left)
+    p.grid = gridLines(left, right)
+    const train = echoTrain(v)
+    const stems: string[] = []
+    train.forEach((level, i) => {
+      const db = 20 * Math.log10(v.echoLevel * level)
+      const time = pd + i * 0.001
+      if (db > -60 && time <= tapeWindow) stems.push(`M${fixed(xOf(time))} ${String(bottom)} V${fixed(yOf(db))}`)
+    })
+    p.stems = stems.join(' ')
+    if (v.springLevel > 1e-3) {
+      const start = 20 * Math.log10(v.springLevel)
+      const end = Math.min(tapeWindow, pd + springDecay)
+      if (end > pd) {
+        const c = curve((time) => start - (60 * (time - pd)) / springDecay, pd, end, left, right, tapeWindow)
+        p.fill = `${c.d} L${fixed(c.xOf(end))} ${String(bottom)} L${fixed(c.xOf(pd))} ${String(bottom)} Z`
+      }
+    }
+    const g = tapeGainPerPass(v.intensity, v.bass, v.treble)
+    const [, heads] = tapeHeads(v)
+    const longest = Math.max(...heads.map((head) => headDelay(head, v.repeatRate)))
+    p.end = g >= 1 ? Infinity : pd + longest * Math.max(1, g > 1e-6 ? 3 / -Math.log10(g) : 1)
   } else {
     // The plate: its decay, with a wobble for the tank's modulation that fades with the tail.
     const wobble = (time: number) =>
@@ -204,6 +294,13 @@ export function caption(mode: string, v: PlotValues): string {
       ? `Below this Balance’s floor: the tail is ${seconds(floor)}`
       : 'Fixed start, then the late tail · dial: Spread'
   }
+  if (mode === 'tape-echo') {
+    const g = tapeGainPerPass(v.intensity, v.bass, v.treble)
+    const [name] = tapeHeads(v)
+    if (g >= 1) return 'Past the threshold: the loop sustains itself'
+    if (g < 1e-3) return `Heads ${name} · one repeat each`
+    return `Heads ${name} · each repeat −${(-20 * Math.log10(g)).toFixed(1)} dB`
+  }
   return 'The wobble is the tank’s modulation'
 }
 
@@ -214,12 +311,15 @@ export function caption(mode: string, v: PlotValues): string {
  */
 export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, dampingMax: number): () => void {
   const states = Object.fromEntries(plotParameters.map((id) => [id, getSliderState(id)]))
+  const heads = getComboBoxState('tapeHeads')
   const values = (): PlotValues => {
     const value = (id: (typeof plotParameters)[number]) => states[id]?.getScaledValue() ?? 0
     return {
       predelay: value('predelay'), decayTime: value('decayTime'), damping: value('damping'), dampingMax,
       modulationDepth: value('modulationDepth'), modulationRate: value('modulationRate'), early: value('early'),
       size: value('size'), spread: value('spread'), balance: value('balance'),
+      heads: heads.getChoiceIndex(), repeatRate: value('repeatRate'), intensity: value('intensity'),
+      echoLevel: value('echoLevel'), springLevel: value('springLevel'), bass: value('bass'), treble: value('treble'),
     }
   }
 
@@ -234,7 +334,7 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
     text.textContent = caption(mode(), v)
   }
 
-  for (const state of Object.values(states)) {
+  for (const state of [...Object.values(states), heads]) {
     state.valueChangedEvent.addListener(draw)
     state.propertiesChangedEvent.addListener(draw)
   }

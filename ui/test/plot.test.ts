@@ -2,11 +2,12 @@
 // "The graph and caption").
 
 import { describe, expect, test } from 'vitest'
-import { caption, gerzonFloor, plot, yOf, type PlotValues } from '../src/plot'
+import { caption, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, type PlotValues } from '../src/plot'
 
 const defaults: PlotValues = {
   predelay: 0, decayTime: 2, damping: 18000, dampingMax: 20000, modulationDepth: 0.5, modulationRate: 1,
   early: 1, size: 1, spread: 0.5, balance: 1,
+  heads: 0, repeatRate: 0.5, intensity: 0.3, echoLevel: 0.5, springLevel: 0.3, bass: 0, treble: 0,
 }
 
 /** The last point of a path, as numbers. */
@@ -56,6 +57,60 @@ describe('plot', () => {
     const p = plot('plate', defaults)
     expect(p.fill).toMatch(/Z$/)
     expect([p.cells, p.stems, p.dashed, p.dial]).toEqual(['', '', '', ''])
+  })
+})
+
+describe('the tape echo', () => {
+  /** The x of each stem, in order. */
+  const stemXs = (d: string) => [...d.matchAll(/M(-?[\d.]+) /g)].map((m) => Number(m[1]))
+  const xAt = (time: number) => 8 + (time / 2) * (244 - 8)
+
+  test('a head\'s delay runs from 177 ms at Repeat rate 0 to 69 ms at 1, as the processor\'s speeds give', () => {
+    expect(headDelay(0, 0)).toBeCloseTo(0.177, 9)
+    expect(headDelay(0, 1)).toBeCloseTo(0.069, 9)
+    expect(headDelay(2, 1)).toBeCloseTo(0.189, 9)
+    expect(headDelay(0, 0.5)).toBeCloseTo(Math.sqrt(0.069 * 0.177), 9)
+  })
+
+  test('the loop gain is 1.5 x Intensity, raised by a boosting shelf only', () => {
+    expect(tapeGainPerPass(0.3, 0, 0)).toBeCloseTo(0.45, 9)
+    expect(tapeGainPerPass(0.3, -10, -10)).toBeCloseTo(0.45, 9)
+    expect(tapeGainPerPass(0.3, 0, 6)).toBeCloseTo(0.45 * 10 ** 0.3, 9)
+  })
+
+  test('at Intensity 0 there is one stem per chosen head, at its delay', () => {
+    const v = { ...defaults, intensity: 0, heads: 5 } // 1+3
+    const xs = stemXs(plot('tape-echo', v).stems)
+    expect(xs).toHaveLength(2)
+    expect(xs[0]).toBeCloseTo(xAt(Math.round(headDelay(0, 0.5) * 1000) / 1000), 1)
+    expect(xs[1]).toBeCloseTo(xAt(Math.round(headDelay(2, 0.5) * 1000) / 1000), 1)
+  })
+
+  test('each pass is the gain per pass quieter: one head\'s repeats fall by it', () => {
+    const train = echoTrain(defaults)
+    const d = Math.round(headDelay(0, 0.5) * 1000)
+    expect(train[d]).toBeCloseTo(1, 9)
+    expect(train[2 * d]).toBeCloseTo(0.45, 9)
+    expect(train[3 * d]).toBeCloseTo(0.45 ** 2, 9)
+  })
+
+  test('the springs draw a wash only when Spring is up', () => {
+    expect(plot('tape-echo', defaults).fill).toMatch(/Z$/)
+    expect(plot('tape-echo', { ...defaults, springLevel: 0 }).fill).toBe('')
+  })
+
+  test('the tail ends after the longest head\'s repeats fall 60 dB, and never past the threshold', () => {
+    const p = plot('tape-echo', defaults)
+    expect(p.end).toBeCloseTo(headDelay(0, 0.5) * (3 / -Math.log10(0.45)), 9)
+    expect(plot('tape-echo', { ...defaults, intensity: 0.7 }).end).toBe(Infinity)
+  })
+
+  test('the caption gives the heads and each repeat\'s drop, or says the loop sustains itself', () => {
+    expect(caption('tape-echo', defaults)).toBe('Heads 1 · each repeat −6.9 dB')
+    expect(caption('tape-echo', { ...defaults, heads: 5 })).toBe('Heads 1+3 · each repeat −6.9 dB')
+    expect(caption('tape-echo', { ...defaults, intensity: 0 })).toBe('Heads 1 · one repeat each')
+    expect(caption('tape-echo', { ...defaults, intensity: 2 / 3 })).toBe('Past the threshold: the loop sustains itself')
+    expect(caption('tape-echo', { ...defaults, intensity: 0.6, treble: 3 })).toBe('Past the threshold: the loop sustains itself')
   })
 })
 

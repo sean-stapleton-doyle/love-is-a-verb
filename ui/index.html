@@ -16,11 +16,13 @@
             <span class="sticker mode-name" data-modes="moorer">Moorer</span>
             <span class="sticker mode-name" data-modes="fdn">FDN</span>
             <span class="sticker mode-name" data-modes="gerzon">Gerzon</span>
+            <span class="sticker mode-name" data-modes="tape-echo">Tape echo</span>
             <span class="spacer"></span>
             <p class="blurb" data-modes="plate">Dattorro’s plate (1997): input diffusers feed a figure-eight tank, so it is dense from the first moment.</p>
             <p class="blurb" data-modes="moorer">Moorer (1979): 19 early reflections measured in a concert hall, then lowpass combs and an allpass for each side.</p>
             <p class="blurb" data-modes="fdn">Sixteen delay lines mixed by a Hadamard matrix, each with Jot’s filter, so every line decays alike.</p>
             <p class="blurb" data-modes="gerzon">Gerzon (1972): a short unit and a long unit, both lossless, inside a third feedback loop. It hears stereo.</p>
+            <p class="blurb" data-modes="tape-echo">Three playback heads on a loop of tape: the speed sets every delay, and each repeat goes back through the tape, darker than the last.</p>
           </header>
 
           <div class="body">
@@ -44,10 +46,15 @@
             </section>
 
             <div class="hero">
-              <div class="control">
+              <div class="control" data-modes="plate moorer fdn gerzon">
                 <span class="name hero-name" data-modes="plate moorer fdn">Decay</span>
                 <span class="name hero-name" data-modes="gerzon">Late tail</span>
                 <div class="knob big" role="slider" data-param="decayTime" aria-label="Decay"><span class="disc"><output data-param-value="decayTime"></output></span></div>
+              </div>
+              <!-- The tape echo's big knob: the tape speed, read as head 1's delay (docs/tape-echo.md, "The page"). -->
+              <div class="control" data-modes="tape-echo">
+                <span class="name hero-name">Repeat rate</span>
+                <div class="knob big" role="slider" data-param="repeatRate" aria-label="Repeat rate"><span class="disc"><output data-param-value="repeatRate"></output></span></div>
               </div>
               <figure class="graph">
                 <svg class="plot" viewBox="0 0 252 100" width="252" height="100" role="img" aria-label="The reverb's level against time">
@@ -250,6 +257,74 @@
                 <span class="name">Width</span>
                 <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
                 <output data-param-value="width"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g1" data-modes="tape-echo">
+              <h2 class="sticker">Heads</h2>
+              <div class="knobs">
+              <div class="control">
+                <label class="name" for="tapeHeads">Heads</label>
+                <select id="tapeHeads" data-param="tapeHeads"></select>
+              </div>
+              <div class="control">
+                <span class="name">Intensity</span>
+                <div class="knob" role="slider" data-param="intensity" aria-label="Intensity"><span class="disc"></span></div>
+                <output data-param-value="intensity"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2" data-modes="tape-echo">
+              <h2 class="sticker">Tape</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Wow and flutter</span>
+                <div class="knob" role="slider" data-param="wowFlutter" aria-label="Wow and flutter"><span class="disc"></span></div>
+                <output data-param-value="wowFlutter"></output>
+              </div>
+              <div class="control">
+                <span class="name">Tape drive</span>
+                <div class="knob" role="slider" data-param="tapeDrive" aria-label="Tape drive"><span class="disc"></span></div>
+                <output data-param-value="tapeDrive"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3" data-modes="tape-echo">
+              <h2 class="sticker">Tone</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Bass</span>
+                <div class="knob" role="slider" data-param="bass" aria-label="Bass"><span class="disc"></span></div>
+                <output data-param-value="bass"></output>
+              </div>
+              <div class="control">
+                <span class="name">Treble</span>
+                <div class="knob" role="slider" data-param="treble" aria-label="Treble"><span class="disc"></span></div>
+                <output data-param-value="treble"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g4 three" data-modes="tape-echo">
+              <h2 class="sticker">Levels</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Input</span>
+                <div class="knob" role="slider" data-param="inputDrive" aria-label="Input drive"><span class="disc"></span></div>
+                <output data-param-value="inputDrive"></output>
+              </div>
+              <div class="control">
+                <span class="name">Echo</span>
+                <div class="knob" role="slider" data-param="echoLevel" aria-label="Echo level"><span class="disc"></span></div>
+                <output data-param-value="echoLevel"></output>
+              </div>
+              <div class="control">
+                <span class="name">Spring</span>
+                <div class="knob" role="slider" data-param="springLevel" aria-label="Spring level"><span class="disc"></span></div>
+                <output data-param-value="springLevel"></output>
               </div>
               </div>
             </section>

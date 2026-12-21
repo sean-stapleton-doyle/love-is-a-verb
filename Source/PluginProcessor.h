@@ -10,6 +10,7 @@
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
 #include "dsp/PreDiffuser.h"
+#include "dsp/TapeEcho.h"
 
 //==============================================================================
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
@@ -18,7 +19,8 @@
 // Moorer reverb, the FDN or Gerzon's network) and mixes it with the dry
 // input. Switching Mode crossfades the old mode and the new
 // (docs/moorer.md, "Switching"). Gerzon's network takes the stereo input;
-// the others take its mono sum (docs/gerzon.md, "Stereo input").
+// the others take its mono sum (docs/gerzon.md, "Stereo input"). The tape
+// echo (docs/tape-echo.md) is the fifth mode.
 //
 // The template this came from supports instruments and MIDI effects too; this
 // plugin is an effect only (PLUGIN_KIND effect).
@@ -81,6 +83,7 @@ private:
     static BusesProperties busesForKind();
     liv::dsp::PlateSettings targetSettings() const;
     liv::dsp::MoorerSettings targetMoorerSettings() const;
+    liv::dsp::TapeEchoSettings targetTapeSettings() const;
     int wantedMode() const;
     void resetMode (int mode);
     liv::dsp::WetParts processMode (int mode, float left, float right);
@@ -105,6 +108,16 @@ private:
         std::atomic<float>& width;
         std::atomic<float>& spread;
         std::atomic<float>& balance;
+        std::atomic<float>& tapeHeads;
+        std::atomic<float>& repeatRate;
+        std::atomic<float>& intensity;
+        std::atomic<float>& echoLevel;
+        std::atomic<float>& springLevel;
+        std::atomic<float>& bass;
+        std::atomic<float>& treble;
+        std::atomic<float>& inputDrive;
+        std::atomic<float>& wowFlutter;
+        std::atomic<float>& tapeDrive;
         std::atomic<float>& grainAmount;
         std::atomic<float>& grainDuration;
         std::atomic<float>& grainDensity;
@@ -119,11 +132,17 @@ private:
 
     ParameterValues values;
 
+    // The tape echo's seed: each instance its own, and a render's copy the
+    // seed of the instance it copies, so that renders repeat
+    // (docs/tape-echo.md, "Wow and flutter"; docs/audition.md).
+    std::uint64_t tapeSeed;
+
     liv::dsp::PreDiffuser preDiffuser;
     liv::dsp::Plate plate;
     liv::dsp::MoorerReverb moorer;
     liv::dsp::FdnReverb fdn;
     liv::dsp::GerzonNetwork gerzon;
+    liv::dsp::TapeEcho tapeEcho;
     liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time
@@ -131,6 +150,7 @@ private:
     liv::dsp::PlateSettings smoothed;
     liv::dsp::MoorerSettings smoothedMoorer;
     float smoothedSpread = 0.5f, smoothedBalance = 1.0f;
+    liv::dsp::TapeEchoSettings smoothedTape;
     bool smoothedValid = false;
     float blockSmoothing = 1.0f;
 

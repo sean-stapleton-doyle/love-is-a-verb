@@ -34,6 +34,18 @@ namespace params
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
     inline constexpr auto balance = "balance";                  // 0 Gerzon's 36% reverb .. 1 all reverb
 
+    // The tape echo mode (docs/tape-echo.md).
+    inline constexpr auto tapeHeads = "tapeHeads";              // choice: Heads
+    inline constexpr auto repeatRate = "repeatRate";            // 0 slowest tape .. 1 fastest
+    inline constexpr auto intensity = "intensity";              // 0..1, feedback; the loop sustains above 2/3
+    inline constexpr auto echoLevel = "echoLevel";              // 0..1
+    inline constexpr auto springLevel = "springLevel";          // 0..1
+    inline constexpr auto bass = "bass";                        // dB, low shelf
+    inline constexpr auto treble = "treble";                    // dB, high shelf
+    inline constexpr auto inputDrive = "inputDrive";            // dB, into the preamp
+    inline constexpr auto wowFlutter = "wowFlutter";            // 0..1, scales every speed disturbance
+    inline constexpr auto tapeDrive = "tapeDrive";              // dB, into the tape curve
+
     // The granular pre-diffuser.
     inline constexpr auto grainAmount = "grainAmount";              // 0 off .. 1 grains only
     inline constexpr auto grainDuration = "grainDuration";          // ms
@@ -49,7 +61,8 @@ namespace params
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn, gerzon };
+    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho };
+    enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { synchronous, asynchronous };
     enum class Envelope { gaussian, tukey, expodec, rexpodec };
 
@@ -79,6 +92,16 @@ namespace params
         inline constexpr Range width { 0.0f, 1.0f, 1.0f };
         inline constexpr Range spread { 0.0f, 1.0f, 0.5f };
         inline constexpr Range balance { 0.0f, 1.0f, 1.0f };
+
+        inline constexpr Range repeatRate { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range intensity { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range echoLevel { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range springLevel { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range bassDb { -10.0f, 10.0f, 0.0f };
+        inline constexpr Range trebleDb { -10.0f, 10.0f, 0.0f };
+        inline constexpr Range inputDriveDb { -12.0f, 24.0f, 0.0f };
+        inline constexpr Range wowFlutter { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range tapeDriveDb { -12.0f, 12.0f, 0.0f };
 
         inline constexpr Range grainAmount { 0.0f, 1.0f, 0.0f };
         inline constexpr Range grainDurationMs { 5.0f, 200.0f, 40.0f };

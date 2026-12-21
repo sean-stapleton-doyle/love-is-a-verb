@@ -262,7 +262,7 @@ Implementation scale: Truax's 1986 system ran 20 streams of 100 grains/s from a 
 ## How the Space Echo work fits
 
 - Gerzon (1971) discusses tape-delay reverbs directly: wow and flutter cancels the treble in a simple loop and smears it in an orthogonal one. A tape-coloured mode could put the Space Echo delay model inside a small orthogonal network.
-- The spring model in the Space Echo document could become a Spring mode beside the plate and hall modes.
+- The spring model in the Space Echo document could become a Spring mode beside the plate and hall modes. For now it is built inside the tape echo mode, two springs in parallel with the echo: see [tape-echo.md](tape-echo.md).
 - Roads's metrical grain echoes and the tape echo cover similar ground. One shared delay and modulation core could serve both.
 
 ## Calibration and test plan

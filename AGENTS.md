@@ -40,7 +40,7 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the mode crossfade |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the mode crossfade |
 | `Source/modes/` | Mode descriptions: data only, checked at compile time |
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
@@ -90,3 +90,4 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/moorer.md`: the Moorer reverb, the Mode parameter and switching between modes
 - `docs/fdn.md`: the FDN reverb, its Jot absorption filters and the half-decay Damping
 - `docs/gerzon.md`: Gerzon's two-stage network, its stereo input and its measured decay table
+- `docs/tape-echo.md`: the tape echo mode: its transport, tape curve, loop and springs

@@ -94,6 +94,25 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
 | Fill factor | density × grain duration: under 0.5 sparse, about 1 covered, over 1 packed | — | — |
 
+### Tape echo
+
+From [tape-echo.md](tape-echo.md).
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Tape speed | How fast the tape passes the heads. The only thing that sets the delays | m/s | tape velocity |
+| Head | A playback head at a fixed distance from the record head. Its delay is that distance over the tape speed | m | playback head, tap |
+| Repeat rate | The control for the motor's target speed, from slowest to fastest | 0 to 1 | speed, rate |
+| Motor | The lag between the target speed and the tape speed: faster up than down | s | transport |
+| Wow and flutter | Small, quick changes of tape speed: sinusoids from the capstan and pinch roller, and a slow drift | fraction of speed | speed deviation |
+| Tape curve | The static saturation the tape applies when it records | — | anhysteretic curve, tape saturation |
+| Playback loss | The high-frequency loss at playback. Its cutoff is proportional to tape speed | Hz per m/s | spacing, thickness and gap loss |
+| Intensity | The loop gain from the heads back to the record head | 0 to 1 | feedback, regeneration |
+| Threshold | The Intensity at which the loop sustains itself | — | self-oscillation point |
+| Spring | A parametric spring reverb: two loops of stretched allpass chains | — | spring tank |
+| Stretched allpass | A first-order allpass whose unit delay is k samples long | — | dispersion filter |
+| Transition frequency | The spring's frequency where its echoes are most delayed, and where its chirps turn | Hz | F_C |
+
 ## Layers
 
 ```
@@ -334,6 +353,7 @@ To show the model is not plate-specific, these must be expressible without chang
 - Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass. Built: see [moorer.md](moorer.md).
 - An FDN: loops of one delay and an absorption filter each, coupled by a feedback matrix. Built with 16 lines and a Hadamard matrix: see [fdn.md](fdn.md).
 - Gerzon's two-stage network: two units of delays and a matrix, each in a feedback modification, in series inside a third. Built in its two-channel form: see [gerzon.md](gerzon.md).
+- A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth mode, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
 
 ## Done means
 

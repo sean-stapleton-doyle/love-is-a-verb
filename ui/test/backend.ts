@@ -17,7 +17,7 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 3, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer', 'FDN', 'Gerzon'] },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 4, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
@@ -47,6 +47,19 @@ export const parameters: ParameterInfo[] = [
     choices: ['Gaussian', 'Tukey', 'Expodec', 'Rexpodec'],
   },
   { id: 'grainPanSpray', name: 'Grain pan spray', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  {
+    id: 'tapeHeads', name: 'Heads', kind: 'choice', min: 0, max: 6, skew: 1, interval: 1, def: 0, label: '',
+    choices: ['1', '2', '3', '1+2', '2+3', '1+3', '1+2+3'],
+  },
+  { id: 'repeatRate', name: 'Repeat rate', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'intensity', name: 'Intensity', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'echoLevel', name: 'Echo', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'springLevel', name: 'Spring', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'bass', name: 'Bass', kind: 'slider', min: -10, max: 10, skew: 1, interval: 0.1, def: 0, label: 'dB' },
+  { id: 'treble', name: 'Treble', kind: 'slider', min: -10, max: 10, skew: 1, interval: 0.1, def: 0, label: 'dB' },
+  { id: 'inputDrive', name: 'Input', kind: 'slider', min: -12, max: 24, skew: 1, interval: 0.1, def: 0, label: 'dB' },
+  { id: 'wowFlutter', name: 'Wow and flutter', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'tapeDrive', name: 'Tape drive', kind: 'slider', min: -12, max: 12, skew: 1, interval: 0.1, def: 0, label: 'dB' },
 ]
 
 /**

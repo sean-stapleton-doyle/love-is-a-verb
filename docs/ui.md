@@ -45,8 +45,9 @@ Out:
 | Moorer | `#7FE3B8` | `#FF9147` `#FFD84D` `#FF6B9A` `#5EA8FF` `#B98AFF` |
 | FDN | `#8FB8FF` | `#FFD84D` `#3DDC97` `#FF6B9A` `#FF9147` `#B98AFF` |
 | Gerzon | `#FF9E8F` | `#5EA8FF` `#FFD84D` `#3DDC97` `#B98AFF` `#FF9147` |
+| Tape echo | `#C9B3FF` | `#FF9147` `#FFD84D` `#3DDC97` `#FF6B9A` `#5EA8FF` |
 
-The panel carries `data-mode="<mode>"`, set by `modes.ts` with the hidden flags, and the stylesheet turns it into custom properties (`--ground`, `--c0` to `--c4`). A group takes its colour from its place in the row.
+The panel carries `data-mode="<mode>"`, set by `modes.ts` with the hidden flags (a mode's name is its choice in lower case, with hyphens for spaces: `tape-echo`), and the stylesheet turns it into custom properties (`--ground`, `--c0` to `--c4`). A group takes its colour from its place in the row.
 
 ## Layout
 
@@ -69,8 +70,11 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Moorer | Decay | Reflections (Early) · Combs (Damping, Size) · Stereo (Width) |
 | FDN | Decay | Reflections (Early) · Lines (Half decay, Size) · Motion (Rate, Depth) · Stereo (Width) |
 | Gerzon | Late tail | Short unit (Spread) · Outer loop (Balance) · Tail (Damping, Size) · Stereo (Width) |
+| Tape echo | Repeat rate | Heads (Heads menu, Intensity) · Tape (Wow and flutter, Tape drive) · Tone (Bass, Treble) · Levels (Input, Echo, Spring) |
 
 - "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay").
+- A group of three knobs in one column (the tape echo's Levels) carries the class `three`, which shrinks its knobs to 52 px so the third stays inside the card.
+- The tape echo has no Decay: its big knob is `repeatRate`, which reads as head 1's delay, 177 ms at 0 to 69 ms at 1 (docs/tape-echo.md, "Speeds and heads"). The Decay knob hides in this mode.
 - A parameter that shows in several modes (Damping, Size, Width and the rest) has one knob in each mode's markup, each marked `data-modes`. Every copy is bound, and every copy follows the same value.
 - A knob's visible label is the mode's word. Its `aria-label` is the same word, written in the markup; `bindKnob` sets the parameter's name only when the markup gives none.
 - Balance reads "% wet" instead of "% reverb", so it fits a 116 px card. The value is the same: 1 − D², D = 0.8 (1 − Balance).
@@ -99,6 +103,7 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Moorer | left: the 19 early taps of `moorerHall` as stems, height gain × Early, over the first Predelay + 100 ms; right: the comb tail | "19 early taps × Early, then the combs' tail" |
 | FDN | left: the 16 × 16 Hadamard signs as ink squares; right: the decay of the lows (Decay) and, dashed, of the highs at the Damping frequency (Decay / 2), unless Damping is off | "Highs at 6.0 kHz fade in 1.00 s", or "Damping off: every frequency fades alike" |
 | Gerzon | the two slopes: the first 10 dB at the early slope, then the late tail; a stem for the dry part at Balance below 1 (D in dB); a dial for Spread, 0° to 45° | "Below this Balance's floor: the tail is 0.92 s" when Decay is under the floor, else "Fixed start, then the late tail · dial: Spread" |
+| Tape echo | the first 2 s of the echo train: a stem for each repeat, at Echo × its level, from a 1 ms simulation of the loop; the springs as a faint fill from Spring's level, falling 60 dB over 2 s | "Heads 1+3 · each repeat −6.9 dB" (20 log₁₀ of the gain per pass), "Heads 1 · one repeat each" at Intensity 0, or "Past the threshold: the loop sustains itself" |
 
 Gerzon's numbers in the page:
 
@@ -122,6 +127,7 @@ Page (Vitest), with the stand-in backend:
 
 - Each mode shows exactly its groups from the table above, in order, and hides the others' groups.
 - The hero label reads "Late tail" in Gerzon and "Decay" in the others; the FDN's Damping knob reads "Half decay".
+- The tape echo shows Repeat rate in place of Decay, reading head 1's delay (111 ms at 0.5); its graph has one stem per chosen head at Intensity 0, and its caption says when the loop sustains itself.
 - Every copy of a parameter's knob shows the same value text, and moving one moves the others.
 - The panel's `data-mode` follows the Mode parameter.
 - Grains: the button opens the grain groups and hides the mode's, sets `aria-expanded`, reads "Back to <mode>", and closes when Mode changes; the summary reads "off" at Amount 0 and the three values otherwise.
@@ -131,6 +137,7 @@ Page (Vitest), with the stand-in backend:
   - Moorer draws 19 stems, and none at Early 0;
   - the FDN draws the dashed line only when Damping is under its maximum;
   - Gerzon's floor is 3.79 s at Balance 0, 0.92 s at 0.5 and none at 1 (Size 1), and 1.385 s at Balance 0.5 and Size 1.5;
+  - the tape echo's head delays run from 177 to 69 ms; one head's repeats fall by the gain per pass; the springs draw only when Spring is up; the tail ends after 60 dB of the longest head's repeats, and is infinite past the threshold;
   - each caption case reads as the table says.
 - `panel.ts`: the zoom for a window of 2080 × 1080 is 2, of 520 × 540 is 0.5, of 1040 × 680 with the test player is 1.
 - The test player's controls are all present inside its card (the existing audition tests pass unchanged).

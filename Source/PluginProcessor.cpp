@@ -6,6 +6,7 @@
 #include "modes/Moorers.h"
 #include "modes/Plates.h"
 #include "modes/PreDiffusers.h"
+#include "modes/TapeEchoes.h"
 
 namespace
 {
@@ -20,6 +21,17 @@ namespace
     constexpr int moorerMode = static_cast<int> (params::Mode::moorer);
     constexpr int fdnMode = static_cast<int> (params::Mode::fdn);
     constexpr int gerzonMode = static_cast<int> (params::Mode::gerzon);
+    constexpr int tapeEchoMode = static_cast<int> (params::Mode::tapeEcho);
+    static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
+
+    // Each instance's flutter, noise and springs from a seed of its own, so
+    // that two instances don't wobble in step (docs/tape-echo.md, "Wow and
+    // flutter").
+    std::uint64_t nextTapeSeed()
+    {
+        static std::atomic<std::uint64_t> instances { 0 };
+        return liv::dsp::Random::defaultSeed + 0x632BE59BD9B4E019ull * ++instances;
+    }
 
     // The FDN has no controls of its own: it takes the plate's smoothed
     // shared settings and modulation, and the Moorer's Early and Width
@@ -93,6 +105,16 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::width),
                valueOf (state, params::spread),
                valueOf (state, params::balance),
+               valueOf (state, params::tapeHeads),
+               valueOf (state, params::repeatRate),
+               valueOf (state, params::intensity),
+               valueOf (state, params::echoLevel),
+               valueOf (state, params::springLevel),
+               valueOf (state, params::bass),
+               valueOf (state, params::treble),
+               valueOf (state, params::inputDrive),
+               valueOf (state, params::wowFlutter),
+               valueOf (state, params::tapeDrive),
                valueOf (state, params::grainAmount),
                valueOf (state, params::grainDuration),
                valueOf (state, params::grainDensity),
@@ -103,11 +125,13 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainPitchSpray),
                valueOf (state, params::grainEnvelope),
                valueOf (state, params::grainPanSpray) },
+      tapeSeed (nextTapeSeed()),
       preDiffuser (liv::modes::granularPreDiffuser),
       plate (liv::modes::dattorroPlate),
       moorer (liv::modes::moorerHall),
       fdn (liv::modes::fdnHall),
-      gerzon (liv::modes::gerzonStereo)
+      gerzon (liv::modes::gerzonStereo),
+      tapeEcho (liv::modes::tapeEcho, tapeSeed)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -142,9 +166,26 @@ liv::dsp::MoorerSettings PluginProcessor::targetMoorerSettings() const
     return s;
 }
 
+liv::dsp::TapeEchoSettings PluginProcessor::targetTapeSettings() const
+{
+    liv::dsp::TapeEchoSettings s;
+    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.heads = static_cast<int> (choiceOf (values.tapeHeads, params::Heads::all));
+    s.repeatRate = values.repeatRate.load();
+    s.intensity = values.intensity.load();
+    s.echoLevel = values.echoLevel.load();
+    s.springLevel = values.springLevel.load();
+    s.bassDb = values.bass.load();
+    s.trebleDb = values.treble.load();
+    s.inputDb = values.inputDrive.load();
+    s.tapeDriveDb = values.tapeDrive.load();
+    s.wowFlutter = values.wowFlutter.load();
+    return s;
+}
+
 int PluginProcessor::wantedMode() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::gerzon));
+    return static_cast<int> (choiceOf (values.mode, params::Mode::tapeEcho));
 }
 
 void PluginProcessor::resetMode (int mode)
@@ -155,6 +196,8 @@ void PluginProcessor::resetMode (int mode)
         fdn.reset();
     else if (mode == gerzonMode)
         gerzon.reset();
+    else if (mode == tapeEchoMode)
+        tapeEcho.reset();
     else
         plate.reset();
 }
@@ -165,6 +208,8 @@ liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float rig
         return gerzon.processParts (left, right);
 
     const auto mono = 0.5f * (left + right);
+    if (mode == tapeEchoMode)
+        return tapeEcho.processParts (mono);
     if (mode == moorerMode)
         return moorer.processParts (mono);
     if (mode == fdnMode)
@@ -199,6 +244,9 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     moorer.prepare ({ sampleRate, samplesPerBlock });
     fdn.prepare ({ sampleRate, samplesPerBlock });
     gerzon.prepare ({ sampleRate, samplesPerBlock });
+    smoothedTape = targetTapeSettings();
+    tapeEcho.set (smoothedTape);
+    tapeEcho.prepare ({ sampleRate, samplesPerBlock });
 
     smoothed = targetSettings();
     smoothedMoorer = targetMoorerSettings();
@@ -245,6 +293,7 @@ double PluginProcessor::getTailLengthSeconds() const
     const auto decayTime = mode == moorerMode ? wanted + liv::modes::moorerHall.early.back().time * size
                          : mode == fdnMode    ? wanted + liv::modes::fdnHall.early.back().time * size
                          : mode == gerzonMode ? liv::dsp::gerzonDecayFor (liv::modes::gerzonStereo.decay, wanted, values.balance.load(), size).late
+                         : mode == tapeEchoMode ? liv::dsp::tapeEchoTail (liv::modes::tapeEcho, targetTapeSettings())
                                               : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
                                                                               liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
 
@@ -281,6 +330,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             moorer.reset();
             fdn.reset();
             gerzon.reset();
+            tapeEcho.reset();
         }
         wasBypassed = true;
         modes.jumpTo (wantedMode());
@@ -317,6 +367,23 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedSpread = toward (smoothedSpread, values.spread.load());
         smoothedBalance = toward (smoothedBalance, values.balance.load());
         gerzon.set (gerzonSettingsFrom (smoothed, smoothedMoorer, smoothedSpread, smoothedBalance));
+
+        // The tape echo: Repeat rate goes straight to the motor, which is
+        // its smoothing, and Heads to the heads' own 10 ms fades
+        // (docs/tape-echo.md, "Motor", "Heads").
+        const auto tapeTarget = targetTapeSettings();
+        smoothedTape.predelay = smoothed.predelay;
+        smoothedTape.heads = tapeTarget.heads;
+        smoothedTape.repeatRate = tapeTarget.repeatRate;
+        smoothedTape.intensity = toward (smoothedTape.intensity, tapeTarget.intensity);
+        smoothedTape.echoLevel = toward (smoothedTape.echoLevel, tapeTarget.echoLevel);
+        smoothedTape.springLevel = toward (smoothedTape.springLevel, tapeTarget.springLevel);
+        smoothedTape.bassDb = toward (smoothedTape.bassDb, tapeTarget.bassDb);
+        smoothedTape.trebleDb = toward (smoothedTape.trebleDb, tapeTarget.trebleDb);
+        smoothedTape.inputDb = toward (smoothedTape.inputDb, tapeTarget.inputDb);
+        smoothedTape.tapeDriveDb = toward (smoothedTape.tapeDriveDb, tapeTarget.tapeDriveDb);
+        smoothedTape.wowFlutter = toward (smoothedTape.wowFlutter, tapeTarget.wowFlutter);
+        tapeEcho.set (smoothedTape);
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
@@ -364,6 +431,8 @@ bool PluginProcessor::startRender()
     getStateInformation (settings);
     auto copy = std::make_unique<PluginProcessor> (plugin::Audition::Options { {}, false, {} });
     copy->setStateInformation (settings.getData(), static_cast<int> (settings.getSize()));
+    copy->tapeSeed = tapeSeed;
+    copy->tapeEcho.setSeed (tapeSeed);
     return audition->startRender (std::move (copy));
 }
 

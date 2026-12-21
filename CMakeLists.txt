@@ -213,7 +213,8 @@ target_sources(PluginTests
         tests/ResourceTests.cpp
         tests/DspTests.cpp
         tests/GranularTests.cpp
-        tests/AuditionTests.cpp)
+        tests/AuditionTests.cpp
+        tests/TapeEchoTests.cpp)
 
 # The test app compiles the plugin's sources itself instead of linking the
 # plugin target: that target passes on plugin-only settings (such as

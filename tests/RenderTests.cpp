@@ -1,4 +1,5 @@
 #include "Harness.h"
+#include "../Source/modes/TapeEchoes.h"
 
 // Render tests for the effect kind (PLUGIN_KIND effect), and the checks that
 // hold for every kind. InstrumentTests.cpp and MidiEffectTests.cpp cover the
@@ -185,8 +186,8 @@ public:
 
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
-            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon };
-            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon" };
+            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo" };
 
             std::array<float, modes.size()> alone {};
             for (std::size_t m = 0; m < modes.size(); ++m)
@@ -254,6 +255,40 @@ public:
             h.set (params::decayTime, 0.5f);
             h.set (params::balance, 0.0f);
             expectGreaterThan (h.processor.getTailLengthSeconds(), 3.5, "below the floor, the floor");
+
+            // The tape echo's: head 1's repeats falling 60 dB at 0.45 a
+            // pass, plus the springs' 2 s and the predelay; infinite once
+            // the loop sustains itself (docs/tape-echo.md, "Tail length").
+            h.set (params::mode, static_cast<float> (params::Mode::tapeEcho));
+            h.set (params::predelay, 100.0f);
+            const auto tau = liv::dsp::headDistance (liv::modes::tapeEcho, 0) / liv::dsp::targetSpeed (liv::modes::tapeEcho, 0.5);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), tau * 3.0 / -std::log10 (0.45) + 2.0 + 0.1, 1.0e-3,
+                                       "the tape echo's repeats and springs");
+            h.set (params::intensity, 1.0f);
+            expect (std::isinf (h.processor.getTailLengthSeconds()), "infinite when the loop sustains itself");
+        }
+
+        beginTest ("the tape echo sounds, and Repeat rate sets its delay");
+        {
+            // An impulse at Mix 1, Spring 0: the first echo arrives at head
+            // 1's delay for the Repeat rate set.
+            for (const auto rate : { 0.0f, 0.5f, 1.0f })
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (params::Mode::tapeEcho));
+                h.set (params::springLevel, 0.0f);
+                h.set (params::wowFlutter, 0.0f);
+                h.set (params::repeatRate, rate);
+                const auto out = impulse (h, 60);
+                // After the dry impulse; before head 2's first echo.
+                auto peakAt = static_cast<int> (0.03 * test::sampleRate);
+                for (int n = peakAt + 1; n < static_cast<int> (0.3 * test::sampleRate); ++n)
+                    if (std::abs (out.getSample (0, n)) > std::abs (out.getSample (0, peakAt)))
+                        peakAt = n;
+                const auto wanted = liv::dsp::headDistance (liv::modes::tapeEcho, 0) / liv::dsp::targetSpeed (liv::modes::tapeEcho, rate);
+                expectWithinAbsoluteError (peakAt / test::sampleRate, wanted, 0.002);
+            }
         }
 
         beginTest ("the Gerzon mode takes the stereo input; the plate takes the mono sum");
@@ -325,6 +360,16 @@ public:
             a.set (params::width, 0.6f);
             a.set (params::spread, 0.2f);
             a.set (params::balance, 0.7f);
+            a.set (params::tapeHeads, static_cast<float> (params::Heads::twoThree));
+            a.set (params::repeatRate, 0.8f);
+            a.set (params::intensity, 0.6f);
+            a.set (params::echoLevel, 0.9f);
+            a.set (params::springLevel, 0.1f);
+            a.set (params::bass, -4.0f);
+            a.set (params::treble, 6.0f);
+            a.set (params::inputDrive, 12.0f);
+            a.set (params::wowFlutter, 0.7f);
+            a.set (params::tapeDrive, -3.0f);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
@@ -341,6 +386,16 @@ public:
             expectWithinAbsoluteError (state.getRawParameterValue (params::width)->load(), 0.6f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::spread)->load(), 0.2f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::balance)->load(), 0.7f, 1.0e-3f);
+            expectEquals (state.getRawParameterValue (params::tapeHeads)->load(), static_cast<float> (params::Heads::twoThree));
+            expectWithinAbsoluteError (state.getRawParameterValue (params::repeatRate)->load(), 0.8f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::intensity)->load(), 0.6f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::echoLevel)->load(), 0.9f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::springLevel)->load(), 0.1f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::bass)->load(), -4.0f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::treble)->load(), 6.0f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::inputDrive)->load(), 12.0f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::wowFlutter)->load(), 0.7f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::tapeDrive)->load(), -3.0f, 1.0e-3f);
         }
     }
 };

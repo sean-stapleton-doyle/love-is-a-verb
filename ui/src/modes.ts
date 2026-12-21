@@ -4,8 +4,8 @@ import type { ParameterInfo } from './params'
 // Shows each mode's own controls and hides the others' (docs/ui.md,
 // "Each mode's groups"). A control or group marked data-modes="plate moorer" shows
 // in those modes; one without the mark shows in all of them. The names are
-// the mode parameter's choices, in lower case. A hidden control keeps its
-// value.
+// the mode parameter's choices, in lower case with hyphens for spaces
+// ("tape-echo"). A hidden control keeps its value.
 
 /** The mode names a [data-modes] mark lists. */
 export function modesOf(element: HTMLElement): string[] {
@@ -37,7 +37,7 @@ export function bindModes(
     return
   }
 
-  const names = info.choices.map((choice) => choice.toLowerCase())
+  const names = info.choices.map((choice) => choice.toLowerCase().replace(/\s+/g, '-'))
   const state = getComboBoxState(id)
   const show = () => {
     const mode = names[state.getChoiceIndex()] ?? names[0] ?? ''

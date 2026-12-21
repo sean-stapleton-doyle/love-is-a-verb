@@ -20,6 +20,7 @@
 [data-mode='moorer'] { --ground: #7fe3b8; --c0: #ff9147; --c1: #ffd84d; --c2: #ff6b9a; --c3: #5ea8ff; --c4: #b98aff; }
 [data-mode='fdn'] { --ground: #8fb8ff; --c0: #ffd84d; --c1: #3ddc97; --c2: #ff6b9a; --c3: #ff9147; --c4: #b98aff; }
 [data-mode='gerzon'] { --ground: #ff9e8f; --c0: #5ea8ff; --c1: #ffd84d; --c2: #3ddc97; --c3: #b98aff; --c4: #ff9147; }
+[data-mode='tape-echo'] { --ground: #c9b3ff; --c0: #ff9147; --c1: #ffd84d; --c2: #3ddc97; --c3: #ff6b9a; --c4: #5ea8ff; }
 
 html,
 body {
@@ -185,6 +186,17 @@ h1 {
   row-gap: 10px;
 }
 
+/* A group of three knobs in one column (the tape echo's Levels): smaller
+   knobs, closer together, so the third stays inside the card. */
+.group.three .knobs {
+  row-gap: 2px;
+}
+
+.group.three .knob {
+  --size: 52px;
+  --disc: 34px;
+}
+
 /* The second column is wider, for the Timing menu's "Asynchronous". */
 .group.wide .knobs {
   grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr);
@@ -325,6 +337,8 @@ output {
 
 .plot [data-part='grid'] { stroke: rgb(17 17 17 / 14%); stroke-width: 1; fill: none; }
 .plot [data-part='fill'] { fill: var(--c0); stroke: none; }
+/* The tape echo's springs: a faint wash behind the repeats. */
+[data-mode='tape-echo'] .plot [data-part='fill'] { opacity: 0.35; }
 .plot [data-part='cells'] { fill: var(--ink); stroke: none; }
 .plot [data-part='stems'] { stroke: var(--ink); stroke-width: 2; fill: none; }
 .plot [data-part='dashed'] { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 3; fill: none; }

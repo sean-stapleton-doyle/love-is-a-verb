@@ -10,9 +10,10 @@ import { bindMeter } from './meter'
 import { bindModes } from './modes'
 import { bindPanel } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
-import { bindPlot } from './plot'
+import { bindPlot, headDelay } from './plot'
 
 const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
+const decibels: Formatter = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} dB`
 const hertz: Formatter = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} kHz` : `${String(Math.round(value))} Hz`)
 
 /** How each parameter's value reads on the page, by parameter ID (see Source/Parameters.h). */
@@ -40,6 +41,16 @@ export const formats: Record<string, Formatter> = {
   grainPitch: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
   grainPitchSpray: (value) => `±${value.toFixed(2)} st`,
   grainPanSpray: percent,
+  // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
+  repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
+  intensity: percent,
+  echoLevel: percent,
+  springLevel: percent,
+  wowFlutter: percent,
+  bass: decibels,
+  treble: decibels,
+  inputDrive: decibels,
+  tapeDrive: decibels,
 }
 
 function element(selector: string): HTMLElement {

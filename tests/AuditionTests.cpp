@@ -823,6 +823,33 @@ public:
             expect (same);
         }
 
+        beginTest ("Two renders in the tape echo mode are sample-identical too");
+        {
+            // Its flutter and springs are random, from a seed the render's
+            // copy takes from this instance (docs/tape-echo.md).
+            auto* mode = s.processor->getState().getParameter (params::mode);
+            const auto before = mode->getValue();
+            mode->setValueNotifyingHost (mode->convertTo0to1 (static_cast<float> (params::Mode::tapeEcho)));
+
+            std::array<juce::AudioBuffer<float>, 2> renders;
+            for (auto& r : renders)
+            {
+                expect (s.processor->startRender());
+                expect (audition->waitUntilIdle (30000));
+                double rate2 = 0.0;
+                unsigned int bits2 = 0;
+                r = read (audition->lastRender(), rate2, bits2);
+            }
+
+            bool same = renders[0].getNumSamples() == renders[1].getNumSamples() && renders[0].getNumSamples() > 0;
+            for (int c = 0; c < 2 && same; ++c)
+                for (int i = 0; i < renders[0].getNumSamples() && same; ++i)
+                    same = juce::exactlyEqual (renders[0].getSample (c, i), renders[1].getSample (c, i));
+            expect (same);
+            expect (renders[0].getMagnitude (0, 0, renders[0].getNumSamples()) > 0.01f, "not silent");
+            mode->setValueNotifyingHost (before);
+        }
+
         beginTest ("The JSON beside it lists every parameter's ID and value");
         {
             const auto json = juce::JSON::parse (first.withFileExtension ("json"));
@@ -838,7 +865,7 @@ public:
                     ++count;
                     expect (parameters != nullptr && parameters->hasProperty (ranged->getParameterID()), ranged->getParameterID());
                 }
-            expectEquals (count, 25);
+            expectEquals (count, 35);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decayTime")), 1.5, 1.0e-6);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("predelay")), 20.0, 1.0e-6);
         }

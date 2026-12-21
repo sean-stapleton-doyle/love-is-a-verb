@@ -2,6 +2,8 @@
 
 Dec 20, 2026 · @Seán
 
+> **Built.** The first version is the plugin's fifth mode, "Tape echo": see [tape-echo.md](tape-echo.md). It settled these of the "Items to confirm" by choice, not from a source: the speed range (head 1 from 69 to 177 ms), the motor time constants (0.5 s up, 0.9 s down), the tone controls inside the loop, the springs fed from the preamp in parallel with the echo, two springs with a 2 s decay, and the tape curve set to 3% third harmonic at full scale. They stay open as questions about the hardware.
+
 ## Scope and goals
 
 The target is a plugin that behaves like a three-head tape echo with a spring reverb, assembled from published models and tuned by ear. It is not a component-level clone of the Roland RE-201.

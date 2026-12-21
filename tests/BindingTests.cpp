@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 25);
+            expectEquals (total, 35);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,7 +71,7 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 25);
+            expectEquals (info.size(), 35);
 
             if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {
@@ -91,13 +91,30 @@ public:
                 expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
                 expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
                 const auto* choices = (*mode)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 4, "mode has four choices");
-                if (choices != nullptr && choices->size() == 4)
-                    expectEquals ((*choices)[3].toString(), juce::String ("Gerzon"));
+                expect (choices != nullptr && choices->size() == 5, "mode has five choices");
+                if (choices != nullptr && choices->size() == 5)
+                    expectEquals ((*choices)[4].toString(), juce::String ("Tape echo"));
             }
             else
             {
                 expect (false, "mode is missing");
+            }
+
+            // docs/tape-echo.md, "The mode parameter".
+            if (const auto* heads = findParameter (info, params::tapeHeads); heads != nullptr)
+            {
+                expectEquals ((*heads)["kind"].toString(), juce::String ("choice"));
+                const auto* choices = (*heads)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == 7, "tapeHeads has seven choices");
+                if (choices != nullptr && choices->size() == 7)
+                {
+                    expectEquals ((*choices)[0].toString(), juce::String ("1"));
+                    expectEquals ((*choices)[6].toString(), juce::String ("1+2+3"));
+                }
+            }
+            else
+            {
+                expect (false, "tapeHeads is missing");
             }
 
             if (const auto* damping = findParameter (info, params::damping); damping != nullptr)

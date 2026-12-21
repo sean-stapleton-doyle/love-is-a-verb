@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -76,6 +76,20 @@ namespace params
             juce::ParameterID { grainEnvelope, version }, "Grain envelope",
             juce::StringArray { "Gaussian", "Tukey", "Expodec", "Rexpodec" }, static_cast<int> (Envelope::tukey)));
         layout.add (makeFloat (grainPanSpray, "Grain pan spray", ranges::grainPanSpray, linear (ranges::grainPanSpray, 0.001f), "", 3));
+
+        // The tape echo (docs/tape-echo.md, "The mode parameter").
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { tapeHeads, version }, "Heads",
+            juce::StringArray { "1", "2", "3", "1+2", "2+3", "1+3", "1+2+3" }, static_cast<int> (Heads::one)));
+        layout.add (makeFloat (repeatRate, "Repeat rate", ranges::repeatRate, linear (ranges::repeatRate, 0.001f), "", 3));
+        layout.add (makeFloat (intensity, "Intensity", ranges::intensity, linear (ranges::intensity, 0.001f), "", 3));
+        layout.add (makeFloat (echoLevel, "Echo", ranges::echoLevel, linear (ranges::echoLevel, 0.001f), "", 3));
+        layout.add (makeFloat (springLevel, "Spring", ranges::springLevel, linear (ranges::springLevel, 0.001f), "", 3));
+        layout.add (makeFloat (bass, "Bass", ranges::bassDb, linear (ranges::bassDb, 0.1f), "dB", 1));
+        layout.add (makeFloat (treble, "Treble", ranges::trebleDb, linear (ranges::trebleDb, 0.1f), "dB", 1));
+        layout.add (makeFloat (inputDrive, "Input", ranges::inputDriveDb, linear (ranges::inputDriveDb, 0.1f), "dB", 1));
+        layout.add (makeFloat (wowFlutter, "Wow and flutter", ranges::wowFlutter, linear (ranges::wowFlutter, 0.001f), "", 3));
+        layout.add (makeFloat (tapeDrive, "Tape drive", ranges::tapeDriveDb, linear (ranges::tapeDriveDb, 0.1f), "dB", 1));
 
         return layout;
     }

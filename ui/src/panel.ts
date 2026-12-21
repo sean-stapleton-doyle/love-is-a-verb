@@ -18,7 +18,7 @@ export function grainsSummary(amount: number, density: number, duration: number)
 }
 
 export interface Panel {
-  /** Call when the mode changes: closes the Grains view and names the Decay knob for the mode. */
+  /** Call when the mode changes: closes the Grains view and names the Decay knob for the mode (the tape echo hides it). */
   modeChanged(mode: string): void
   /** Zooms the panel to the window; call after anything that changes its height. */
   fit(): void
@@ -36,7 +36,8 @@ export function bindPanel(root: Document): Panel {
   const grains = need(root, '#grains')
   const toggle = need(root, '#grains-toggle')
   const summary = need(root, '#grains-summary')
-  const hero = need(root, '.knob.big')
+  const hero = need(root, '.knob.big[data-param="decayTime"]')
+  const heroControl = hero.closest('.control') ?? root
   const player = root.querySelector<HTMLElement>('.audition')
   let modeName = ''
 
@@ -71,10 +72,10 @@ export function bindPanel(root: Document): Panel {
   return {
     modeChanged(mode: string) {
       // The mode's name as the header's sticker shows it; the Decay knob's as its label does.
-      const shown = (selector: string) =>
-        [...root.querySelectorAll<HTMLElement>(selector)].find((element) => !element.hidden)?.textContent ?? ''
-      modeName = shown('.mode-name') || mode
-      hero.setAttribute('aria-label', shown('.hero-name') || 'Decay')
+      const shown = (within: ParentNode, selector: string) =>
+        [...within.querySelectorAll<HTMLElement>(selector)].find((element) => !element.hidden)?.textContent ?? ''
+      modeName = shown(root, '.mode-name') || mode
+      hero.setAttribute('aria-label', shown(heroControl, '.hero-name') || 'Decay')
       showGrains(false)
     },
     fit,

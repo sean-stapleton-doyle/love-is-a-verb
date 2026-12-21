@@ -1,16 +1,25 @@
+/* The neobrutalist panel (docs/ui.md): bright grounds, off-white cards, ink
+   outlines and hard shadows. The panel is laid out at 1040 x 540 design
+   pixels; panel.ts zooms .scaler to fit the window. */
+
 :root {
-  color-scheme: dark;
-  --bg: #16181d;
-  --panel: #1f232b;
-  --line: #2f3541;
-  --text: #e6e6e6;
-  --dim: #8a93a3;
-  --accent: #5ac8fa;
-  --warn: #ffb340;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background: var(--bg);
-  color: var(--text);
+  color-scheme: light;
+  --ink: #111111;
+  --card: #fffdf5;
+  --shadow: 5px 5px 0 var(--ink);
+  --shadow-small: 3px 3px 0 var(--ink);
+  --outline: 3px solid var(--ink);
+  font-family: 'Archivo', system-ui, sans-serif;
+  font-weight: 500;
+  color: var(--ink);
 }
+
+/* Each mode's ground and colours: --c0 the Decay knob, --c1 to --c4 the
+   groups in order, --c4 also the Mix card. */
+[data-mode='plate'] { --ground: #ffd84d; --c0: #ff6b9a; --c1: #3ddc97; --c2: #5ea8ff; --c3: #b98aff; --c4: #ff9147; }
+[data-mode='moorer'] { --ground: #7fe3b8; --c0: #ff9147; --c1: #ffd84d; --c2: #ff6b9a; --c3: #5ea8ff; --c4: #b98aff; }
+[data-mode='fdn'] { --ground: #8fb8ff; --c0: #ffd84d; --c1: #3ddc97; --c2: #ff6b9a; --c3: #ff9147; --c4: #b98aff; }
+[data-mode='gerzon'] { --ground: #ff9e8f; --c0: #5ea8ff; --c1: #ffd84d; --c2: #3ddc97; --c3: #b98aff; --c4: #ff9147; }
 
 html,
 body {
@@ -20,173 +29,448 @@ body {
   user-select: none;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+.stage {
+  min-height: 100%;
+  background: var(--ground);
+}
+
+.scaler {
+  width: 1040px;
+  margin: 0 auto;
+}
+
 .panel {
   box-sizing: border-box;
-  height: 100%;
+  width: 1040px;
+  height: 540px;
   padding: 20px 24px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
-header {
+.spacer {
+  flex-grow: 1;
+}
+
+.card {
+  box-sizing: border-box;
+  border: var(--outline);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.sticker {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The header: title, the mode's name as a sticker, its description. */
+.head {
+  height: 56px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-
-/* The Mode selector sits beside Bypass, pushed right with it. */
-header .mode {
-  margin-left: auto;
-  margin-right: 10px;
+  gap: 20px;
 }
 
 h1 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  font-size: 36px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
-.controls {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 3fr 3fr;
-  gap: 12px;
+.mode-name {
+  padding: 4px 12px;
+  border: var(--outline);
+  border-radius: 8px;
+  background: var(--c0);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-size: 18px;
+  transform: rotate(-3deg);
 }
 
-/* The grains span both columns, under the plate's groups. */
-.grains {
-  grid-column: 1 / -1;
-  order: 1;
-}
-
-/* A group of controls for one part of the reverb: input, tank, modulation, grains, output. */
-.group {
+.blurb {
   margin: 0;
+  width: 400px;
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: right;
+}
+
+/* The main row: Mix card, Decay and its graph, the groups. */
+.body {
+  flex-grow: 1;
+  min-height: 0;
+  display: flex;
+  gap: 20px;
+}
+
+.mix-card {
+  width: 122px;
+  flex-shrink: 0;
+  padding: 12px 6px;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  gap: 12px;
-  padding: 12px;
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 10px;
+  gap: 4px;
+  --knob: var(--c4);
 }
 
-legend {
-  padding: 0 6px;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--accent);
+.mix-card .knobs {
+  flex-grow: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  height: 100%;
 }
 
+.hero {
+  width: 252px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  --knob: var(--c0);
+}
+
+.hero-name {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.groups {
+  flex-grow: 1;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+}
+
+.group {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.group.wide {
+  flex-grow: 2.6;
+}
+
+.group .knobs {
+  flex-grow: 1;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: space-evenly;
+  row-gap: 10px;
+}
+
+/* The second column is wider, for the Timing menu's "Asynchronous". */
+.group.wide .knobs {
+  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr);
+}
+
+.g1 { --knob: var(--c1); }
+.g2 { --knob: var(--c2); }
+.g3 { --knob: var(--c3); }
+.g4 { --knob: var(--c4); }
+
+.g1 .sticker { transform: rotate(-2deg); }
+.g2 .sticker { transform: rotate(1.5deg); }
+.g3 .sticker { transform: rotate(-1deg); }
+.g4 .sticker { transform: rotate(2deg); }
+
+/* One control: its name, the knob, its value. */
 .control {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 2px;
 }
 
-label {
-  font-size: 11px;
-  letter-spacing: 0.1em;
+.name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--dim);
+  white-space: nowrap;
 }
 
 output {
-  font-variant-numeric: tabular-nums;
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-weight: 700;
   font-size: 13px;
+  white-space: nowrap;
 }
 
-/* A knob: --value (0..1) turns the pointer through 270 degrees. */
+/* A knob: --value (0..1) fills the ring and turns the pointer through 270
+   degrees from -135. The disc's shadow is a hard ink offset. */
 .knob {
   --value: 0.5;
+  --size: 80px;
+  --disc: 50px;
+  --ring: 5px;
+  --pointer: 5px;
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: var(--size);
+  height: var(--size);
   border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #3a414e, #242932);
-  border: 2px solid var(--line);
   cursor: ns-resize;
   touch-action: none;
 }
 
-.knob::after {
+.knob::before {
   content: '';
   position: absolute;
-  left: calc(50% - 2px);
-  top: 5px;
-  width: 4px;
-  height: 17px;
-  border-radius: 2px;
-  background: var(--accent);
-  transform-origin: 50% 23px;
+  inset: 2px;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -135deg,
+    var(--ink) calc(var(--value) * 270deg),
+    rgb(17 17 17 / 15%) 0 270deg,
+    transparent 0
+  );
+  mask: radial-gradient(farthest-side, transparent calc(100% - var(--ring)), #000 calc(100% - var(--ring)));
+}
+
+.disc {
+  position: absolute;
+  box-sizing: border-box;
+  left: calc(50% - var(--disc) / 2);
+  top: calc(50% - var(--disc) / 2);
+  width: var(--disc);
+  height: var(--disc);
+  border: var(--outline);
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: var(--shadow-small);
+}
+
+.disc::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - var(--pointer) / 2);
+  top: 8%;
+  width: var(--pointer);
+  height: 42%;
+  border-radius: calc(var(--pointer) / 2);
+  background: var(--ink);
+  transform-origin: 50% 100%;
   transform: rotate(calc(-135deg + var(--value) * 270deg));
 }
 
-.knob:focus-visible,
-.toggle:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+.knob.big {
+  --size: 180px;
+  --disc: 124px;
+  --ring: 9px;
+  --pointer: 7px;
 }
 
-.toggle {
-  font: inherit;
+.knob.big .disc {
+  border-width: 4px;
+  box-shadow: 6px 6px 0 var(--ink);
+}
+
+.knob.big output {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 64%;
+  text-align: center;
+  font-size: 17px;
+}
+
+.knob:focus-visible {
+  outline: var(--outline);
+  outline-offset: 2px;
+}
+
+/* The graph under Decay, and its caption. */
+.graph {
+  margin: 0;
+  width: 252px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plot {
+  display: block;
+  box-sizing: border-box;
+  border: var(--outline);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.plot [data-part='grid'] { stroke: rgb(17 17 17 / 14%); stroke-width: 1; fill: none; }
+.plot [data-part='fill'] { fill: var(--c0); stroke: none; }
+.plot [data-part='cells'] { fill: var(--ink); stroke: none; }
+.plot [data-part='stems'] { stroke: var(--ink); stroke-width: 2; fill: none; }
+.plot [data-part='dashed'] { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 3; fill: none; }
+.plot [data-part='line'] { stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; fill: none; }
+.plot [data-part='dialBase'] { stroke: rgb(17 17 17 / 30%); stroke-width: 1.5; fill: none; }
+.plot [data-part='dial'] { stroke: var(--ink); stroke-width: 3; fill: none; }
+
+.caption {
   font-size: 12px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  color: var(--dim);
-  cursor: pointer;
+  line-height: 1.35;
+  text-align: center;
 }
 
-.toggle[aria-pressed='true'] {
-  color: var(--bg);
-  background: var(--warn);
-  border-color: var(--warn);
+/* The meter: --level (0..1) sets each bar's height on a -60..0 dB scale. */
+.meter {
+  display: flex;
+  gap: 3px;
+  height: 200px;
 }
 
-/* The Standalone app's test player: one wrapping row under the controls. */
-.audition {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 10px 14px;
+.bar {
+  --level: 0;
+  box-sizing: border-box;
+  width: 7px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: linear-gradient(to top, var(--ink) calc(var(--level) * 100%), transparent 0);
 }
 
-.audition[hidden] {
-  display: none;
+/* The bottom bar: Mode, Grains, Bypass. */
+.foot {
+  height: 48px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding-top: 6px;
+  border-top: var(--outline);
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
+.foot-label {
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+select,
+.button,
 .action {
-  font: inherit;
-  font-size: 12px;
-  padding: 6px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border: var(--outline);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow-small);
+  font: 900 14px 'Archivo', system-ui, sans-serif;
+  text-transform: uppercase;
   cursor: pointer;
+}
+
+/* Menus draw their own ink chevron instead of the system's arrow. */
+select {
+  appearance: none;
+  padding-right: 28px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23111111' stroke-width='2.2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.group select {
+  height: 36px;
+  max-width: calc(100% - 8px);
+  margin-top: 30px;
+  padding: 0 20px 0 6px;
+  background-position: right 6px center;
+  background-color: var(--knob);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+}
+
+#mode {
+  margin-right: 10px;
+}
+
+.grains-summary {
+  font-family: 'Space Mono', ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+/* A pressed button turns ink and drops into its shadow. */
+.button[aria-pressed='true'],
+.button[aria-expanded='true'],
+.play[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+  box-shadow: none;
+  transform: translate(3px, 3px);
+}
+
+select:focus-visible,
+.button:focus-visible,
+.action:focus-visible,
+.audition input:focus-visible {
+  outline: var(--outline);
+  outline-offset: 4px;
+}
+
+/* The Standalone app's test player: a card under the panel. */
+.audition {
+  width: 992px;
+  margin: 0 24px 24px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 13px;
+}
+
+.audition legend {
+  float: left;
+  margin-right: 6px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.audition select,
+.audition .action {
+  height: 34px;
+  font-size: 13px;
 }
 
 .action:disabled {
-  color: var(--dim);
+  opacity: 0.5;
   cursor: default;
-}
-
-.action[hidden] {
-  display: none;
-}
-
-.play[aria-pressed='true'] {
-  color: var(--bg);
-  background: var(--accent);
-  border-color: var(--accent);
 }
 
 .check,
@@ -194,11 +478,37 @@ select:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+  font-weight: 700;
 }
 
 .field input[type='range'] {
+  appearance: none;
   width: 90px;
-  accent-color: var(--accent);
+  height: 22px;
+  margin: 0;
+  background: transparent;
+}
+
+.field input[type='range']::-webkit-slider-runnable-track {
+  height: 8px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--card);
+}
+
+.field input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--c1);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.check input {
+  accent-color: var(--ink);
 }
 
 .field output {
@@ -209,52 +519,26 @@ select:focus-visible {
   flex: 1;
   min-width: 160px;
   text-align: right;
+  font-family: 'Space Mono', ui-monospace, monospace;
   font-size: 12px;
-  color: var(--dim);
-  font-variant-numeric: tabular-nums;
 }
 
 .status.error {
-  color: var(--warn);
-}
-
-.action:focus-visible,
-.check input:focus-visible,
-.field input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-select {
-  font: inherit;
-  font-size: 13px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--text);
-}
-
-/* The meter: --level (0..1) sets each bar's height on a -60..0 dB scale. */
-.meter {
-  display: flex;
-  gap: 4px;
-  height: 90px;
-}
-
-.bar {
-  --level: 0;
-  width: 10px;
-  border-radius: 3px;
-  background: linear-gradient(to top, var(--accent) calc(var(--level) * 100%), var(--bg) 0);
-  border: 1px solid var(--line);
+  font-weight: 700;
+  text-decoration: underline;
 }
 
 .notice {
   display: none;
+  position: fixed;
+  left: 12px;
+  bottom: 12px;
   margin: 0;
+  padding: 6px 10px;
+  border: var(--outline);
+  border-radius: 8px;
+  background: var(--card);
   font-size: 12px;
-  color: var(--warn);
 }
 
 .no-backend .notice {

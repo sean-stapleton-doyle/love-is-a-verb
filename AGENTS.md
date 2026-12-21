@@ -45,7 +45,8 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `panel.ts` (zoom to fit, the Grains view), `plot.ts` (the graph and caption), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/fonts-OFL.txt` | The licences of the bundled fonts, Archivo and Space Mono |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
 | `ui/test/` | The page tests and the stand-in JUCE backend |
@@ -84,6 +85,7 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/agents/testing.md`: the tests, and how to add them
 - `docs/agents/parameters-and-page.md`: adding parameters, controls, events and native functions
 - `docs/agents/architecture.md`: how the page reaches the plugin, and the pitfalls
+- `docs/ui.md`: the page's panel: its look, each mode's groups, the graph and the window
 - `docs/audition.md`: the Standalone app's test player, and its real-time rules
 - `docs/moorer.md`: the Moorer reverb, the Mode parameter and switching between modes
 - `docs/fdn.md`: the FDN reverb, its Jot absorption filters and the half-decay Damping

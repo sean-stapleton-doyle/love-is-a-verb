@@ -23,11 +23,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
-    static constexpr int defaultWidth = 800;
-    static constexpr int defaultHeight = 580;
+    static constexpr int defaultWidth = 1040;
+    static constexpr int defaultHeight = 540;
 
-    // The Standalone app's window is taller by the audition panel.
-    static constexpr int auditionHeight = 120;
+    // The page's design size (docs/ui.md, "The window"); the Standalone app's
+    // window is taller by the test player card.
+    static constexpr int auditionHeight = 140;
 
 private:
     // Sends the output peaks to the page's meter, about 30 times a second,

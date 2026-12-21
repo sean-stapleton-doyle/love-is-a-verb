@@ -156,6 +156,8 @@ As in the Moorer and FDN modes: left = a·L + b·R, right = a·R + b·L, with a 
 - A new **Gerzon** group holds Spread and Balance, shown in the Gerzon mode only.
 - Width moves to where it shows in Moorer, FDN and Gerzon. Early stays in Moorer and FDN.
 
+The page has changed since: each mode now has a panel of its own. See [ui.md](ui.md).
+
 ## Tests
 
 `dsp`:

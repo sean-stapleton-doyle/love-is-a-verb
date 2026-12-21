@@ -6,183 +6,364 @@
     <title>Love Is A Verb</title>
   </head>
   <body>
-    <main class="panel">
-      <header>
-        <h1>Love Is A Verb</h1>
-        <select class="mode" data-param="mode" aria-label="Mode"></select>
-        <button class="toggle" data-param="bypass">Bypass</button>
-      </header>
+    <!-- The panel is laid out at 1040 x 540 and scaled to the window (docs/ui.md). -->
+    <div class="stage" data-mode="plate">
+      <div class="scaler">
+        <main class="panel">
+          <header class="head">
+            <h1>Love Is A Verb</h1>
+            <span class="sticker mode-name" data-modes="plate">Plate</span>
+            <span class="sticker mode-name" data-modes="moorer">Moorer</span>
+            <span class="sticker mode-name" data-modes="fdn">FDN</span>
+            <span class="sticker mode-name" data-modes="gerzon">Gerzon</span>
+            <span class="spacer"></span>
+            <p class="blurb" data-modes="plate">Dattorro’s plate (1997): input diffusers feed a figure-eight tank, so it is dense from the first moment.</p>
+            <p class="blurb" data-modes="moorer">Moorer (1979): 19 early reflections measured in a concert hall, then lowpass combs and an allpass for each side.</p>
+            <p class="blurb" data-modes="fdn">Sixteen delay lines mixed by a Hadamard matrix, each with Jot’s filter, so every line decays alike.</p>
+            <p class="blurb" data-modes="gerzon">Gerzon (1972): a short unit and a long unit, both lossless, inside a third feedback loop. It hears stereo.</p>
+          </header>
 
-      <section class="controls">
-        <fieldset class="group">
-          <legend>Input</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="predelay"></div>
-            <label>Predelay</label>
-            <output data-param-value="predelay"></output>
+          <div class="body">
+            <section class="card mix-card" aria-label="Mix and predelay">
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Mix</span>
+                <div class="knob" role="slider" data-param="mix" aria-label="Mix"><span class="disc"></span></div>
+                <output data-param-value="mix"></output>
+              </div>
+              <div class="control">
+                <span class="name">Predelay</span>
+                <div class="knob" role="slider" data-param="predelay" aria-label="Predelay"><span class="disc"></span></div>
+                <output data-param-value="predelay"></output>
+              </div>
+              </div>
+              <div class="meter" aria-label="Output level">
+                <div class="bar" id="meter-left"></div>
+                <div class="bar" id="meter-right"></div>
+              </div>
+            </section>
+
+            <div class="hero">
+              <div class="control">
+                <span class="name hero-name" data-modes="plate moorer fdn">Decay</span>
+                <span class="name hero-name" data-modes="gerzon">Late tail</span>
+                <div class="knob big" role="slider" data-param="decayTime" aria-label="Decay"><span class="disc"><output data-param-value="decayTime"></output></span></div>
+              </div>
+              <figure class="graph">
+                <svg class="plot" viewBox="0 0 252 100" width="252" height="100" role="img" aria-label="The reverb's level against time">
+                  <path data-part="grid" d=""></path>
+                  <path data-part="fill" d=""></path>
+                  <path data-part="cells" d=""></path>
+                  <path data-part="stems" d=""></path>
+                  <path data-part="dashed" d=""></path>
+                  <path data-part="line" d=""></path>
+                  <path data-part="dialBase" d=""></path>
+                  <path data-part="dial" d=""></path>
+                </svg>
+                <figcaption class="caption"></figcaption>
+              </figure>
+            </div>
+
+            <div class="groups mode-groups">
+            <section class="card group g1" data-modes="plate">
+              <h2 class="sticker">Input</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Bandwidth</span>
+                <div class="knob" role="slider" data-param="bandwidth" aria-label="Bandwidth"><span class="disc"></span></div>
+                <output data-param-value="bandwidth"></output>
+              </div>
+              <div class="control">
+                <span class="name">Diffusion</span>
+                <div class="knob" role="slider" data-param="inputDiffusion" aria-label="Input diffusion"><span class="disc"></span></div>
+                <output data-param-value="inputDiffusion"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2" data-modes="plate">
+              <h2 class="sticker">Tank</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Damping</span>
+                <div class="knob" role="slider" data-param="damping" aria-label="Damping"><span class="disc"></span></div>
+                <output data-param-value="damping"></output>
+              </div>
+              <div class="control">
+                <span class="name">Size</span>
+                <div class="knob" role="slider" data-param="size" aria-label="Size"><span class="disc"></span></div>
+                <output data-param-value="size"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3" data-modes="plate">
+              <h2 class="sticker">Motion</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Rate</span>
+                <div class="knob" role="slider" data-param="modulationRate" aria-label="Modulation rate"><span class="disc"></span></div>
+                <output data-param-value="modulationRate"></output>
+              </div>
+              <div class="control">
+                <span class="name">Depth</span>
+                <div class="knob" role="slider" data-param="modulationDepth" aria-label="Modulation depth"><span class="disc"></span></div>
+                <output data-param-value="modulationDepth"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g1" data-modes="moorer">
+              <h2 class="sticker">Reflections</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Early</span>
+                <div class="knob" role="slider" data-param="early" aria-label="Early"><span class="disc"></span></div>
+                <output data-param-value="early"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2" data-modes="moorer">
+              <h2 class="sticker">Combs</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Damping</span>
+                <div class="knob" role="slider" data-param="damping" aria-label="Damping"><span class="disc"></span></div>
+                <output data-param-value="damping"></output>
+              </div>
+              <div class="control">
+                <span class="name">Size</span>
+                <div class="knob" role="slider" data-param="size" aria-label="Size"><span class="disc"></span></div>
+                <output data-param-value="size"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3" data-modes="moorer">
+              <h2 class="sticker">Stereo</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Width</span>
+                <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                <output data-param-value="width"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g1" data-modes="fdn">
+              <h2 class="sticker">Reflections</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Early</span>
+                <div class="knob" role="slider" data-param="early" aria-label="Early"><span class="disc"></span></div>
+                <output data-param-value="early"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2" data-modes="fdn">
+              <h2 class="sticker">Lines</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Half decay</span>
+                <div class="knob" role="slider" data-param="damping" aria-label="Half decay"><span class="disc"></span></div>
+                <output data-param-value="damping"></output>
+              </div>
+              <div class="control">
+                <span class="name">Size</span>
+                <div class="knob" role="slider" data-param="size" aria-label="Size"><span class="disc"></span></div>
+                <output data-param-value="size"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3" data-modes="fdn">
+              <h2 class="sticker">Motion</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Rate</span>
+                <div class="knob" role="slider" data-param="modulationRate" aria-label="Modulation rate"><span class="disc"></span></div>
+                <output data-param-value="modulationRate"></output>
+              </div>
+              <div class="control">
+                <span class="name">Depth</span>
+                <div class="knob" role="slider" data-param="modulationDepth" aria-label="Modulation depth"><span class="disc"></span></div>
+                <output data-param-value="modulationDepth"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g4" data-modes="fdn">
+              <h2 class="sticker">Stereo</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Width</span>
+                <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                <output data-param-value="width"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g1" data-modes="gerzon">
+              <h2 class="sticker">Short unit</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Spread</span>
+                <div class="knob" role="slider" data-param="spread" aria-label="Spread"><span class="disc"></span></div>
+                <output data-param-value="spread"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2" data-modes="gerzon">
+              <h2 class="sticker">Outer loop</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Balance</span>
+                <div class="knob" role="slider" data-param="balance" aria-label="Balance"><span class="disc"></span></div>
+                <output data-param-value="balance"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3" data-modes="gerzon">
+              <h2 class="sticker">Tail</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Damping</span>
+                <div class="knob" role="slider" data-param="damping" aria-label="Damping"><span class="disc"></span></div>
+                <output data-param-value="damping"></output>
+              </div>
+              <div class="control">
+                <span class="name">Size</span>
+                <div class="knob" role="slider" data-param="size" aria-label="Size"><span class="disc"></span></div>
+                <output data-param-value="size"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g4" data-modes="gerzon">
+              <h2 class="sticker">Stereo</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Width</span>
+                <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                <output data-param-value="width"></output>
+              </div>
+              </div>
+            </section>
+            </div>
+
+            <div class="groups grains" id="grains" hidden>
+            <section class="card group g1 wide">
+              <h2 class="sticker">Cloud</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Amount</span>
+                <div class="knob" role="slider" data-param="grainAmount" aria-label="Grain amount"><span class="disc"></span></div>
+                <output data-param-value="grainAmount"></output>
+              </div>
+              <div class="control">
+                <span class="name">Density</span>
+                <div class="knob" role="slider" data-param="grainDensity" aria-label="Grain density"><span class="disc"></span></div>
+                <output data-param-value="grainDensity"></output>
+              </div>
+              <div class="control">
+                <span class="name">Duration</span>
+                <div class="knob" role="slider" data-param="grainDuration" aria-label="Grain duration"><span class="disc"></span></div>
+                <output data-param-value="grainDuration"></output>
+              </div>
+              <div class="control">
+                <label class="name" for="grainTiming">Timing</label>
+                <select id="grainTiming" data-param="grainTiming"></select>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g2">
+              <h2 class="sticker">Source</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Position</span>
+                <div class="knob" role="slider" data-param="grainPosition" aria-label="Grain position"><span class="disc"></span></div>
+                <output data-param-value="grainPosition"></output>
+              </div>
+              <div class="control">
+                <span class="name">Spray</span>
+                <div class="knob" role="slider" data-param="grainPositionSpray" aria-label="Position spray"><span class="disc"></span></div>
+                <output data-param-value="grainPositionSpray"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g3">
+              <h2 class="sticker">Pitch</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Pitch</span>
+                <div class="knob" role="slider" data-param="grainPitch" aria-label="Grain pitch"><span class="disc"></span></div>
+                <output data-param-value="grainPitch"></output>
+              </div>
+              <div class="control">
+                <span class="name">Spray</span>
+                <div class="knob" role="slider" data-param="grainPitchSpray" aria-label="Pitch spray"><span class="disc"></span></div>
+                <output data-param-value="grainPitchSpray"></output>
+              </div>
+              </div>
+            </section>
+
+            <section class="card group g4">
+              <h2 class="sticker">Shape</h2>
+              <div class="knobs">
+              <div class="control">
+                <label class="name" for="grainEnvelope">Envelope</label>
+                <select id="grainEnvelope" data-param="grainEnvelope"></select>
+              </div>
+              <div class="control">
+                <span class="name">Pan spray</span>
+                <div class="knob" role="slider" data-param="grainPanSpray" aria-label="Grain pan spray"><span class="disc"></span></div>
+                <output data-param-value="grainPanSpray"></output>
+              </div>
+              </div>
+            </section>
+            </div>
           </div>
-          <div class="control" data-modes="plate">
-            <div class="knob" role="slider" data-param="bandwidth"></div>
-            <label>Bandwidth</label>
-            <output data-param-value="bandwidth"></output>
-          </div>
-          <div class="control" data-modes="plate">
-            <div class="knob" role="slider" data-param="inputDiffusion"></div>
-            <label>Diffusion</label>
-            <output data-param-value="inputDiffusion"></output>
-          </div>
+
+          <footer class="foot">
+            <label class="foot-label" for="mode">Mode</label>
+            <select id="mode" data-param="mode"></select>
+            <button type="button" class="button" id="grains-toggle" aria-expanded="false" aria-controls="grains">Grains</button>
+            <span class="grains-summary" id="grains-summary">off</span>
+            <span class="spacer"></span>
+            <button type="button" class="button toggle" data-param="bypass">Bypass</button>
+          </footer>
+        </main>
+
+        <fieldset class="card audition" hidden>
+          <legend>Test player</legend>
+          <select id="audition-source" aria-label="Source"></select>
+          <button class="action" id="audition-open">Open file…</button>
+          <button class="action play" id="audition-play" aria-pressed="false">Play</button>
+          <label class="check"><input type="checkbox" id="audition-repeat" /> Repeat</label>
+          <label class="field">
+            Gap
+            <input type="range" id="audition-gap" min="0" max="10" step="0.1" value="2" />
+            <output id="audition-gap-value"></output>
+          </label>
+          <label class="field">
+            Level
+            <input type="range" id="audition-level" min="-24" max="6" step="0.5" value="0" />
+            <output id="audition-level-value"></output>
+          </label>
+          <button class="action" id="audition-render">Render</button>
+          <button class="action" id="audition-reveal" hidden>Show in Finder</button>
+          <span class="status" id="audition-status" role="status"></span>
         </fieldset>
+      </div>
+    </div>
 
-        <fieldset class="group">
-          <legend>Tank</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="decayTime"></div>
-            <label>Decay</label>
-            <output data-param-value="decayTime"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="damping"></div>
-            <label>Damping</label>
-            <output data-param-value="damping"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="size"></div>
-            <label>Size</label>
-            <output data-param-value="size"></output>
-          </div>
-        </fieldset>
-
-        <fieldset class="group" data-modes="plate fdn">
-          <legend>Modulation</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="modulationDepth"></div>
-            <label>Depth</label>
-            <output data-param-value="modulationDepth"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="modulationRate"></div>
-            <label>Rate</label>
-            <output data-param-value="modulationRate"></output>
-          </div>
-        </fieldset>
-
-        <fieldset class="group space" data-modes="moorer fdn gerzon">
-          <legend>Space</legend>
-          <div class="control" data-modes="moorer fdn">
-            <div class="knob" role="slider" data-param="early"></div>
-            <label>Early</label>
-            <output data-param-value="early"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="width"></div>
-            <label>Width</label>
-            <output data-param-value="width"></output>
-          </div>
-        </fieldset>
-
-        <fieldset class="group" data-modes="gerzon">
-          <legend>Gerzon</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="spread"></div>
-            <label>Spread</label>
-            <output data-param-value="spread"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="balance"></div>
-            <label>Balance</label>
-            <output data-param-value="balance"></output>
-          </div>
-        </fieldset>
-
-        <fieldset class="group grains">
-          <legend>Grains</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainAmount"></div>
-            <label>Amount</label>
-            <output data-param-value="grainAmount"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainDuration"></div>
-            <label>Duration</label>
-            <output data-param-value="grainDuration"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainDensity"></div>
-            <label>Density</label>
-            <output data-param-value="grainDensity"></output>
-          </div>
-          <div class="control">
-            <select data-param="grainTiming" aria-label="Grain timing"></select>
-            <label>Timing</label>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainPosition"></div>
-            <label>Position</label>
-            <output data-param-value="grainPosition"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainPositionSpray"></div>
-            <label>Pos. spray</label>
-            <output data-param-value="grainPositionSpray"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainPitch"></div>
-            <label>Pitch</label>
-            <output data-param-value="grainPitch"></output>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainPitchSpray"></div>
-            <label>Pitch spray</label>
-            <output data-param-value="grainPitchSpray"></output>
-          </div>
-          <div class="control">
-            <select data-param="grainEnvelope" aria-label="Grain envelope"></select>
-            <label>Envelope</label>
-          </div>
-          <div class="control">
-            <div class="knob" role="slider" data-param="grainPanSpray"></div>
-            <label>Pan spray</label>
-            <output data-param-value="grainPanSpray"></output>
-          </div>
-        </fieldset>
-
-        <fieldset class="group">
-          <legend>Output</legend>
-          <div class="control">
-            <div class="knob" role="slider" data-param="mix"></div>
-            <label>Mix</label>
-            <output data-param-value="mix"></output>
-          </div>
-          <div class="meter" aria-label="Output level">
-            <div class="bar" id="meter-left"></div>
-            <div class="bar" id="meter-right"></div>
-          </div>
-        </fieldset>
-      </section>
-
-      <fieldset class="group audition" hidden>
-        <legend>Test player</legend>
-        <select id="audition-source" aria-label="Source"></select>
-        <button class="action" id="audition-open">Open file…</button>
-        <button class="action play" id="audition-play" aria-pressed="false">Play</button>
-        <label class="check"><input type="checkbox" id="audition-repeat" /> Repeat</label>
-        <label class="field">
-          Gap
-          <input type="range" id="audition-gap" min="0" max="10" step="0.1" value="2" />
-          <output id="audition-gap-value"></output>
-        </label>
-        <label class="field">
-          Level
-          <input type="range" id="audition-level" min="-24" max="6" step="0.5" value="0" />
-          <output id="audition-level-value"></output>
-        </label>
-        <button class="action" id="audition-render">Render</button>
-        <button class="action" id="audition-reveal" hidden>Show in Finder</button>
-        <span class="status" id="audition-status" role="status"></span>
-      </fieldset>
-
-      <p class="notice">Not running inside the plugin: the controls aren't connected.</p>
-    </main>
+    <p class="notice">Not running inside the plugin: the controls aren't connected.</p>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

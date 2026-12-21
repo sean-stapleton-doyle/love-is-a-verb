@@ -1,8 +1,16 @@
+// The fonts, bundled (docs/ui.md, "Fonts"): Latin only, the weights the page uses.
+import '@fontsource/archivo/latin-500.css'
+import '@fontsource/archivo/latin-700.css'
+import '@fontsource/archivo/latin-900.css'
+import '@fontsource/space-mono/latin-400.css'
+import '@fontsource/space-mono/latin-700.css'
 import './style.css'
 import { bindAudition } from './audition'
 import { bindMeter } from './meter'
 import { bindModes } from './modes'
+import { bindPanel } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
+import { bindPlot } from './plot'
 
 const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
 const hertz: Formatter = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} kHz` : `${String(Math.round(value))} Hz`)
@@ -23,7 +31,7 @@ export const formats: Record<string, Formatter> = {
   // The short unit's angle, 0° to 45° (docs/gerzon.md, "Delay lines and matrices").
   spread: (value) => `${String(Math.round(value * 45))}°`,
   // The share of reverberation in the network's output: 1 - D², D = 0.8 (1 - Balance).
-  balance: (value) => `${String(Math.round(100 * (1 - (0.8 * (1 - value)) ** 2)))} % reverb`,
+  balance: (value) => `${String(Math.round(100 * (1 - (0.8 * (1 - value)) ** 2)))} % wet`,
   grainAmount: percent,
   grainDuration: (value) => `${value.toFixed(1)} ms`,
   grainDensity: (value) => `${value.toFixed(1)} /s`,
@@ -50,7 +58,16 @@ async function start(): Promise<void> {
   bindMeter(element('#meter-left'), element('#meter-right'))
 
   const parameters = await bindParameters(document, { format: formats })
-  bindModes(document, parameters)
+  const panel = bindPanel(document)
+
+  let mode = 'plate'
+  const dampingMax = parameters.find((p) => p.id === 'damping')?.max ?? 20000
+  const redraw = bindPlot(element('.plot'), element('.caption'), () => mode, dampingMax)
+  bindModes(document, parameters, 'mode', (shown) => {
+    mode = shown
+    panel.modeChanged(shown)
+    redraw()
+  })
 
   // The test player, in the Standalone app only. A failure here mustn't
   // take the controls with it.
@@ -59,6 +76,7 @@ async function start(): Promise<void> {
   } catch (error: unknown) {
     console.error(error)
   }
+  panel.fit()
 }
 
 /** Resolves once the page is bound, or has failed to be; the page tests wait for it. */

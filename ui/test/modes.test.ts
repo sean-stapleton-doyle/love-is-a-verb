@@ -18,6 +18,13 @@ describe('showMode', () => {
     expect(hidden('all')).toBe(false)
   })
 
+  test('sets data-mode on the elements that carry one', () => {
+    document.body.innerHTML = `<div id="stage" data-mode="plate"></div><div id="other"></div>`
+    showMode(document, 'gerzon')
+    expect(document.getElementById('stage')?.dataset.mode).toBe('gerzon')
+    expect(document.getElementById('other')?.dataset.mode).toBeUndefined()
+  })
+
   test('reads a mark\'s names, ignoring extra spaces', () => {
     const element = document.createElement('div')
     element.dataset.modes = ' plate  moorer '

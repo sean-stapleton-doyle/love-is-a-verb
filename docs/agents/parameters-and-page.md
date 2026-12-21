@@ -72,6 +72,12 @@ by the element:
 - The binding fills a `<select>`'s options from the parameter's choices.
 - An element with `data-param-value` shows the value as text: the value and
   its unit, with as many decimals as the parameter's step.
+- A parameter can have more than one control. The page has a Damping knob
+  in each mode's panel, for example: each control moves the parameter, and
+  every control and output follows it.
+
+Where a new control goes on the panel, in which mode's group and in which
+colour, is in [docs/ui.md](../ui.md).
 
 To format a value differently, pass a formatter for its ID:
 
@@ -144,5 +150,8 @@ in `respond`, for the page tests to use it.
 ## The window
 
 The editor opens at `defaultWidth` × `defaultHeight` (`Source/PluginEditor.h`)
-and resizes from half to three times that size. The page fills the window,
-so lay it out to fit with CSS, using flexbox or grid and relative units.
+and resizes from half to three times that size. The panel is laid out at
+that fixed size, and `ui/src/panel.ts` zooms it to fit the window, so lay
+out new controls in pixels at the design size. In the Standalone app the
+window is `auditionHeight` taller, for the test player. See "The window" in
+[docs/ui.md](../ui.md).

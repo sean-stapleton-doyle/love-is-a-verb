@@ -110,36 +110,30 @@ describe('the page sends changes', () => {
   })
 })
 
-describe('modes', () => {
-  const shown = (selector: string) => !query(selector).closest('[data-modes]')?.hasAttribute('hidden')
-  const plateOnly = ['.knob[data-param="bandwidth"]', '.knob[data-param="inputDiffusion"]']
-  const modulation = ['.knob[data-param="modulationDepth"]', '.knob[data-param="modulationRate"]']
-  const early = ['.knob[data-param="early"]']
-  const width = ['.knob[data-param="width"]']
-  const space = [...early, ...width]
-  const gerzon = ['.knob[data-param="spread"]', '.knob[data-param="balance"]']
-  const plateShows = [...plateOnly, ...modulation]
-  const moorerOnly = space
-  // A control is shown when neither it nor its group is hidden.
-  const visible = (selector: string) => {
-    for (let e: Element | null = query(selector); e; e = e.parentElement)
-      if (e.hasAttribute('hidden')) return false
-    return true
-  }
-  const everyMode = ['.knob[data-param="decayTime"]', '.knob[data-param="damping"]', '.knob[data-param="size"]', '.knob[data-param="mix"]', '.knob[data-param="grainAmount"]']
+// A control is shown when neither it nor anything holding it is hidden.
+function visible(element: Element): boolean {
+  for (let e: Element | null = element; e; e = e.parentElement) if (e.hasAttribute('hidden')) return false
+  return true
+}
 
+// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/3, FDN 2/3 and Gerzon 1.
+const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 3 }) }
+
+/** The shown groups, each with the names on its controls, in page order. */
+function shownGroups(container: string): [string, string[]][] {
+  return [...document.querySelectorAll(`${container} .group`)].filter(visible).map((group) => [
+    group.querySelector('h2')?.textContent ?? '',
+    [...group.querySelectorAll('.control .name')].map((name) => name.textContent),
+  ])
+}
+
+describe('modes', () => {
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon'])
     expect(select.value).toBe('0')
   })
 
-  test('the plate shows its own controls and hides the Moorer\'s', () => {
-    for (const s of [...plateShows, ...everyMode]) expect(shown(s), s).toBe(true)
-    for (const s of moorerOnly) expect(shown(s), s).toBe(false)
-  })
-
-  // A combo box's value is normalised: index / (choices - 1), so Moorer is 1/3, FDN 2/3 and Gerzon 1.
   test('choosing Moorer sends its normalised index', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
@@ -147,45 +141,155 @@ describe('modes', () => {
     expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 3 })
   })
 
-  test('Moorer from the plugin hides the plate\'s controls and shows Early and Width; Plate brings them back', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 / 3 })
-    for (const s of [...moorerOnly, ...everyMode]) expect(shown(s), s).toBe(true)
-    for (const s of plateShows) expect(shown(s), s).toBe(false)
+  // docs/ui.md, "Each mode's groups".
+  const groups: [string, [string, string[]][]][] = [
+    ['Plate', [['Input', ['Bandwidth', 'Diffusion']], ['Tank', ['Damping', 'Size']], ['Motion', ['Rate', 'Depth']]]],
+    ['Moorer', [['Reflections', ['Early']], ['Combs', ['Damping', 'Size']], ['Stereo', ['Width']]]],
+    ['FDN', [['Reflections', ['Early']], ['Lines', ['Half decay', 'Size']], ['Motion', ['Rate', 'Depth']], ['Stereo', ['Width']]]],
+    ['Gerzon', [['Short unit', ['Spread']], ['Outer loop', ['Balance']], ['Tail', ['Damping', 'Size']], ['Stereo', ['Width']]]],
+  ]
 
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
-    for (const s of [...plateShows, ...everyMode]) expect(shown(s), s).toBe(true)
-    for (const s of moorerOnly) expect(shown(s), s).toBe(false)
+  test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
+    '%s shows exactly its own groups, in order',
+    (_name, index, expected) => {
+      showMode(index)
+      expect(shownGroups('.mode-groups')).toEqual(expected)
+      showMode(0)
+    },
+  )
+
+  test('the Decay knob is "Late tail" in Gerzon and "Decay" in the others, on screen and to a screen reader', () => {
+    const hero = () => [...document.querySelectorAll('.hero-name')].filter(visible).map((e) => e.textContent)
+    for (const index of [0, 1, 2]) {
+      showMode(index)
+      expect(hero()).toEqual(['Decay'])
+      expect(query('.knob.big').getAttribute('aria-label')).toBe('Decay')
+    }
+    showMode(3)
+    expect(hero()).toEqual(['Late tail'])
+    expect(query('.knob.big').getAttribute('aria-label')).toBe('Late tail')
+    showMode(0)
   })
 
-  test('FDN shows Modulation and Space, and hides Bandwidth and Diffusion', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 2 / 3 })
-    for (const s of [...modulation, ...space, ...everyMode]) expect(visible(s), s).toBe(true)
-    for (const s of [...plateOnly, ...gerzon]) expect(visible(s), s).toBe(false)
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
+  test('the FDN\'s Damping knob is named Half decay', () => {
+    showMode(2)
+    const shown = [...document.querySelectorAll('.knob[data-param="damping"]')].filter(visible)
+    expect(shown.map((k) => k.getAttribute('aria-label'))).toEqual(['Half decay'])
+    showMode(0)
   })
 
-  test('Gerzon shows Spread, Balance and Width, and hides Early, Modulation, Bandwidth and Diffusion', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
-    for (const s of [...gerzon, ...width, ...everyMode]) expect(visible(s), s).toBe(true)
-    for (const s of [...early, ...modulation, ...plateOnly]) expect(visible(s), s).toBe(false)
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
-    for (const s of gerzon) expect(visible(s), s).toBe(false)
+  test('the header names the mode, and the stage\'s colours follow it', () => {
+    for (const [index, mode, name] of [[1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [0, 'plate', 'Plate']] as const) {
+      showMode(index)
+      expect(query('.stage').dataset.mode).toBe(mode)
+      expect([...document.querySelectorAll('.mode-name')].filter(visible).map((e) => e.textContent)).toEqual([name])
+    }
   })
 
-  test('Spread reads in degrees and Balance as the share of reverb', () => {
+  test('every copy of a knob shows the same value, and each copy sends changes', () => {
+    fire('__juce__sliderdamping', { eventType: 'valueChanged', value: 6000 })
+    const outputs = [...document.querySelectorAll('output[data-param-value="damping"]')]
+    expect(outputs).toHaveLength(4)
+    for (const output of outputs) expect(output.textContent).toBe('6.0 kHz')
+    const knobs = [...document.querySelectorAll<HTMLElement>('.knob[data-param="damping"]')]
+    const values = new Set(knobs.map((k) => k.style.getPropertyValue('--value')))
+    expect(values.size).toBe(1)
+
+    sent.length = 0
+    knobs[3]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    expect(sentTo('__juce__sliderdamping')).toContainEqual({ eventType: 'valueChanged', value: 20000 })
+  })
+
+  test('Spread reads in degrees and Balance as the share of wet signal', () => {
     expect(query('output[data-param-value="spread"]').textContent).toBe('23°')
-    expect(query('output[data-param-value="balance"]').textContent).toBe('100 % reverb')
+    expect(query('output[data-param-value="balance"]').textContent).toBe('100 % wet')
     fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 0 })
-    expect(query('output[data-param-value="balance"]').textContent).toBe('36 % reverb')
-  })
-
-  test('the group that holds Early and Width is called Space', () => {
-    expect(query('.knob[data-param="early"]').closest('fieldset')?.querySelector('legend')?.textContent).toBe('Space')
+    expect(query('output[data-param-value="balance"]').textContent).toBe('36 % wet')
+    fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 1 })
   })
 
   test('Early and Width read as percentages', () => {
     expect(query('output[data-param-value="early"]').textContent).toBe('100 %')
     expect(query('output[data-param-value="width"]').textContent).toBe('100 %')
+  })
+})
+
+describe('the Grains view', () => {
+  const toggle = () => query('#grains-toggle')
+
+  test('closed, the summary reads off and the mode\'s groups show', () => {
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(toggle().textContent).toBe('Grains')
+    expect(query('#grains-summary').textContent).toBe('off')
+    expect(shownGroups('#grains')).toEqual([])
+  })
+
+  test('the button swaps the mode\'s groups for the grain groups, and back', () => {
+    toggle().click()
+    expect(toggle().getAttribute('aria-expanded')).toBe('true')
+    expect(toggle().textContent).toBe('Back to Plate')
+    expect(shownGroups('.mode-groups')).toEqual([])
+    expect(shownGroups('#grains')).toEqual([
+      ['Cloud', ['Amount', 'Density', 'Duration', 'Timing']],
+      ['Source', ['Position', 'Spray']],
+      ['Pitch', ['Pitch', 'Spray']],
+      ['Shape', ['Envelope', 'Pan spray']],
+    ])
+    toggle().click()
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(shownGroups('.mode-groups').map(([title]) => title)).toEqual(['Input', 'Tank', 'Motion'])
+  })
+
+  test('changing Mode closes it', () => {
+    toggle().click()
+    showMode(3)
+    expect(toggle().getAttribute('aria-expanded')).toBe('false')
+    expect(shownGroups('#grains')).toEqual([])
+    toggle().click()
+    expect(toggle().textContent).toBe('Back to Gerzon')
+    showMode(0)
+  })
+
+  test('the summary gives Amount, Density and Duration once Amount is above 0', () => {
+    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0.4 })
+    expect(query('#grains-summary').textContent).toBe('40 % · 50 /s · 40 ms')
+    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0 })
+    expect(query('#grains-summary').textContent).toBe('off')
+  })
+})
+
+describe('the graph', () => {
+  test('its caption follows the mode and the values', () => {
+    fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 3 })
+    showMode(0)
+    expect(query('.caption').textContent).toBe('The wobble is the tank’s modulation')
+    showMode(2)
+    fire('__juce__sliderdamping', { eventType: 'valueChanged', value: 6000 })
+    expect(query('.caption').textContent).toBe('Highs at 6.0 kHz fade in 1.50 s')
+    showMode(3)
+    fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 0.5 })
+    fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 0.5 })
+    expect(query('.caption').textContent).toBe('Below this Balance’s floor: the tail is 0.92 s')
+    fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 1 })
+    fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 3 })
+    showMode(0)
+  })
+
+  test('the plate draws its line and fill; the others\' parts stay empty', () => {
+    const d = (part: string) => query(`.plot [data-part="${part}"]`).getAttribute('d') ?? ''
+    expect(d('line')).toMatch(/^M/)
+    expect(d('fill')).toMatch(/Z$/)
+    expect(d('cells')).toBe('')
+    expect(d('dial')).toBe('')
+  })
+})
+
+describe('bypass', () => {
+  test('shows aria-pressed from the plugin', () => {
+    fire('__juce__togglebypass', { eventType: 'valueChanged', value: true })
+    expect(query('button[data-param="bypass"]').getAttribute('aria-pressed')).toBe('true')
+    fire('__juce__togglebypass', { eventType: 'valueChanged', value: false })
+    expect(query('button[data-param="bypass"]').getAttribute('aria-pressed')).toBe('false')
   })
 })
 

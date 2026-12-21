@@ -136,7 +136,8 @@ function bindKnob(element: HTMLElement, info: ParameterInfo, state: SliderState,
   element.tabIndex = 0
   element.setAttribute('aria-valuemin', String(info.min))
   element.setAttribute('aria-valuemax', String(info.max))
-  element.setAttribute('aria-label', info.name)
+  // The markup may name the knob for its mode ("Half decay"); else the parameter's name.
+  if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', info.name)
 
   // One gesture per interaction, so the host records one automation change.
   const nudge = (to: number) => {

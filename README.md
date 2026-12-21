@@ -193,6 +193,9 @@ docs check on macOS.
 
 The template's own code is under the MIT licence (see `LICENSE`).
 
+The page bundles two fonts, Archivo and Space Mono, under the SIL Open
+Font License 1.1 (see `ui/fonts-OFL.txt`).
+
 JUCE is not. A plugin built with JUCE must follow either the AGPLv3 or a
 commercial JUCE licence. Read [JUCE's licence page](https://juce.com/legal/juce-8-licence/)
 before you release a plugin. The files in `ui/src/juce/` are part of JUCE

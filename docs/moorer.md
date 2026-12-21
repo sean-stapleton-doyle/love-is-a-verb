@@ -157,6 +157,8 @@ Moorer's own damping, about 5.7 kHz, is darker than the shared default of 18 kHz
 - Each control or group that belongs to one mode is marked with the modes it shows in (`data-modes="plate"`). The page hides the others when Mode changes.
 - A new **Moorer** group holds Early and Width.
 
+The page has changed since: each mode now has a panel of its own. See [ui.md](ui.md).
+
 ## Tests
 
 `dsp`:

@@ -151,6 +151,8 @@ The switching of [moorer.md](moorer.md), "Switching", with one change. The Moore
 - The Modulation group shows in Plate and FDN (`data-modes="plate fdn"`).
 - The group that holds Early and Width shows in Moorer and FDN, and is renamed from "Moorer" to "Space", since it no longer belongs to one mode.
 
+The page has changed since: each mode now has a panel of its own. See [ui.md](ui.md).
+
 ## Tests
 
 `dsp`:

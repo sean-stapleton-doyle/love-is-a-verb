@@ -1,4 +1,5 @@
 import './style.css'
+import { bindAudition } from './audition'
 import { bindMeter } from './meter'
 import { bindParameters, hasBackend, type Formatter } from './params'
 
@@ -42,6 +43,14 @@ async function start(): Promise<void> {
   bindMeter(element('#meter-left'), element('#meter-right'))
 
   await bindParameters(document, { format: formats })
+
+  // The test player, in the Standalone app only. A failure here mustn't
+  // take the controls with it.
+  try {
+    await bindAudition(element('.audition'))
+  } catch (error: unknown) {
+    console.error(error)
+  }
 }
 
 start().catch((error: unknown) => {

@@ -42,9 +42,10 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
 | `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate |
 | `Source/modes/` | Mode descriptions: data only, checked at compile time |
+| `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
-| `Source/editor/` | The bridge: relays, parameter info, the resource provider |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `meter.ts`, `style.css` |
+| `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
 | `ui/test/` | The page tests and the stand-in JUCE backend |
@@ -83,3 +84,4 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/agents/testing.md`: the tests, and how to add them
 - `docs/agents/parameters-and-page.md`: adding parameters, controls, events and native functions
 - `docs/agents/architecture.md`: how the page reaches the plugin, and the pitfalls
+- `docs/audition.md`: the Standalone app's test player, and its real-time rules

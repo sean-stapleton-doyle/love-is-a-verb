@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PeakMeter.h"
+#include "audition/Audition.h"
+#include "audition/Player.h"
 #include "dsp/Plate.h"
 #include "dsp/PreDiffuser.h"
 
@@ -26,7 +28,9 @@ namespace plugin
 class PluginProcessor : public juce::AudioProcessor
 {
 public:
-    PluginProcessor();
+    // The audition's settings file and timer matter only in the Standalone
+    // app (docs/audition.md); tests pass their own.
+    explicit PluginProcessor (plugin::Audition::Options = { plugin::Audition::defaultSettingsFile(), true, {} });
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -57,6 +61,14 @@ public:
 
     juce::AudioProcessorValueTreeState& getState() noexcept { return state; }
     plugin::PeakMeter& getOutputMeter() noexcept { return outputMeter; }
+
+    // The Standalone app's test player; nullptr in the VST3 and AU.
+    plugin::Audition* getAudition() noexcept { return audition.get(); }
+
+    // Standalone: renders the selected source through a copy of this
+    // processor with the current settings. False if there is no audition or
+    // a render is already running.
+    bool startRender();
 
 private:
     static BusesProperties busesForKind();
@@ -107,6 +119,12 @@ private:
     bool wasBypassed = false;
 
     plugin::PeakMeter outputMeter;
+
+    // Standalone only. The player's source replaces the device input before
+    // the reverb. The player is declared first so that it outlives the
+    // audition, which hands it sources until it is destroyed.
+    liv::audition::Player player;
+    std::unique_ptr<plugin::Audition> audition;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

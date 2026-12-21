@@ -3,8 +3,8 @@
 // reads window.__JUCE__ when it loads.
 //
 // It answers getParameterInfo with the plugin's parameters, answers
-// each relay's first request with a value, and records every event the page
-// sends.
+// each relay's first request with a value, answers the other native
+// functions from `nativeFunctions`, and records every event the page sends.
 
 import type { ParameterInfo } from '../src/params'
 
@@ -61,6 +61,22 @@ export const initialValues: Record<string, number | boolean> = {
 /** Every event the page sent, as [event ID, payload]. */
 export const sent: [string, Record<string, unknown>][] = []
 
+/**
+ * How the stand-in answers native functions other than getParameterInfo, by name.
+ * By default it is not the Standalone app; a test replaces entries before loading the page.
+ */
+export const nativeFunctions: Record<string, (...params: unknown[]) => unknown> = {
+  getHostInfo: () => ({ standalone: false }),
+}
+
+/** Every call to a function in nativeFunctions, as [name, params]. */
+export const calls: [string, unknown[]][] = []
+
+/** The calls the page made to one native function, as their params. */
+export function callsTo(name: string): unknown[][] {
+  return calls.filter(([n]) => n === name).map(([, params]) => params)
+}
+
 type Listener = (payload: unknown) => void
 const listeners = new Map<string, Listener[]>()
 
@@ -77,6 +93,14 @@ export function sentTo(eventId: string): Record<string, unknown>[] {
 function respond(eventId: string, payload: Record<string, unknown>): void {
   if (eventId === '__juce__invoke' && payload.name === 'getParameterInfo') {
     fire('__juce__complete', { promiseId: payload.resultId, result: parameters })
+    return
+  }
+
+  const native = typeof payload.name === 'string' ? nativeFunctions[payload.name] : undefined
+  if (eventId === '__juce__invoke' && native) {
+    const params = Array.isArray(payload.params) ? (payload.params as unknown[]) : []
+    calls.push([String(payload.name), params])
+    fire('__juce__complete', { promiseId: payload.resultId, result: native(...params) })
     return
   }
 
@@ -101,7 +125,10 @@ function respond(eventId: string, payload: Record<string, unknown>): void {
 window.__JUCE__ = {
   initialisationData: {
     __juce__platform: ['macos'],
-    __juce__functions: ['getParameterInfo'],
+    __juce__functions: [
+      'getParameterInfo', 'getHostInfo', 'auditionSources', 'auditionSelect', 'auditionOpenFile',
+      'auditionPlay', 'auditionStop', 'auditionSet', 'auditionRender', 'auditionReveal',
+    ],
     __juce__sliders: parameters.filter((p) => p.kind === 'slider').map((p) => p.id),
     __juce__toggles: parameters.filter((p) => p.kind === 'toggle').map((p) => p.id),
     __juce__comboBoxes: parameters.filter((p) => p.kind === 'choice').map((p) => p.id),

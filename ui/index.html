@@ -131,6 +131,27 @@
         </fieldset>
       </section>
 
+      <fieldset class="group audition" hidden>
+        <legend>Test player</legend>
+        <select id="audition-source" aria-label="Source"></select>
+        <button class="action" id="audition-open">Open file…</button>
+        <button class="action play" id="audition-play" aria-pressed="false">Play</button>
+        <label class="check"><input type="checkbox" id="audition-repeat" /> Repeat</label>
+        <label class="field">
+          Gap
+          <input type="range" id="audition-gap" min="0" max="10" step="0.1" value="2" />
+          <output id="audition-gap-value"></output>
+        </label>
+        <label class="field">
+          Level
+          <input type="range" id="audition-level" min="-24" max="6" step="0.5" value="0" />
+          <output id="audition-level-value"></output>
+        </label>
+        <button class="action" id="audition-render">Render</button>
+        <button class="action" id="audition-reveal" hidden>Show in Finder</button>
+        <span class="status" id="audition-status" role="status"></span>
+      </fieldset>
+
       <p class="notice">Not running inside the plugin: the controls aren't connected.</p>
     </main>
     <script type="module" src="./src/main.ts"></script>

@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "editor/AuditionBindings.h"
 #include "editor/Resources.h"
 
 namespace
@@ -38,6 +39,9 @@ namespace
             .withResourceProvider ([] (const juce::String& path) { return webview::findResource (path); },
                                    juce::URL { devServerUrl }.getOrigin());
 
+        // getHostInfo and the Standalone app's test player (docs/audition.md).
+        options = webview::addAuditionFunctions (std::move (options), processor);
+
         return relays.addTo (std::move (options));
     }
 }
@@ -59,9 +63,10 @@ PluginEditor::PluginEditor (PluginProcessor& p)
    #endif
         webView.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 
+    const auto height = defaultHeight + (p.getAudition() != nullptr ? auditionHeight : 0);
     setResizable (true, true);
-    setResizeLimits (defaultWidth / 2, defaultHeight / 2, defaultWidth * 3, defaultHeight * 3);
-    setSize (defaultWidth, defaultHeight);
+    setResizeLimits (defaultWidth / 2, height / 2, defaultWidth * 3, height * 3);
+    setSize (defaultWidth, height);
 
     startTimerHz (30);
 }
@@ -78,6 +83,15 @@ void PluginEditor::timerCallback()
     peaks->setProperty ("left", meter.take (0));
     peaks->setProperty ("right", meter.take (1));
     webView.emitEventIfBrowserIsVisible ("meter", juce::var (peaks));
+
+    if (const auto status = webview::auditionStatus (pluginProcessor); ! status.isVoid())
+    {
+        if (auto json = juce::JSON::toString (status, true); json != lastAuditionStatus)
+        {
+            lastAuditionStatus = std::move (json);
+            webView.emitEventIfBrowserIsVisible ("audition", status);
+        }
+    }
 }
 
 void PluginEditor::paint (juce::Graphics& g)

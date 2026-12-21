@@ -33,7 +33,7 @@ PluginProcessor::BusesProperties PluginProcessor::busesForKind()
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-PluginProcessor::PluginProcessor()
+PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
     : AudioProcessor (busesForKind()),
       state (*this, nullptr, "PARAMETERS", params::createLayout()),
       values { valueOf (state, params::bypass),
@@ -59,6 +59,11 @@ PluginProcessor::PluginProcessor()
       preDiffuser (liv::modes::granularPreDiffuser),
       plate (liv::modes::dattorroPlate)
 {
+    // The plugin's code is shared by every format, so this is decided at run
+    // time. In the VST3 and AU there is no audition, and processBlock takes
+    // the same path as before.
+    if (wrapperType == wrapperType_Standalone)
+        audition = std::make_unique<plugin::Audition> (player, std::move (auditionOptions));
 }
 
 liv::dsp::PlateSettings PluginProcessor::targetSettings() const
@@ -108,6 +113,10 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     grainAmount.reset (sampleRate, 0.02);
     grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
     wasBypassed = false;
+
+    player.prepare (sampleRate);
+    if (audition != nullptr)
+        audition->setDeviceRate (sampleRate);
 }
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -137,6 +146,10 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     for (auto channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear (channel, 0, numSamples);
+
+    // Standalone: a playing source replaces the device input.
+    if (audition != nullptr && buffer.getNumChannels() >= 2)
+        player.process (buffer.getWritePointer (0), buffer.getWritePointer (1), numSamples);
 
     if (values.bypass.load() >= 0.5f)
     {
@@ -191,6 +204,20 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     for (int channel = 0; channel < juce::jmin (buffer.getNumChannels(), plugin::PeakMeter::numChannels); ++channel)
         outputMeter.record (channel, buffer.getMagnitude (channel, 0, numSamples));
+}
+
+bool PluginProcessor::startRender()
+{
+    if (audition == nullptr)
+        return false;
+
+    // The copy is built as a plain processor (the wrapper type for new
+    // processors is back to Undefined), so it has no audition of its own.
+    juce::MemoryBlock settings;
+    getStateInformation (settings);
+    auto copy = std::make_unique<PluginProcessor> (plugin::Audition::Options { {}, false, {} });
+    copy->setStateInformation (settings.getData(), static_cast<int> (settings.getSize()));
+    return audition->startRender (std::move (copy));
 }
 
 juce::AudioProcessorEditor* PluginProcessor::createEditor()

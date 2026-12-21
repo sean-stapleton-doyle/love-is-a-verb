@@ -16,6 +16,12 @@ beforeEach(() => {
   sent.length = 0
 })
 
+describe('outside the Standalone app', () => {
+  test('the test player panel stays hidden', () => {
+    expect(query('.audition').hidden).toBe(true)
+  })
+})
+
 describe('initial values', () => {
   test('decay shows the relay value as text', () => {
     expect(query('output[data-param-value="decay"]').textContent).toBe('0.70')

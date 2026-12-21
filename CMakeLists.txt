@@ -160,7 +160,10 @@ set(PLUGIN_SOURCES
     Source/SineSynth.cpp
     Source/PluginEditor.cpp
     Source/editor/Resources.cpp
-    Source/editor/WebBindings.cpp)
+    Source/editor/WebBindings.cpp
+    Source/editor/AuditionBindings.cpp
+    Source/audition/Audition.cpp
+    Source/audition/Render.cpp)
 
 target_sources(${PLUGIN_TARGET} PRIVATE ${PLUGIN_SOURCES})
 
@@ -209,7 +212,8 @@ target_sources(PluginTests
         tests/BindingTests.cpp
         tests/ResourceTests.cpp
         tests/DspTests.cpp
-        tests/GranularTests.cpp)
+        tests/GranularTests.cpp
+        tests/AuditionTests.cpp)
 
 # The test app compiles the plugin's sources itself instead of linking the
 # plugin target: that target passes on plugin-only settings (such as
@@ -236,6 +240,6 @@ target_link_libraries(PluginTests
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
-foreach(category render bindings resources dsp)
+foreach(category render bindings resources dsp audition)
     add_test(NAME ${category} COMMAND PluginTests ${category})
 endforeach()

@@ -26,11 +26,18 @@ public:
     static constexpr int defaultWidth = 800;
     static constexpr int defaultHeight = 580;
 
+    // The Standalone app's window is taller by the audition panel.
+    static constexpr int auditionHeight = 120;
+
 private:
-    // Sends the output peaks to the page's meter, about 30 times a second.
+    // Sends the output peaks to the page's meter, about 30 times a second,
+    // and, in the Standalone app, the audition's status when it changes.
     void timerCallback() override;
 
     PluginProcessor& pluginProcessor;
+
+    // The audition status last sent, as JSON, so an unchanged one isn't resent.
+    juce::String lastAuditionStatus;
 
     // 1. Relays: built first, destroyed last. One per parameter.
     webview::Relays relays { pluginProcessor };

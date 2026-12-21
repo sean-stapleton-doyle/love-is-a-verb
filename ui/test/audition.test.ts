@@ -34,7 +34,7 @@ beforeAll(async () => {
     auditionReveal: ok,
   })
   loadPage()
-  await import('../src/main')
+  await (await import('../src/main')).ready
   await settle()
 })
 

@@ -17,15 +17,18 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
-  { id: 'decay', name: 'Decay', kind: 'slider', min: 0, max: 0.99, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'decayTime', name: 'Decay', kind: 'slider', min: 0.2, max: 30, skew: skewFor(0.2, 30, 2), interval: 0.01, def: 2, label: 's' },
   { id: 'damping', name: 'Damping', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 18000, label: 'Hz' },
   { id: 'modulationDepth', name: 'Modulation depth', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
   { id: 'modulationRate', name: 'Modulation rate', kind: 'slider', min: 0.1, max: 4, skew: 1, interval: 0.01, def: 1, label: 'Hz' },
   { id: 'size', name: 'Size', kind: 'slider', min: 0.5, max: 1.5, skew: 1, interval: 0.001, def: 1, label: '' },
   { id: 'mix', name: 'Mix', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'early', name: 'Early', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
+  { id: 'width', name: 'Width', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
   { id: 'grainAmount', name: 'Grain amount', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0, label: '' },
   { id: 'grainDuration', name: 'Grain duration', kind: 'slider', min: 5, max: 200, skew: skewFor(5, 200, 40), interval: 0.1, def: 40, label: 'ms' },
   { id: 'grainDensity', name: 'Grain density', kind: 'slider', min: 1, max: 200, skew: skewFor(1, 200, 30), interval: 0.1, def: 50, label: 'Hz' },
@@ -45,7 +48,7 @@ export const parameters: ParameterInfo[] = [
 ]
 
 /**
- * The values each relay reports first: the defaults, except decay 0.7, damping off and mix 50 %.
+ * The values each relay reports first: the defaults, except a 3 s decay time, damping off and mix 50 %.
  * A choice relay reports its index normalised to 0..1.
  */
 export const initialValues: Record<string, number | boolean> = {
@@ -53,7 +56,7 @@ export const initialValues: Record<string, number | boolean> = {
     p.id,
     p.kind === 'toggle' ? p.def !== 0 : p.kind === 'choice' ? p.def / p.max : p.def,
   ])),
-  decay: 0.7,
+  decayTime: 3,
   damping: 20000,
   mix: 0.5,
 }

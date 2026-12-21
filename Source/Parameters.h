@@ -4,7 +4,7 @@
 
 //==============================================================================
 // The plugin's parameters. Their IDs are what the host automates, what saved
-// sessions store and what the page binds to (data-param="decay"), so don't
+// sessions store and what the page binds to (data-param="decayTime"), so don't
 // change an ID once the plugin has shipped: add a new one instead.
 //
 // The names follow the glossary in docs/domain-model.md.
@@ -15,15 +15,20 @@
 namespace params
 {
     inline constexpr auto bypass = "bypass";                    // bool
+    inline constexpr auto mode = "mode";                        // choice: Mode
     inline constexpr auto predelay = "predelay";                // ms
     inline constexpr auto bandwidth = "bandwidth";              // Hz, input lowpass
     inline constexpr auto inputDiffusion = "inputDiffusion";    // 0..1
-    inline constexpr auto decay = "decay";                      // gain per decay stage
+    inline constexpr auto decayTime = "decayTime";              // s, time to fall 60 dB
     inline constexpr auto damping = "damping";                  // Hz, loop lowpass
     inline constexpr auto modulationDepth = "modulationDepth";  // 0..1 of the excursion
     inline constexpr auto modulationRate = "modulationRate";    // Hz
     inline constexpr auto size = "size";                        // scales the tank's times
     inline constexpr auto mix = "mix";                          // 0 dry .. 1 wet
+
+    // The Moorer mode only (docs/moorer.md).
+    inline constexpr auto early = "early";                      // 0..1, early reflections' gain
+    inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank
 
     // The granular pre-diffuser.
     inline constexpr auto grainAmount = "grainAmount";              // 0 off .. 1 grains only
@@ -39,6 +44,8 @@ namespace params
 
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
+    // Modes are appended; an index never changes once released.
+    enum class Mode { plate, moorer };
     enum class Timing { synchronous, asynchronous };
     enum class Envelope { gaussian, tukey, expodec, rexpodec };
 
@@ -58,12 +65,14 @@ namespace params
         inline constexpr Range predelayMs { 0.0f, 500.0f, 0.0f };
         inline constexpr Range bandwidthHz { 1000.0f, 20000.0f, 20000.0f };
         inline constexpr Range inputDiffusion { 0.0f, 1.0f, 1.0f };
-        inline constexpr Range decay { 0.0f, 0.99f, 0.5f };
+        inline constexpr Range decayTimeS { 0.2f, 30.0f, 2.0f };
         inline constexpr Range dampingHz { 1000.0f, 20000.0f, 18000.0f };
         inline constexpr Range modulationDepth { 0.0f, 1.0f, 0.5f };
         inline constexpr Range modulationRateHz { 0.1f, 4.0f, 1.0f };
         inline constexpr Range size { 0.5f, 1.5f, 1.0f };
         inline constexpr Range mix { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range early { 0.0f, 1.0f, 1.0f };
+        inline constexpr Range width { 0.0f, 1.0f, 1.0f };
 
         inline constexpr Range grainAmount { 0.0f, 1.0f, 0.0f };
         inline constexpr Range grainDurationMs { 5.0f, 200.0f, 40.0f };

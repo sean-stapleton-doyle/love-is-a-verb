@@ -4,14 +4,17 @@
 #include "PeakMeter.h"
 #include "audition/Audition.h"
 #include "audition/Player.h"
+#include "dsp/ModeCrossfade.h"
+#include "dsp/Moorer.h"
 #include "dsp/Plate.h"
 #include "dsp/PreDiffuser.h"
 
 //==============================================================================
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
 // "Layers"). It reads the parameters once per block, turns them into
-// settings, runs the pre-diffuser into the plate and mixes the plate with the
-// dry input.
+// settings, runs the pre-diffuser into the active mode (the plate or the
+// Moorer reverb) and mixes it with the dry input. Switching Mode crossfades
+// the two (docs/moorer.md, "Switching").
 //
 // The template this came from supports instruments and MIDI effects too; this
 // plugin is an effect only (PLUGIN_KIND effect).
@@ -73,6 +76,10 @@ public:
 private:
     static BusesProperties busesForKind();
     liv::dsp::PlateSettings targetSettings() const;
+    liv::dsp::MoorerSettings targetMoorerSettings() const;
+    int wantedMode() const;
+    void resetMode (int mode);
+    void processMode (int mode, float mono, float& wetLeft, float& wetRight);
     liv::dsp::EmitterSettings grainSettings() const;
 
     juce::AudioProcessorValueTreeState state;
@@ -80,15 +87,18 @@ private:
     struct ParameterValues
     {
         std::atomic<float>& bypass;
+        std::atomic<float>& mode;
         std::atomic<float>& predelay;
         std::atomic<float>& bandwidth;
         std::atomic<float>& inputDiffusion;
-        std::atomic<float>& decay;
+        std::atomic<float>& decayTime;
         std::atomic<float>& damping;
         std::atomic<float>& modulationDepth;
         std::atomic<float>& modulationRate;
         std::atomic<float>& size;
         std::atomic<float>& mix;
+        std::atomic<float>& early;
+        std::atomic<float>& width;
         std::atomic<float>& grainAmount;
         std::atomic<float>& grainDuration;
         std::atomic<float>& grainDensity;
@@ -105,10 +115,13 @@ private:
 
     liv::dsp::PreDiffuser preDiffuser;
     liv::dsp::Plate plate;
+    liv::dsp::MoorerReverb moorer;
+    liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time
     // constant), so decay and damping changes don't zipper.
     liv::dsp::PlateSettings smoothed;
+    liv::dsp::MoorerSettings smoothedMoorer;
     bool smoothedValid = false;
     float blockSmoothing = 1.0f;
 

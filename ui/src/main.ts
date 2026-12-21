@@ -1,6 +1,7 @@
 import './style.css'
 import { bindAudition } from './audition'
 import { bindMeter } from './meter'
+import { bindModes } from './modes'
 import { bindParameters, hasBackend, type Formatter } from './params'
 
 const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
@@ -11,12 +12,14 @@ export const formats: Record<string, Formatter> = {
   predelay: (value) => `${String(Math.round(value))} ms`,
   bandwidth: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
   inputDiffusion: percent,
-  decay: (value) => value.toFixed(2),
+  decayTime: (value) => `${value < 10 ? value.toFixed(2) : value.toFixed(1)} s`,
   damping: (value, info) => (value >= info.max ? 'off' : hertz(value, info)),
   size: (value) => `${value.toFixed(2)}×`,
   modulationDepth: percent,
   modulationRate: (value) => `${value.toFixed(2)} Hz`,
   mix: percent,
+  early: percent,
+  width: percent,
   grainAmount: percent,
   grainDuration: (value) => `${value.toFixed(1)} ms`,
   grainDensity: (value) => `${value.toFixed(1)} /s`,
@@ -42,7 +45,8 @@ async function start(): Promise<void> {
 
   bindMeter(element('#meter-left'), element('#meter-right'))
 
-  await bindParameters(document, { format: formats })
+  const parameters = await bindParameters(document, { format: formats })
+  bindModes(document, parameters)
 
   // The test player, in the Standalone app only. A failure here mustn't
   // take the controls with it.
@@ -53,6 +57,7 @@ async function start(): Promise<void> {
   }
 }
 
-start().catch((error: unknown) => {
+/** Resolves once the page is bound, or has failed to be; the page tests wait for it. */
+export const ready: Promise<void> = start().catch((error: unknown) => {
   console.error(error)
 })

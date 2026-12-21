@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 20);
+            expectEquals (total, 23);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,19 +71,29 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 20);
+            expectEquals (info.size(), 23);
 
-            if (const auto* decay = findParameter (info, params::decay); decay != nullptr)
+            if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {
                 expectEquals ((*decay)["kind"].toString(), juce::String ("slider"));
-                expectEquals ((float) (*decay)["min"], params::ranges::decay.min);
-                expectEquals ((float) (*decay)["max"], params::ranges::decay.max);
-                expectWithinAbsoluteError ((float) (*decay)["def"], params::ranges::decay.def, 1.0e-4f);
+                expectEquals ((float) (*decay)["min"], params::ranges::decayTimeS.min);
+                expectEquals ((float) (*decay)["max"], params::ranges::decayTimeS.max);
+                expectWithinAbsoluteError ((float) (*decay)["def"], params::ranges::decayTimeS.def, 1.0e-4f);
                 expectEquals ((*decay)["name"].toString(), juce::String ("Decay"));
             }
             else
             {
-                expect (false, "decay is missing");
+                expect (false, "decayTime is missing");
+            }
+
+            if (const auto* mode = findParameter (info, params::mode); mode != nullptr)
+            {
+                expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
+                expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
+            }
+            else
+            {
+                expect (false, "mode is missing");
             }
 
             if (const auto* damping = findParameter (info, params::damping); damping != nullptr)

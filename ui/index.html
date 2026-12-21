@@ -9,6 +9,7 @@
     <main class="panel">
       <header>
         <h1>Love Is A Verb</h1>
+        <select class="mode" data-param="mode" aria-label="Mode"></select>
         <button class="toggle" data-param="bypass">Bypass</button>
       </header>
 
@@ -20,12 +21,12 @@
             <label>Predelay</label>
             <output data-param-value="predelay"></output>
           </div>
-          <div class="control">
+          <div class="control" data-modes="plate">
             <div class="knob" role="slider" data-param="bandwidth"></div>
             <label>Bandwidth</label>
             <output data-param-value="bandwidth"></output>
           </div>
-          <div class="control">
+          <div class="control" data-modes="plate">
             <div class="knob" role="slider" data-param="inputDiffusion"></div>
             <label>Diffusion</label>
             <output data-param-value="inputDiffusion"></output>
@@ -35,9 +36,9 @@
         <fieldset class="group">
           <legend>Tank</legend>
           <div class="control">
-            <div class="knob" role="slider" data-param="decay"></div>
+            <div class="knob" role="slider" data-param="decayTime"></div>
             <label>Decay</label>
-            <output data-param-value="decay"></output>
+            <output data-param-value="decayTime"></output>
           </div>
           <div class="control">
             <div class="knob" role="slider" data-param="damping"></div>
@@ -51,7 +52,7 @@
           </div>
         </fieldset>
 
-        <fieldset class="group">
+        <fieldset class="group" data-modes="plate">
           <legend>Modulation</legend>
           <div class="control">
             <div class="knob" role="slider" data-param="modulationDepth"></div>
@@ -62,6 +63,20 @@
             <div class="knob" role="slider" data-param="modulationRate"></div>
             <label>Rate</label>
             <output data-param-value="modulationRate"></output>
+          </div>
+        </fieldset>
+
+        <fieldset class="group" data-modes="moorer">
+          <legend>Moorer</legend>
+          <div class="control">
+            <div class="knob" role="slider" data-param="early"></div>
+            <label>Early</label>
+            <output data-param-value="early"></output>
+          </div>
+          <div class="control">
+            <div class="knob" role="slider" data-param="width"></div>
+            <label>Width</label>
+            <output data-param-value="width"></output>
           </div>
         </fieldset>
 

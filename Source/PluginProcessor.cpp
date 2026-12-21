@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Parameters.h"
+#include "modes/Moorers.h"
 #include "modes/Plates.h"
 #include "modes/PreDiffusers.h"
 
@@ -12,6 +13,10 @@ namespace
     }
 
     // The choices' stored indices are the liv::dsp enums' values.
+    // The mode indices the processor switches on.
+    static_assert (static_cast<int> (params::Mode::plate) == 0);
+    constexpr int moorerMode = static_cast<int> (params::Mode::moorer);
+
     static_assert (static_cast<int> (params::Timing::synchronous) == static_cast<int> (liv::dsp::Timing::synchronous));
     static_assert (static_cast<int> (params::Timing::asynchronous) == static_cast<int> (liv::dsp::Timing::asynchronous));
     static_assert (static_cast<int> (params::Envelope::gaussian) == static_cast<int> (liv::dsp::EnvelopeShape::gaussian));
@@ -37,15 +42,18 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
     : AudioProcessor (busesForKind()),
       state (*this, nullptr, "PARAMETERS", params::createLayout()),
       values { valueOf (state, params::bypass),
+               valueOf (state, params::mode),
                valueOf (state, params::predelay),
                valueOf (state, params::bandwidth),
                valueOf (state, params::inputDiffusion),
-               valueOf (state, params::decay),
+               valueOf (state, params::decayTime),
                valueOf (state, params::damping),
                valueOf (state, params::modulationDepth),
                valueOf (state, params::modulationRate),
                valueOf (state, params::size),
                valueOf (state, params::mix),
+               valueOf (state, params::early),
+               valueOf (state, params::width),
                valueOf (state, params::grainAmount),
                valueOf (state, params::grainDuration),
                valueOf (state, params::grainDensity),
@@ -57,7 +65,8 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainEnvelope),
                valueOf (state, params::grainPanSpray) },
       preDiffuser (liv::modes::granularPreDiffuser),
-      plate (liv::modes::dattorroPlate)
+      plate (liv::modes::dattorroPlate),
+      moorer (liv::modes::moorerHall)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -72,12 +81,45 @@ liv::dsp::PlateSettings PluginProcessor::targetSettings() const
     s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
     s.bandwidth = liv::units::Hertz { values.bandwidth.load() };
     s.inputDiffusion = values.inputDiffusion.load();
-    s.decay = values.decay.load();
+    s.decayTime = liv::units::Seconds { values.decayTime.load() };
     s.damping = liv::units::Hertz { values.damping.load() };
     s.modulationDepth = values.modulationDepth.load();
     s.modulationRate = liv::units::Hertz { values.modulationRate.load() };
     s.size = values.size.load();
     return s;
+}
+
+liv::dsp::MoorerSettings PluginProcessor::targetMoorerSettings() const
+{
+    liv::dsp::MoorerSettings s;
+    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.decayTime = liv::units::Seconds { values.decayTime.load() };
+    s.damping = liv::units::Hertz { values.damping.load() };
+    s.size = values.size.load();
+    s.early = values.early.load();
+    s.width = values.width.load();
+    return s;
+}
+
+int PluginProcessor::wantedMode() const
+{
+    return static_cast<int> (choiceOf (values.mode, params::Mode::moorer));
+}
+
+void PluginProcessor::resetMode (int mode)
+{
+    if (mode == moorerMode)
+        moorer.reset();
+    else
+        plate.reset();
+}
+
+void PluginProcessor::processMode (int mode, float mono, float& wetLeft, float& wetRight)
+{
+    if (mode == moorerMode)
+        moorer.processMono (mono, wetLeft, wetRight);
+    else
+        plate.processMono (mono, wetLeft, wetRight);
 }
 
 liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
@@ -100,10 +142,16 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     preDiffuser.prepare ({ sampleRate, samplesPerBlock });
     preDiffuser.set (grainSettings());
     plate.prepare ({ sampleRate, samplesPerBlock });
+    moorer.prepare ({ sampleRate, samplesPerBlock });
 
     smoothed = targetSettings();
+    smoothedMoorer = targetMoorerSettings();
     smoothedValid = true;
     plate.set (smoothed);
+    moorer.set (smoothedMoorer);
+
+    modes.prepare (sampleRate);
+    modes.jumpTo (wantedMode());
 
     // One block's step towards a 50 ms time constant.
     blockSmoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (samplesPerBlock) / (0.05 * sampleRate)));
@@ -127,7 +175,14 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    const auto decayTime = liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate, values.decay.load(), values.size.load());
+    // The active mode's. The plate's is the time it can really give, as its
+    // gain is clamped; the Moorer's tail starts after its early reflections.
+    const auto size = static_cast<double> (values.size.load());
+    const auto wanted = liv::units::Seconds { values.decayTime.load() };
+    const auto decayTime = wantedMode() == moorerMode
+        ? wanted + liv::modes::moorerHall.early.back().time * size
+        : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
+                                        liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
 
     // With grains on, input can reach the plate as late as the furthest
     // source position plus a grain.
@@ -159,8 +214,10 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         {
             preDiffuser.reset();
             plate.reset();
+            moorer.reset();
         }
         wasBypassed = true;
+        modes.jumpTo (wantedMode());
         mix.setCurrentAndTargetValue (values.mix.load());
         grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
     }
@@ -175,12 +232,25 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothed.predelay.value = toward (smoothed.predelay.value, target.predelay.value);
         smoothed.bandwidth.value = toward (smoothed.bandwidth.value, target.bandwidth.value);
         smoothed.inputDiffusion = toward (smoothed.inputDiffusion, target.inputDiffusion);
-        smoothed.decay = toward (smoothed.decay, target.decay);
+        smoothed.decayTime.value = toward (smoothed.decayTime.value, target.decayTime.value);
         smoothed.damping.value = toward (smoothed.damping.value, target.damping.value);
         smoothed.modulationDepth = toward (smoothed.modulationDepth, target.modulationDepth);
         smoothed.modulationRate = target.modulationRate;
         smoothed.size = target.size;
         plate.set (smoothed);
+
+        const auto moorerTarget = targetMoorerSettings();
+        smoothedMoorer.predelay = smoothed.predelay;
+        smoothedMoorer.decayTime = smoothed.decayTime;
+        smoothedMoorer.damping = smoothed.damping;
+        smoothedMoorer.size = moorerTarget.size;
+        smoothedMoorer.early = toward (smoothedMoorer.early, moorerTarget.early);
+        smoothedMoorer.width = toward (smoothedMoorer.width, moorerTarget.width);
+        moorer.set (smoothedMoorer);
+
+        // A mode that fades in starts from silence.
+        if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
+            resetMode (fadingIn);
 
         mix.setTargetValue (values.mix.load());
         grainAmount.setTargetValue (values.grainAmount.load());
@@ -194,7 +264,19 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             // The plate's input is mono: the pre-diffuser works on the sum.
             const auto mono = preDiffuser.process (0.5f * (left[i] + right[i]), grainAmount.getNextValue());
             float wetLeft = 0.0f, wetRight = 0.0f;
-            plate.processMono (mono, wetLeft, wetRight);
+            const auto fadingOut = modes.fadingOut();
+            processMode (modes.active(), mono, wetLeft, wetRight);
+
+            if (fadingOut != liv::dsp::ModeCrossfade::none)
+            {
+                // Both run, both fed the input, until the fade ends.
+                float oldLeft = 0.0f, oldRight = 0.0f;
+                processMode (fadingOut, mono, oldLeft, oldRight);
+                float gainNew = 1.0f, gainOld = 0.0f;
+                modes.next (gainNew, gainOld);
+                wetLeft = gainNew * wetLeft + gainOld * oldLeft;
+                wetRight = gainNew * wetRight + gainOld * oldRight;
+            }
 
             const auto m = mix.getNextValue();
             left[i] = (1.0f - m) * left[i] + m * wetLeft;

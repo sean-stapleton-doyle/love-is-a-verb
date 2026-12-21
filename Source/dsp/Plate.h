@@ -133,7 +133,7 @@ namespace liv::dsp
         units::Seconds predelay {};
         units::Hertz bandwidth { 20000.0 };
         float inputDiffusion = 1.0f;      // 0..1, scales the diffuser's coefficients
-        float decay = 0.5f;               // 0..0.99, gain per decay stage
+        units::Seconds decayTime { 2.0 };  // time to fall 60 dB (docs/moorer.md, "Decay")
         units::Hertz damping { 20000.0 };
         float modulationDepth = 0.5f;     // 0..1 of the description's excursion
         units::Hertz modulationRate { 1.0 };
@@ -143,15 +143,34 @@ namespace liv::dsp
     // Dattorro's rule for decay diffusion 2: decay + 0.15, clamped to [0.25, 0.5].
     constexpr float decayDiffusion2 (float decay) { return std::clamp (decay + 0.15f, 0.25f, 0.5f); }
 
+    // The largest decay gain the plate allows, as Dattorro does.
+    inline constexpr float maxDecayGain = 0.99f;
+
+    // The time one half of the figure eight takes, at a Size.
+    inline units::Seconds halfPassOf (const PlateDescription& d, double size)
+    {
+        const auto& a = d.loops[0];
+        return (a.modulatedAllpass.delay + a.delay1 + a.allpass.delay + a.delay2) * size;
+    }
+
     // The decay time a decay gain gives, from loop A's length and the Size.
     // Each half of the figure eight applies the gain twice per pass.
     inline units::Seconds estimatedDecayTime (const PlateDescription& d, float decay, double size)
     {
-        const auto g = std::clamp (static_cast<double> (decay), 1.0e-6, 0.99);
-        const auto& a = d.loops[0];
-        const auto halfPass = (a.modulatedAllpass.delay + a.delay1 + a.allpass.delay + a.delay2) * size;
+        const auto g = std::clamp (static_cast<double> (decay), 1.0e-6, static_cast<double> (maxDecayGain));
         const auto dbPerPass = -40.0 * std::log10 (g);
-        return { 60.0 / dbPerPass * halfPass.value };
+        return { 60.0 / dbPerPass * halfPassOf (d, size).value };
+    }
+
+    // The inverse: the decay gain that gives a decay time at a Size, clamped
+    // to [0, maxDecayGain]. It ignores the allpasses inside the loops, as the
+    // estimate does.
+    inline float decayGainFor (const PlateDescription& d, units::Seconds decayTime, double size)
+    {
+        if (decayTime.value <= 0.0)
+            return 0.0f;
+        const auto dbPerPass = 60.0 * halfPassOf (d, size).value / decayTime.value;
+        return std::clamp (static_cast<float> (std::pow (10.0, -dbPerPass / 40.0)), 0.0f, maxDecayGain);
     }
 
     //==========================================================================
@@ -222,7 +241,8 @@ namespace liv::dsp
             for (std::size_t i = 0; i < 4; ++i)
                 diffuser.allpass (i).setCoefficient (units::Coefficient { desc.diffuser[i].coefficient.value * s.inputDiffusion });
 
-            const auto decay = units::Gain { std::clamp (s.decay, 0.0f, 0.99f) };
+            const auto decay = units::Gain { decayGainFor (desc, s.decayTime, std::clamp (s.size, 0.5, plateLimits::largestSize)) };
+            decayGain = decay.value;
             for (auto& l : tank)
             {
                 l.stage<damping>().setCutoff (s.damping);
@@ -272,7 +292,7 @@ namespace liv::dsp
         // The decay time the current settings give.
         units::Seconds estimatedDecayTime() const
         {
-            return dsp::estimatedDecayTime (desc, settings.decay, settings.size);
+            return dsp::estimatedDecayTime (desc, decayGain, settings.size);
         }
 
         const PlateDescription& description() const { return desc; }
@@ -341,6 +361,7 @@ namespace liv::dsp
         units::Hertz sampleRate { 48000.0 };
         PlateSettings settings, applied;
         bool appliedValid = false;
+        float decayGain = 0.5f;   // from settings.decayTime at the current Size
 
         Delay<interpolation::Linear> predelay;
         OnePoleLowpass bandwidth;

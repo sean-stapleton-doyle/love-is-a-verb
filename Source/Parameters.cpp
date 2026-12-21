@@ -44,16 +44,21 @@ namespace params
 
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { bypass, version }, "Bypass", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { mode, version }, "Mode",
+            juce::StringArray { "Plate", "Moorer" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
         layout.add (makeFloat (inputDiffusion, "Input diffusion", ranges::inputDiffusion, linear (ranges::inputDiffusion, 0.001f), "", 3));
-        layout.add (makeFloat (decay, "Decay", ranges::decay, linear (ranges::decay, 0.001f), "", 3));
+        layout.add (makeFloat (decayTime, "Decay", ranges::decayTimeS, skewed (ranges::decayTimeS, 0.01f, 2.0f), "s", 2));
         layout.add (makeFloat (damping, "Damping", ranges::dampingHz, frequency (ranges::dampingHz), "Hz", 0));
         layout.add (makeFloat (modulationDepth, "Modulation depth", ranges::modulationDepth, linear (ranges::modulationDepth, 0.001f), "", 3));
         layout.add (makeFloat (modulationRate, "Modulation rate", ranges::modulationRateHz, linear (ranges::modulationRateHz, 0.01f), "Hz", 2));
         layout.add (makeFloat (size, "Size", ranges::size, linear (ranges::size, 0.001f), "", 3));
         layout.add (makeFloat (mix, "Mix", ranges::mix, linear (ranges::mix, 0.001f), "", 3));
+        layout.add (makeFloat (early, "Early", ranges::early, linear (ranges::early, 0.001f), "", 3));
+        layout.add (makeFloat (width, "Width", ranges::width, linear (ranges::width, 0.001f), "", 3));
 
         layout.add (makeFloat (grainAmount, "Grain amount", ranges::grainAmount, linear (ranges::grainAmount, 0.001f), "", 3));
         layout.add (makeFloat (grainDuration, "Grain duration", ranges::grainDurationMs, skewed (ranges::grainDurationMs, 0.1f, 40.0f), "ms", 1));

@@ -40,12 +40,12 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the mode crossfade |
 | `Source/modes/` | Mode descriptions: data only, checked at compile time |
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
 | `ui/test/` | The page tests and the stand-in JUCE backend |
@@ -85,3 +85,4 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/agents/parameters-and-page.md`: adding parameters, controls, events and native functions
 - `docs/agents/architecture.md`: how the page reaches the plugin, and the pitfalls
 - `docs/audition.md`: the Standalone app's test player, and its real-time rules
+- `docs/moorer.md`: the Moorer reverb, the Mode parameter and switching between modes

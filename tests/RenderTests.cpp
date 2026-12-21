@@ -84,7 +84,7 @@ public:
         {
             Harness h;
             h.set (params::mix, 1.0f);
-            h.set (params::decay, 0.9f);
+            h.set (params::decayTime, 10.0f);
             h.set (params::bypass, 1.0f);
             const auto out = h.render (0.5f, -0.25f);
             expectEquals (out.getSample (0, 0), 0.5f);
@@ -130,12 +130,13 @@ public:
             expectGreaterThan (difference, 1.0);
         }
 
-        beginTest ("the tail length follows decay and predelay");
+        beginTest ("the tail length follows the decay time and predelay");
         {
             Harness h;
-            h.set (params::decay, 0.5f);
+            h.set (params::decayTime, 1.5f);
             const auto shortTail = h.processor.getTailLengthSeconds();
-            h.set (params::decay, 0.9f);
+            expectWithinAbsoluteError (shortTail, 1.5, 1.0e-3);
+            h.set (params::decayTime, 10.0f);
             h.set (params::predelay, 100.0f);
             const auto longTail = h.processor.getTailLengthSeconds();
             expectGreaterThan (shortTail, 1.0);
@@ -144,6 +145,84 @@ public:
             h.set (params::grainAmount, 0.5f);
             h.set (params::grainPosition, 500.0f);
             expectGreaterThan (h.processor.getTailLengthSeconds(), longTail + 0.5);
+        }
+
+        beginTest ("switching Mode while noise plays makes no step larger than either mode's own");
+        {
+            // Renders `blocks` blocks of the same noise; switches to Moorer at block `switchAt`.
+            const auto run = [] (int startMode, int switchAt, int blocks)
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (startMode));
+                juce::Random rng (5);
+                juce::AudioBuffer<float> all (2, blocks * blockSize), buffer (2, blockSize);
+                juce::MidiBuffer midi;
+                for (int b = 0; b < blocks; ++b)
+                {
+                    if (b == switchAt)
+                        h.set (params::mode, static_cast<float> (params::Mode::moorer));
+                    for (int n = 0; n < blockSize; ++n)
+                    {
+                        const auto x = 0.5f * (rng.nextFloat() * 2.0f - 1.0f);
+                        buffer.setSample (0, n, x);
+                        buffer.setSample (1, n, x);
+                    }
+                    h.processor.processBlock (buffer, midi);
+                    for (int c = 0; c < 2; ++c)
+                        all.copyFrom (c, b * blockSize, buffer, c, 0, blockSize);
+                }
+                return all;
+            };
+            const auto largestStep = [] (const juce::AudioBuffer<float>& b, int from, int to)
+            {
+                float step = 0.0f;
+                for (int c = 0; c < 2; ++c)
+                    for (int n = std::max (1, from); n < to; ++n)
+                        step = std::max (step, std::abs (b.getSample (c, n) - b.getSample (c, n - 1)));
+                return step;
+            };
+
+            constexpr int blocks = 200, switchAt = 100;
+            const auto plateOnly = run (static_cast<int> (params::Mode::plate), -1, blocks);
+            const auto moorerOnly = run (static_cast<int> (params::Mode::moorer), -1, blocks);
+            const auto switched = run (static_cast<int> (params::Mode::plate), switchAt, blocks);
+
+            const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
+            const auto own = std::max (largestStep (plateOnly, from, to), largestStep (moorerOnly, from, to));
+            const auto atSwitch = largestStep (switched, from, to);
+            logMessage ("largest step at the switch " + juce::String (atSwitch, 4) + ", the modes' own " + juce::String (own, 4));
+            expectLessOrEqual (atSwitch, own);
+        }
+
+        beginTest ("at Mix 1 and the defaults, the Moorer tail is within 6 dB of the plate's");
+        {
+            const auto tailRms = [] (params::Mode mode)
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (mode));
+                const auto out = impulse (h, 200);   // about 2 s
+                const auto from = static_cast<int> (0.1 * test::sampleRate);
+                const auto rest = out.getNumSamples() - from;
+                return 0.5 * (out.getRMSLevel (0, from, rest) + out.getRMSLevel (1, from, rest));
+            };
+            const auto plate = tailRms (params::Mode::plate);
+            const auto moorer = tailRms (params::Mode::moorer);
+            const auto db = 20.0 * std::log10 (moorer / plate);
+            logMessage ("Moorer tail against the plate's: " + juce::String (db, 2) + " dB");
+            expectLessThan (std::abs (db), 6.0);
+        }
+
+        beginTest ("the tail length is the active mode's");
+        {
+            Harness h;
+            h.set (params::decayTime, 30.0f);
+            const auto plate = h.processor.getTailLengthSeconds();
+            h.set (params::mode, static_cast<float> (params::Mode::moorer));
+            const auto moorer = h.processor.getTailLengthSeconds();
+            expectWithinAbsoluteError (plate, 30.0, 0.01, "30 s needs a gain of about 0.96: under the clamp");
+            expectWithinAbsoluteError (moorer, 30.0 + 0.0797, 1.0e-3, "the Moorer's tail starts after the early reflections");
         }
 
         beginTest ("the meter reports the output peak, then clears");
@@ -178,22 +257,28 @@ public:
         beginTest ("the state saves and restores every parameter");
         {
             Harness a;
-            a.set (params::decay, 0.8f);
+            a.set (params::decayTime, 8.0f);
             a.set (params::damping, 5000.0f);
             a.set (params::bypass, 1.0f);
             a.set (params::grainEnvelope, static_cast<float> (params::Envelope::rexpodec));
             a.set (params::grainPitch, -5.0f);
+            a.set (params::mode, static_cast<float> (params::Mode::moorer));
+            a.set (params::early, 0.25f);
+            a.set (params::width, 0.6f);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
             Harness b;
             b.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
             auto& state = b.processor.getState();
-            expectWithinAbsoluteError (state.getRawParameterValue (params::decay)->load(), 0.8f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::decayTime)->load(), 8.0f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::damping)->load(), 5000.0f, 1.0f);
             expectEquals (state.getRawParameterValue (params::bypass)->load(), 1.0f);
             expectEquals (state.getRawParameterValue (params::grainEnvelope)->load(), static_cast<float> (params::Envelope::rexpodec));
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainPitch)->load(), -5.0f, 1.0e-3f);
+            expectEquals (state.getRawParameterValue (params::mode)->load(), static_cast<float> (params::Mode::moorer));
+            expectWithinAbsoluteError (state.getRawParameterValue (params::early)->load(), 0.25f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::width)->load(), 0.6f, 1.0e-3f);
         }
     }
 };

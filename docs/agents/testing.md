@@ -86,7 +86,10 @@ cd ui && pnpm test
 - Import `./backend` before anything from `ui/src/`: JUCE's bridge reads
   `window.__JUCE__` when it loads.
 - Load the page with `loadPage()` from `ui/test/page.ts`, then import
-  `../src/main`, then `await settle()` so the stand-in's answers arrive.
+  `../src/main` and await its `ready` promise, which resolves once every
+  control is bound, then `await settle()` so the stand-in's last answers
+  arrive. Don't rely on `settle()` alone: binding takes longer as the page
+  grows.
 - Vitest runs each test file in a fresh module graph. A file that must
   start without a backend (like `ui/test/no-backend.test.ts`) doesn't
   import `./backend`.

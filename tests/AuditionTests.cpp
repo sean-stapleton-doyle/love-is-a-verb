@@ -742,7 +742,7 @@ public:
 
         StandaloneProcessorTests::Standalone s (folder);
         s.set (params::mix, 1.0f);
-        s.set (params::decay, 0.4f);
+        s.set (params::decayTime, 1.5f);
         s.set (params::predelay, 20.0f);
         auto* audition = s.processor->getAudition();
         expect (audition->select ("noiseBurst"));
@@ -838,8 +838,8 @@ public:
                     ++count;
                     expect (parameters != nullptr && parameters->hasProperty (ranged->getParameterID()), ranged->getParameterID());
                 }
-            expectEquals (count, 20);
-            expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decay")), 0.4, 1.0e-6);
+            expectEquals (count, 23);
+            expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decayTime")), 1.5, 1.0e-6);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("predelay")), 20.0, 1.0e-6);
         }
 

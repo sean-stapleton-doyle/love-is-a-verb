@@ -8,7 +8,7 @@ import { loadPage, query, settle } from './page'
 
 beforeAll(async () => {
   loadPage()
-  await import('../src/main')
+  await (await import('../src/main')).ready
   await settle()
 })
 
@@ -23,13 +23,14 @@ describe('outside the Standalone app', () => {
 })
 
 describe('initial values', () => {
-  test('decay shows the relay value as text', () => {
-    expect(query('output[data-param-value="decay"]').textContent).toBe('0.70')
+  test('the decay time shows the relay value as text', () => {
+    expect(query('output[data-param-value="decayTime"]').textContent).toBe('3.00 s')
   })
 
-  test('the decay knob is turned to the value', () => {
-    const value = Number(query('.knob[data-param="decay"]').style.getPropertyValue('--value'))
-    expect(value).toBeCloseTo(0.7 / 0.99, 6)
+  test('the decay knob is turned to the value, on its skewed travel', () => {
+    const value = Number(query('.knob[data-param="decayTime"]').style.getPropertyValue('--value'))
+    const skew = Math.log(0.5) / Math.log((2 - 0.2) / (30 - 0.2))
+    expect(value).toBeCloseTo(Math.pow((3 - 0.2) / (30 - 0.2), skew), 6)
   })
 
   test('damping at the top of its range reads as off', () => {
@@ -77,18 +78,18 @@ describe('the page sends changes', () => {
     expect(sentTo('__juce__togglebypass')).toContainEqual({ eventType: 'valueChanged', value: true })
   })
 
-  test('Home on the decay knob sends the lowest decay as one gesture', () => {
-    query('.knob[data-param="decay"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
-    expect(sentTo('__juce__sliderdecay')).toEqual([
+  test('Home on the decay knob sends the shortest decay time as one gesture', () => {
+    query('.knob[data-param="decayTime"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }))
+    expect(sentTo('__juce__sliderdecayTime')).toEqual([
       { eventType: 'sliderDragStarted' },
-      { eventType: 'valueChanged', value: 0 },
+      { eventType: 'valueChanged', value: 0.2 },
       { eventType: 'sliderDragEnded' },
     ])
   })
 
   test('double-clicking the decay knob resets it to its default', () => {
-    query('.knob[data-param="decay"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
-    expect(sentTo('__juce__sliderdecay')).toContainEqual({ eventType: 'valueChanged', value: 0.5 })
+    query('.knob[data-param="decayTime"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    expect(sentTo('__juce__sliderdecayTime')).toContainEqual({ eventType: 'valueChanged', value: 2 })
   })
 
   test('choosing Gaussian sends its normalised index', () => {
@@ -106,6 +107,46 @@ describe('the page sends changes', () => {
   test('a value from the plugin updates the page', () => {
     fire('__juce__sliderdamping', { eventType: 'valueChanged', value: 4500 })
     expect(query('output[data-param-value="damping"]').textContent).toBe('4.5 kHz')
+  })
+})
+
+describe('modes', () => {
+  const shown = (selector: string) => !query(selector).closest('[data-modes]')?.hasAttribute('hidden')
+  const plateOnly = ['.knob[data-param="bandwidth"]', '.knob[data-param="inputDiffusion"]', '.knob[data-param="modulationDepth"]', '.knob[data-param="modulationRate"]']
+  const moorerOnly = ['.knob[data-param="early"]', '.knob[data-param="width"]']
+  const everyMode = ['.knob[data-param="decayTime"]', '.knob[data-param="damping"]', '.knob[data-param="size"]', '.knob[data-param="mix"]', '.knob[data-param="grainAmount"]']
+
+  test('the Mode selector lists the modes and shows the plugin\'s', () => {
+    const select = query('select[data-param="mode"]') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer'])
+    expect(select.value).toBe('0')
+  })
+
+  test('the plate shows its own controls and hides the Moorer\'s', () => {
+    for (const s of [...plateOnly, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of moorerOnly) expect(shown(s), s).toBe(false)
+  })
+
+  test('choosing Moorer sends its index', () => {
+    const select = query('select[data-param="mode"]') as HTMLSelectElement
+    select.value = '1'
+    select.dispatchEvent(new Event('change'))
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 })
+  })
+
+  test('Moorer from the plugin hides the plate\'s controls and shows Early and Width; Plate brings them back', () => {
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
+    for (const s of [...moorerOnly, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of plateOnly) expect(shown(s), s).toBe(false)
+
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
+    for (const s of [...plateOnly, ...everyMode]) expect(shown(s), s).toBe(true)
+    for (const s of moorerOnly) expect(shown(s), s).toBe(false)
+  })
+
+  test('Early and Width read as percentages', () => {
+    expect(query('output[data-param-value="early"]').textContent).toBe('100 %')
+    expect(query('output[data-param-value="width"]').textContent).toBe('100 %')
   })
 })
 

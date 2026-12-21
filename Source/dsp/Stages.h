@@ -54,6 +54,12 @@ namespace liv::dsp
             return passThrough ? x : y;
         }
 
+        // process() in two halves, for a loop that feeds its own output back
+        // in the same sample: read the output, then write the input. A
+        // pass-through delay isn't one: read() then gives the delayed sample.
+        float read() const { return line.read<I> (delaySamples); }
+        void write (float x) { line.write (x); }
+
         const DelayLine& delayLine() const { return line; }
         double lengthInSamples() const { return delaySamples; }
 

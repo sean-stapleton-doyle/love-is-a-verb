@@ -17,11 +17,12 @@ The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Researc
 - The layers of the code and the rule for what may depend on what.
 - The C++ concepts that name each role.
 - The descriptions of the plate and the pre-diffuser.
+- The Moorer reverb and switching between modes, specified in [moorer.md](moorer.md).
 - What makes each piece done.
 
 ### Out of scope for now
 
-- Other modes (halls, rooms, FDN tanks). The model has to allow them, and the [Extension check](#extension-check) shows that it does, but none is built.
+- Other modes (FDN tanks, Gerzon's network). The model has to allow them, and the [Extension check](#extension-check) shows that it does; only the Moorer reverb is built.
 - Era colour. The model keeps every time in seconds so that a tank can later run at 20 or 32 kHz, but no era profile is built.
 - The page's design beyond a control for each new parameter.
 - Granular synthesis from stored files, time-shrinking and freeze.
@@ -52,7 +53,7 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Bandwidth | A one-pole lowpass at the tank's input | cutoff in hertz | bandwidth (Dattorro gives a filter coefficient) |
 | Damping | A one-pole lowpass inside a loop, so that high frequencies decay faster | cutoff in hertz | damping, absorption, loop filter |
 | Decay | The gain applied once per pass around a loop | gain in [0, 1) | decay, loop gain, feedback, g |
-| Decay time | The time for the tail to fall by 60 dB; derived from decay and loop length | seconds | T60, RT60, reverb time |
+| Decay time | The time for the tail to fall by 60 dB. The Decay control sets it; each mode derives its decays from it and its loop lengths | seconds | T60, RT60, reverb time |
 | Stage | One element of a loop: a delay, an allpass, a damping filter or a decay gain | — | — |
 | Loop | Stages in order, whose output returns to the tank | — | recirculating path, tank half |
 | Tank | The loops and the way they connect | — | reverberator core, network |
@@ -243,7 +244,7 @@ A tap names what it reads, not a buffer: `{ Loop::B, Stage::Delay1, samplesAt (2
 | Predelay | 0 to 500 ms | 0 ms | predelay time |
 | Bandwidth | 1 kHz to 20 kHz | 20 kHz | input lowpass cutoff; the top of the range bypasses the filter, as Dattorro's 0.9995 does (its cutoff is above Nyquist) |
 | Input diffusion | 0 to 1 | 1 | scales the four diffuser coefficients from 0 up to 0.75 and 0.625 |
-| Decay | 0 to 0.99 | 0.5 | decay gain; second decay diffusion follows Dattorro's rule, decay + 0.15 clamped to 0.25 to 0.50 |
+| Decay (`decayTime`) | 0.2 to 30 s | 2 s | decay time; the decay gain is the inverse of the estimate from loop A's length at the current Size, clamped to 0.99. Second decay diffusion follows Dattorro's rule from that gain, decay + 0.15 clamped to 0.25 to 0.50 |
 | Damping | 1 kHz to 20 kHz | 18 kHz | loop lowpass cutoff; the top of the range bypasses the filter |
 | Modulation depth | 0 to 1 | 0.5 | excursion, up to 16 samples at Dattorro's rate |
 | Modulation rate | 0.1 to 4 Hz | 1 Hz | LFO rate, quadrature between loops |
@@ -307,20 +308,20 @@ A new test category, `dsp`, runs without a host. Each type has a property test:
 | DelayLine and interpolators | integer delay is exact; fractional delay of a sine has the expected phase |
 | Allpass | magnitude response flat within 0.01 dB from 20 Hz to 20 kHz |
 | Loop | with decay < 1, an impulse's energy falls monotonically per pass |
-| Plate | at 29761 Hz with modulation off, the first samples of the impulse response come from the published tap times; the tail's decay matches the decay setting; output is silent after 30 s at decay 0.5 |
+| Plate | at 29761 Hz with modulation off, the first samples of the impulse response come from the published tap times; the tail falls 60 dB within 20% of the decay time set; output is silent after 30 s at the default 2 s |
 | Plate | no NaN or denormal, and no output growth, across the full parameter range |
 | Emitter | over at least 10 s and 10,000 grains the mean density is within 5% of the set density; no grain violates the read invariants |
 | Cloud | never exceeds capacity; reports drops |
 | Envelopes | zero at both ends; Gaussian and Tukey are symmetric |
 | Pre-diffuser | Grain amount 0 is bit-identical to the plate alone |
 
-The existing `render` tests keep checking the plugin end to end.
+The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests".
 
 ## Extension check
 
 To show the model is not plate-specific, these must be expressible without changing `liv::dsp`, only by adding descriptions and, at most, one new tank type:
 
-- Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass.
+- Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass. Built: see [moorer.md](moorer.md).
 - A four-delay FDN: four loops of one delay, damping and decay each, coupled by Stautner and Puckette's matrix.
 - Gerzon's two-stage network: two FDN tanks in series inside an allpass-style wrapper.
 
@@ -333,6 +334,6 @@ To show the model is not plate-specific, these must be expressible without chang
 
 ## Open questions
 
-1. **Decay control.** A raw decay gain, as Dattorro gives it, or a decay time in seconds converted using the loop lengths and Size? The second is what users expect; the first is what the paper tunes.
+1. **Decay control.** Answered: a decay time in seconds (`decayTime`), which each mode converts to its loop gains from its loop lengths and Size. Tempo sync will add new IDs and convert a note value to seconds in the adapter ([moorer.md](moorer.md), "Decay").
 2. **True stereo.** The plate takes a mono sum. A later stereo-in version could feed each loop from one channel. Leave for later?
 3. **Description loading.** Built-in descriptions are `constexpr` and checked at compile time. Loading them at run time (user-editable modes) would need the same checks run on load. Leave for later?

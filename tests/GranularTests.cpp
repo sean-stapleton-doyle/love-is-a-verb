@@ -513,6 +513,43 @@ public:
             expectEquals (static_cast<int> (pre.liveGrains()), 0);
         }
 
+        beginTest ("the stereo call's average is the mono call's output, with grains on");
+        {
+            PreDiffuser mono { liv::modes::granularPreDiffuser }, stereo { liv::modes::granularPreDiffuser };
+            mono.prepare (context);
+            stereo.prepare (context);
+            EmitterSettings s;
+            s.panSpray = 1.0f;
+            mono.set (s);
+            stereo.set (s);
+
+            Random noise { 5 };
+            double largest = 0.0, sideDifference = 0.0;
+            for (int n = 0; n < static_cast<int> (rate); ++n)
+            {
+                const auto l = static_cast<float> (noise.bipolar());
+                const auto r = static_cast<float> (noise.bipolar());
+                const auto m = mono.process (0.5f * (l + r), 0.7f);
+                float sl = 0.0f, sr = 0.0f;
+                stereo.processStereo (l, r, 0.7f, sl, sr);
+                largest = std::max (largest, static_cast<double> (std::abs (0.5f * (sl + sr) - m)));
+                sideDifference += std::abs ((sl - 0.3f * l) - (sr - 0.3f * r));
+            }
+            expectLessThan (largest, 1.0e-5);
+            expectGreaterThan (sideDifference, 1.0, "with pan spray, the two sides' grains differ");
+        }
+
+        beginTest ("at Grain amount 0 the stereo call passes both channels unchanged");
+        {
+            PreDiffuser pre { liv::modes::granularPreDiffuser };
+            pre.prepare (context);
+            pre.set (EmitterSettings {});
+            float l = 0.0f, r = 0.0f;
+            pre.processStereo (0.25f, -0.5f, 0.0f, l, r);
+            expectEquals (l, 0.25f);
+            expectEquals (r, -0.5f);
+        }
+
         beginTest ("at Grain amount 1 the grains repeat the input from their source position");
         {
             PreDiffuser pre { liv::modes::granularPreDiffuser };

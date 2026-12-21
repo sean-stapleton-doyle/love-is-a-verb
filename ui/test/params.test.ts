@@ -114,14 +114,23 @@ describe('modes', () => {
   const shown = (selector: string) => !query(selector).closest('[data-modes]')?.hasAttribute('hidden')
   const plateOnly = ['.knob[data-param="bandwidth"]', '.knob[data-param="inputDiffusion"]']
   const modulation = ['.knob[data-param="modulationDepth"]', '.knob[data-param="modulationRate"]']
-  const space = ['.knob[data-param="early"]', '.knob[data-param="width"]']
+  const early = ['.knob[data-param="early"]']
+  const width = ['.knob[data-param="width"]']
+  const space = [...early, ...width]
+  const gerzon = ['.knob[data-param="spread"]', '.knob[data-param="balance"]']
   const plateShows = [...plateOnly, ...modulation]
   const moorerOnly = space
+  // A control is shown when neither it nor its group is hidden.
+  const visible = (selector: string) => {
+    for (let e: Element | null = query(selector); e; e = e.parentElement)
+      if (e.hasAttribute('hidden')) return false
+    return true
+  }
   const everyMode = ['.knob[data-param="decayTime"]', '.knob[data-param="damping"]', '.knob[data-param="size"]', '.knob[data-param="mix"]', '.knob[data-param="grainAmount"]']
 
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN'])
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon'])
     expect(select.value).toBe('0')
   })
 
@@ -130,16 +139,16 @@ describe('modes', () => {
     for (const s of moorerOnly) expect(shown(s), s).toBe(false)
   })
 
-  // A combo box's value is normalised: index / (choices - 1), so Moorer is 0.5 and FDN 1.
+  // A combo box's value is normalised: index / (choices - 1), so Moorer is 1/3, FDN 2/3 and Gerzon 1.
   test('choosing Moorer sends its normalised index', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 0.5 })
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 3 })
   })
 
   test('Moorer from the plugin hides the plate\'s controls and shows Early and Width; Plate brings them back', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0.5 })
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 / 3 })
     for (const s of [...moorerOnly, ...everyMode]) expect(shown(s), s).toBe(true)
     for (const s of plateShows) expect(shown(s), s).toBe(false)
 
@@ -149,10 +158,25 @@ describe('modes', () => {
   })
 
   test('FDN shows Modulation and Space, and hides Bandwidth and Diffusion', () => {
-    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
-    for (const s of [...modulation, ...space, ...everyMode]) expect(shown(s), s).toBe(true)
-    for (const s of plateOnly) expect(shown(s), s).toBe(false)
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 2 / 3 })
+    for (const s of [...modulation, ...space, ...everyMode]) expect(visible(s), s).toBe(true)
+    for (const s of [...plateOnly, ...gerzon]) expect(visible(s), s).toBe(false)
     fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
+  })
+
+  test('Gerzon shows Spread, Balance and Width, and hides Early, Modulation, Bandwidth and Diffusion', () => {
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 1 })
+    for (const s of [...gerzon, ...width, ...everyMode]) expect(visible(s), s).toBe(true)
+    for (const s of [...early, ...modulation, ...plateOnly]) expect(visible(s), s).toBe(false)
+    fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: 0 })
+    for (const s of gerzon) expect(visible(s), s).toBe(false)
+  })
+
+  test('Spread reads in degrees and Balance as the share of reverb', () => {
+    expect(query('output[data-param-value="spread"]').textContent).toBe('23°')
+    expect(query('output[data-param-value="balance"]').textContent).toBe('100 % reverb')
+    fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 0 })
+    expect(query('output[data-param-value="balance"]').textContent).toBe('36 % reverb')
   })
 
   test('the group that holds Early and Width is called Space', () => {

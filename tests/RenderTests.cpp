@@ -20,7 +20,7 @@ public:
 
     // Feeds an impulse on both inputs, then silence, for `blocks` blocks;
     // returns the output as one buffer.
-    static juce::AudioBuffer<float> impulse (Harness& h, int blocks)
+    static juce::AudioBuffer<float> impulse (Harness& h, int blocks, float left = 1.0f, float right = 1.0f)
     {
         juce::AudioBuffer<float> all (2, blocks * blockSize);
         juce::AudioBuffer<float> buffer (2, blockSize);
@@ -31,8 +31,8 @@ public:
             buffer.clear();
             if (b == 0)
             {
-                buffer.setSample (0, 0, 1.0f);
-                buffer.setSample (1, 0, 1.0f);
+                buffer.setSample (0, 0, left);
+                buffer.setSample (1, 0, right);
             }
             h.processor.processBlock (buffer, midi);
             for (int c = 0; c < 2; ++c)
@@ -185,10 +185,10 @@ public:
 
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
-            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn };
-            const juce::StringArray names { "Plate", "Moorer", "FDN" };
+            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon" };
 
-            std::array<float, 3> alone {};
+            std::array<float, modes.size()> alone {};
             for (std::size_t m = 0; m < modes.size(); ++m)
                 alone[m] = largestStep (run (static_cast<int> (modes[m]), -1, -1, blocks), from, to);
 
@@ -205,7 +205,7 @@ public:
                 }
         }
 
-        beginTest ("at Mix 1 and the defaults, the Moorer and FDN tails are within 6 dB of the plate's");
+        beginTest ("at Mix 1 and the defaults, the Moorer, FDN and Gerzon tails are within 6 dB of the plate's");
         {
             const auto tailRms = [] (params::Mode mode)
             {
@@ -227,6 +227,11 @@ public:
             const auto fdnDb = 20.0 * std::log10 (fdn / plate);
             logMessage ("FDN tail against the plate's: " + juce::String (fdnDb, 2) + " dB");
             expectLessThan (std::abs (fdnDb), 6.0);
+
+            const auto gerzon = tailRms (params::Mode::gerzon);
+            const auto gerzonDb = 20.0 * std::log10 (gerzon / plate);
+            logMessage ("Gerzon tail against the plate's: " + juce::String (gerzonDb, 2) + " dB");
+            expectLessThan (std::abs (gerzonDb), 6.0);
         }
 
         beginTest ("the tail length is the active mode's");
@@ -240,6 +245,42 @@ public:
             expectWithinAbsoluteError (moorer, 30.0 + 0.0797, 1.0e-3, "the Moorer's tail starts after the early reflections");
             h.set (params::mode, static_cast<float> (params::Mode::fdn));
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 30.0 + 0.0797, 1.0e-3, "so does the FDN's");
+
+            // Gerzon's late tail: Decay, or the top of its measured table; at
+            // Balance 0 and a short Decay, the outer loop's floor.
+            h.set (params::mode, static_cast<float> (params::Mode::gerzon));
+            h.set (params::decayTime, 5.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 5.0, 1.0e-3, "Gerzon's late tail is Decay");
+            h.set (params::decayTime, 0.5f);
+            h.set (params::balance, 0.0f);
+            expectGreaterThan (h.processor.getTailLengthSeconds(), 3.5, "below the floor, the floor");
+        }
+
+        beginTest ("the Gerzon mode takes the stereo input; the plate takes the mono sum");
+        {
+            const auto rightEnergy = [] (params::Mode mode, float left, float right)
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::spread, 0.0f);
+                h.set (params::width, 1.0f);
+                impulse (h, 60, 0.0f, 0.0f);   // past the fade-in, the Mix ramp and Spread's smoothing
+                return impulse (h, 50, left, right);
+            };
+            const auto gerzonLeft = rightEnergy (params::Mode::gerzon, 1.0f, 0.0f);
+            const auto early = static_cast<int> (0.05 * test::sampleRate);
+            expectGreaterThan (gerzonLeft.getRMSLevel (0, 0, early), 100.0f * gerzonLeft.getRMSLevel (1, 0, early),
+                               "at Spread 0 a left input stays left at first");
+            expectGreaterThan (gerzonLeft.getRMSLevel (1, early, gerzonLeft.getNumSamples() - early), 0.0f, "then reaches the right");
+
+            const auto plateLeft = rightEnergy (params::Mode::plate, 1.0f, 0.0f);
+            const auto plateBoth = rightEnergy (params::Mode::plate, 0.5f, 0.5f);
+            bool same = true;
+            for (int c = 0; c < 2; ++c)
+                for (int n = 0; n < plateLeft.getNumSamples(); ++n)
+                    same = same && std::abs (plateLeft.getSample (c, n) - plateBoth.getSample (c, n)) < 1.0e-9f;
+            expect (same, "the plate hears the mono sum");
         }
 
         beginTest ("the meter reports the output peak, then clears");
@@ -282,6 +323,8 @@ public:
             a.set (params::mode, static_cast<float> (params::Mode::moorer));
             a.set (params::early, 0.25f);
             a.set (params::width, 0.6f);
+            a.set (params::spread, 0.2f);
+            a.set (params::balance, 0.7f);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
@@ -296,6 +339,8 @@ public:
             expectEquals (state.getRawParameterValue (params::mode)->load(), static_cast<float> (params::Mode::moorer));
             expectWithinAbsoluteError (state.getRawParameterValue (params::early)->load(), 0.25f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::width)->load(), 0.6f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::spread)->load(), 0.2f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::balance)->load(), 0.7f, 1.0e-3f);
         }
     }
 };

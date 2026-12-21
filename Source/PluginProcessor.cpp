@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "Parameters.h"
 #include "modes/Fdns.h"
+#include "modes/Gerzons.h"
 #include "modes/Moorers.h"
 #include "modes/Plates.h"
 #include "modes/PreDiffusers.h"
@@ -18,6 +19,7 @@ namespace
     static_assert (static_cast<int> (params::Mode::plate) == 0);
     constexpr int moorerMode = static_cast<int> (params::Mode::moorer);
     constexpr int fdnMode = static_cast<int> (params::Mode::fdn);
+    constexpr int gerzonMode = static_cast<int> (params::Mode::gerzon);
 
     // The FDN has no controls of its own: it takes the plate's smoothed
     // shared settings and modulation, and the Moorer's Early and Width
@@ -32,6 +34,22 @@ namespace
         s.modulationDepth = plate.modulationDepth;
         s.modulationRate = plate.modulationRate;
         s.early = moorer.early;
+        s.width = moorer.width;
+        return s;
+    }
+
+    // Gerzon's network: the shared settings, the Moorer's Width, and its own
+    // Spread and Balance (docs/gerzon.md, "The mode parameter").
+    liv::dsp::GerzonSettings gerzonSettingsFrom (const liv::dsp::PlateSettings& plate, const liv::dsp::MoorerSettings& moorer,
+                                                 float spread, float balance)
+    {
+        liv::dsp::GerzonSettings s;
+        s.predelay = plate.predelay;
+        s.decayTime = plate.decayTime;
+        s.damping = plate.damping;
+        s.size = plate.size;
+        s.spread = spread;
+        s.balance = balance;
         s.width = moorer.width;
         return s;
     }
@@ -73,6 +91,8 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::mix),
                valueOf (state, params::early),
                valueOf (state, params::width),
+               valueOf (state, params::spread),
+               valueOf (state, params::balance),
                valueOf (state, params::grainAmount),
                valueOf (state, params::grainDuration),
                valueOf (state, params::grainDensity),
@@ -86,7 +106,8 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
       preDiffuser (liv::modes::granularPreDiffuser),
       plate (liv::modes::dattorroPlate),
       moorer (liv::modes::moorerHall),
-      fdn (liv::modes::fdnHall)
+      fdn (liv::modes::fdnHall),
+      gerzon (liv::modes::gerzonStereo)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -123,7 +144,7 @@ liv::dsp::MoorerSettings PluginProcessor::targetMoorerSettings() const
 
 int PluginProcessor::wantedMode() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::fdn));
+    return static_cast<int> (choiceOf (values.mode, params::Mode::gerzon));
 }
 
 void PluginProcessor::resetMode (int mode)
@@ -132,12 +153,18 @@ void PluginProcessor::resetMode (int mode)
         moorer.reset();
     else if (mode == fdnMode)
         fdn.reset();
+    else if (mode == gerzonMode)
+        gerzon.reset();
     else
         plate.reset();
 }
 
-liv::dsp::WetParts PluginProcessor::processMode (int mode, float mono)
+liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float right)
 {
+    if (mode == gerzonMode)
+        return gerzon.processParts (left, right);
+
+    const auto mono = 0.5f * (left + right);
     if (mode == moorerMode)
         return moorer.processParts (mono);
     if (mode == fdnMode)
@@ -171,6 +198,7 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     plate.prepare ({ sampleRate, samplesPerBlock });
     moorer.prepare ({ sampleRate, samplesPerBlock });
     fdn.prepare ({ sampleRate, samplesPerBlock });
+    gerzon.prepare ({ sampleRate, samplesPerBlock });
 
     smoothed = targetSettings();
     smoothedMoorer = targetMoorerSettings();
@@ -178,6 +206,9 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     plate.set (smoothed);
     moorer.set (smoothedMoorer);
     fdn.set (fdnSettingsFrom (smoothed, smoothedMoorer));
+    smoothedSpread = values.spread.load();
+    smoothedBalance = values.balance.load();
+    gerzon.set (gerzonSettingsFrom (smoothed, smoothedMoorer, smoothedSpread, smoothedBalance));
 
     modes.prepare (sampleRate);
     modes.jumpTo (wantedMode());
@@ -210,8 +241,10 @@ double PluginProcessor::getTailLengthSeconds() const
     const auto size = static_cast<double> (values.size.load());
     const auto wanted = liv::units::Seconds { values.decayTime.load() };
     const auto mode = wantedMode();
+    // Gerzon's late tail can't fall below its Balance's floor.
     const auto decayTime = mode == moorerMode ? wanted + liv::modes::moorerHall.early.back().time * size
                          : mode == fdnMode    ? wanted + liv::modes::fdnHall.early.back().time * size
+                         : mode == gerzonMode ? liv::dsp::gerzonDecayFor (liv::modes::gerzonStereo.decay, wanted, values.balance.load(), size).late
                                               : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
                                                                               liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
 
@@ -247,6 +280,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             plate.reset();
             moorer.reset();
             fdn.reset();
+            gerzon.reset();
         }
         wasBypassed = true;
         modes.jumpTo (wantedMode());
@@ -280,6 +314,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedMoorer.width = toward (smoothedMoorer.width, moorerTarget.width);
         moorer.set (smoothedMoorer);
         fdn.set (fdnSettingsFrom (smoothed, smoothedMoorer));
+        smoothedSpread = toward (smoothedSpread, values.spread.load());
+        smoothedBalance = toward (smoothedBalance, values.balance.load());
+        gerzon.set (gerzonSettingsFrom (smoothed, smoothedMoorer, smoothedSpread, smoothedBalance));
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
@@ -294,13 +331,15 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
         for (int i = 0; i < numSamples; ++i)
         {
-            // The plate's input is mono: the pre-diffuser works on the sum.
-            const auto mono = preDiffuser.process (0.5f * (left[i] + right[i]), grainAmount.getNextValue());
+            // The pre-diffuser runs once, in stereo; the mono modes take the
+            // average of its outputs (docs/gerzon.md, "Stereo input").
+            float inLeft = 0.0f, inRight = 0.0f;
+            preDiffuser.processStereo (left[i], right[i], grainAmount.getNextValue(), inLeft, inRight);
             const auto fadingOut = modes.fadingOut();
-            const auto active = processMode (modes.active(), mono);
+            const auto active = processMode (modes.active(), inLeft, inRight);
 
             // Both run, both fed the input, until the fade ends.
-            const auto old = fadingOut != liv::dsp::ModeCrossfade::none ? processMode (fadingOut, mono) : liv::dsp::WetParts {};
+            const auto old = fadingOut != liv::dsp::ModeCrossfade::none ? processMode (fadingOut, inLeft, inRight) : liv::dsp::WetParts {};
             float wetLeft = 0.0f, wetRight = 0.0f;
             liv::dsp::mixFade (active, old, modes.nextGains(), wetLeft, wetRight);
 

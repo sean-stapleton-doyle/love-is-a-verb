@@ -285,7 +285,7 @@ Checks to run on each mode, with the source for each method:
 
 - Schroeder 1962, Stautner and Puckette 1982, Moorer 1979, Smith's 1985 paper in STAN-M-39, both Gerzon articles, DAFX §6.5 and Microsound ch. 3 were read in full. The rest of STAN-M-39 was skimmed.
 - Dattorro 1997: the reverb section in full, the filter sections skimmed. Part 2 (interpolation, chorus, noise) is not in the folder.
-- Moorer 1979, STAN-M-39 and Studio Sound January 1972 are scans read through OCR. Moorer's tables were checked against the page images; the Gerzon figures could not all be read.
+- Moorer 1979, STAN-M-39 and Studio Sound January 1972 are scans read through OCR. Moorer's tables were checked against the page images. Gerzon's fig. 4 and fig. 5 and the text beside them (pages 24 to 26) were later read from the page images: they confirm the feedback modification (output −g·input + (1−g²)·loop), fig. 5's three boxes, the 20 ms and 100 ms averages, and "the simplest stereo version... a two channel unit incorporating four incommensurable delay lines". See [gerzon.md](gerzon.md).
 - Blesser and Salter was skimmed for its chapters on artificial reverb and spaciousness. Li and Cox was read only in §8.8.1 and §8.9.
 
 ### Items to confirm
@@ -300,6 +300,8 @@ Checks to run on each mode, with the source for each method:
 ### Derived here, not stated in a source
 
 The mode density from total delay, the memory per device in seconds, the wet bandwidth per sample rate, the 48 kHz scale factor for Dattorro's delays and the noise-gain formula behind Gerzon's 2.9 and 7.2 dB figures.
+
+Found while building Gerzon's fig. 5 ([gerzon.md](gerzon.md), "Decay"): with an all-reverb outer loop the decay has two slopes. The early one is fixed by the structure; below all-reverb the late one has a floor of about 3 × (average loop) / −log₁₀ D, where D is the network's direct gain. The normalised feedback modification, which stays unitary with a different gain per channel, is also derived here.
 
 ## References
 

@@ -116,6 +116,13 @@ namespace liv::dsp
             return gain * (1.0 - p) / std::sqrt (1.0 - 2.0 * p * std::cos (w) + p * p);
         }
 
+        // A gain with no damping, for tests that set the loop gains directly.
+        void setGain (float g)
+        {
+            gain = g;
+            pole = 0.0f;
+        }
+
         float decayGain() const { return gain; }
         float coefficient() const { return pole; }
 

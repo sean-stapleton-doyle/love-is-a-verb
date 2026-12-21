@@ -5,6 +5,7 @@
 #include "audition/Audition.h"
 #include "audition/Player.h"
 #include "dsp/Fdn.h"
+#include "dsp/Gerzon.h"
 #include "dsp/ModeCrossfade.h"
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
@@ -14,8 +15,10 @@
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
 // "Layers"). It reads the parameters once per block, turns them into
 // settings, runs the pre-diffuser into the active mode (the plate, the
-// Moorer reverb or the FDN) and mixes it with the dry input. Switching Mode
-// crossfades the old mode and the new (docs/moorer.md, "Switching").
+// Moorer reverb, the FDN or Gerzon's network) and mixes it with the dry
+// input. Switching Mode crossfades the old mode and the new
+// (docs/moorer.md, "Switching"). Gerzon's network takes the stereo input;
+// the others take its mono sum (docs/gerzon.md, "Stereo input").
 //
 // The template this came from supports instruments and MIDI effects too; this
 // plugin is an effect only (PLUGIN_KIND effect).
@@ -80,7 +83,7 @@ private:
     liv::dsp::MoorerSettings targetMoorerSettings() const;
     int wantedMode() const;
     void resetMode (int mode);
-    liv::dsp::WetParts processMode (int mode, float mono);
+    liv::dsp::WetParts processMode (int mode, float left, float right);
     liv::dsp::EmitterSettings grainSettings() const;
 
     juce::AudioProcessorValueTreeState state;
@@ -100,6 +103,8 @@ private:
         std::atomic<float>& mix;
         std::atomic<float>& early;
         std::atomic<float>& width;
+        std::atomic<float>& spread;
+        std::atomic<float>& balance;
         std::atomic<float>& grainAmount;
         std::atomic<float>& grainDuration;
         std::atomic<float>& grainDensity;
@@ -118,12 +123,14 @@ private:
     liv::dsp::Plate plate;
     liv::dsp::MoorerReverb moorer;
     liv::dsp::FdnReverb fdn;
+    liv::dsp::GerzonNetwork gerzon;
     liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time
     // constant), so decay and damping changes don't zipper.
     liv::dsp::PlateSettings smoothed;
     liv::dsp::MoorerSettings smoothedMoorer;
+    float smoothedSpread = 0.5f, smoothedBalance = 1.0f;
     bool smoothedValid = false;
     float blockSmoothing = 1.0f;
 

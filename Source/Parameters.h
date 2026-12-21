@@ -30,6 +30,10 @@ namespace params
     inline constexpr auto early = "early";                      // 0..1, early reflections' gain
     inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank or taps
 
+    // The Gerzon mode (docs/gerzon.md).
+    inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
+    inline constexpr auto balance = "balance";                  // 0 Gerzon's 36% reverb .. 1 all reverb
+
     // The granular pre-diffuser.
     inline constexpr auto grainAmount = "grainAmount";              // 0 off .. 1 grains only
     inline constexpr auto grainDuration = "grainDuration";          // ms
@@ -45,7 +49,7 @@ namespace params
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn };
+    enum class Mode { plate, moorer, fdn, gerzon };
     enum class Timing { synchronous, asynchronous };
     enum class Envelope { gaussian, tukey, expodec, rexpodec };
 
@@ -73,6 +77,8 @@ namespace params
         inline constexpr Range mix { 0.0f, 1.0f, 0.3f };
         inline constexpr Range early { 0.0f, 1.0f, 1.0f };
         inline constexpr Range width { 0.0f, 1.0f, 1.0f };
+        inline constexpr Range spread { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range balance { 0.0f, 1.0f, 1.0f };
 
         inline constexpr Range grainAmount { 0.0f, 1.0f, 0.0f };
         inline constexpr Range grainDurationMs { 5.0f, 200.0f, 40.0f };

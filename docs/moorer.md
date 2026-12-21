@@ -59,7 +59,7 @@ Controls are shared where they mean the same thing in every mode, and belong to 
 | Input diffusion | `inputDiffusion` | Plate |
 | Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate, FDN ([fdn.md](fdn.md)) |
 | Early | `early` | Moorer, FDN |
-| Width | `width` | Moorer, FDN |
+| Width | `width` | Moorer, FDN, Gerzon ([gerzon.md](gerzon.md)) |
 
 A control that belongs to another mode keeps its value while hidden.
 

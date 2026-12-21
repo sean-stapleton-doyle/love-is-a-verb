@@ -17,7 +17,7 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 2, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer', 'FDN'] },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 3, skew: 1, interval: 1, def: 0, label: '', choices: ['Plate', 'Moorer', 'FDN', 'Gerzon'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
@@ -29,6 +29,8 @@ export const parameters: ParameterInfo[] = [
   { id: 'mix', name: 'Mix', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
   { id: 'early', name: 'Early', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
   { id: 'width', name: 'Width', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
+  { id: 'spread', name: 'Spread', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'balance', name: 'Balance', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
   { id: 'grainAmount', name: 'Grain amount', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0, label: '' },
   { id: 'grainDuration', name: 'Grain duration', kind: 'slider', min: 5, max: 200, skew: skewFor(5, 200, 40), interval: 0.1, def: 40, label: 'ms' },
   { id: 'grainDensity', name: 'Grain density', kind: 'slider', min: 1, max: 200, skew: skewFor(1, 200, 30), interval: 0.1, def: 50, label: 'Hz' },

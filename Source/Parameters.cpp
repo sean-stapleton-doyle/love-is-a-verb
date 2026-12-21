@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -59,6 +59,8 @@ namespace params
         layout.add (makeFloat (mix, "Mix", ranges::mix, linear (ranges::mix, 0.001f), "", 3));
         layout.add (makeFloat (early, "Early", ranges::early, linear (ranges::early, 0.001f), "", 3));
         layout.add (makeFloat (width, "Width", ranges::width, linear (ranges::width, 0.001f), "", 3));
+        layout.add (makeFloat (spread, "Spread", ranges::spread, linear (ranges::spread, 0.001f), "", 3));
+        layout.add (makeFloat (balance, "Balance", ranges::balance, linear (ranges::balance, 0.001f), "", 3));
 
         layout.add (makeFloat (grainAmount, "Grain amount", ranges::grainAmount, linear (ranges::grainAmount, 0.001f), "", 3));
         layout.add (makeFloat (grainDuration, "Grain duration", ranges::grainDurationMs, skewed (ranges::grainDurationMs, 0.1f, 40.0f), "ms", 1));

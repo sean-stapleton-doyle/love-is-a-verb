@@ -74,7 +74,7 @@ namespace liv::dsp
     {
     public:
         explicit PreDiffuser (const PreDiffuserDescription& d)
-            : desc (d), cloud (d.envelopes), dcBlocker (d.dcCutoff) {}
+            : desc (d), cloud (d.envelopes), dcBlocker (d.dcCutoff), dcBlockerRight (d.dcCutoff) {}
 
         // Allocates the history: not on the audio thread.
         void prepare (const ProcessContext& c)
@@ -82,6 +82,7 @@ namespace liv::dsp
             history.prepare (units::toSamples (desc.history, units::Hertz { c.sampleRate }));
             emitter.prepare (c, history.capacity());
             dcBlocker.prepare (c);
+            dcBlockerRight.prepare (c);
             reset();
         }
 
@@ -91,6 +92,7 @@ namespace liv::dsp
             emitter.reset (seed);
             cloud.reset();
             dcBlocker.reset();
+            dcBlockerRight.reset();
         }
 
         // Once per block. Only changes numbers.
@@ -105,8 +107,21 @@ namespace liv::dsp
             cloudGain = static_cast<float> (std::numbers::sqrt2 / std::sqrt (std::max (1.0, fill)));
         }
 
-        // One sample. amount is Grain amount, 0..1; the caller smooths it.
+        // One sample of a mono input. amount is Grain amount, 0..1; the
+        // caller smooths it. The average of processStereo's outputs.
         float process (float mono, float amount)
+        {
+            float left = 0.0f, right = 0.0f;
+            processStereo (mono, mono, amount, left, right);
+            return 0.5f * (left + right);
+        }
+
+        // One sample of a stereo input (docs/gerzon.md, "Stereo input"). The
+        // history records the mono sum; each channel gets the cloud's own
+        // side, with its pan spray. A DC blocker per channel: as the blocker
+        // is linear, the average of the two is the blocked average, so the
+        // mono modes hear what they heard before.
+        void processStereo (float inLeft, float inRight, float amount, float& outLeft, float& outRight)
         {
             if (amount > 0.0f)
             {
@@ -118,12 +133,18 @@ namespace liv::dsp
             // Read, then write.
             float left = 0.0f, right = 0.0f;
             cloud.process (history, left, right);
-            history.write (mono);
-            const auto wet = cloudGain * dcBlocker.process (0.5f * (left + right));
+            history.write (0.5f * (inLeft + inRight));
+            const auto wetLeft = cloudGain * dcBlocker.process (left);
+            const auto wetRight = cloudGain * dcBlockerRight.process (right);
 
             if (amount <= 0.0f)
-                return mono;
-            return (1.0f - amount) * mono + amount * wet;
+            {
+                outLeft = inLeft;
+                outRight = inRight;
+                return;
+            }
+            outLeft = (1.0f - amount) * inLeft + amount * wetLeft;
+            outRight = (1.0f - amount) * inRight + amount * wetRight;
         }
 
         std::size_t liveGrains() const { return cloud.liveCount(); }
@@ -137,7 +158,8 @@ namespace liv::dsp
         DelayLine history;
         Emitter<> emitter;
         Cloud<cloudCapacity> cloud;
-        DcBlocker dcBlocker;
+        DcBlocker dcBlocker;        // the left channel
+        DcBlocker dcBlockerRight;
         float cloudGain = 1.0f;
     };
 }

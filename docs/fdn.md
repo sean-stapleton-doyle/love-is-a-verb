@@ -45,7 +45,7 @@ The shared controls change as follows; the rest of the table in [moorer.md](moor
 | Damping | `damping` | all; in the FDN it is the half-decay frequency (see [Damping](#damping)) |
 | Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate, FDN |
 | Early | `early` | Moorer, FDN |
-| Width | `width` | Moorer, FDN |
+| Width | `width` | Moorer, FDN, Gerzon ([gerzon.md](gerzon.md)) |
 
 The parameter count stays 23. Only `mode`'s choices grow.
 

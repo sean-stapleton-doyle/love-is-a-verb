@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 23);
+            expectEquals (total, 25);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,7 +71,7 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 23);
+            expectEquals (info.size(), 25);
 
             if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {
@@ -91,9 +91,9 @@ public:
                 expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
                 expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
                 const auto* choices = (*mode)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 3, "mode has three choices");
-                if (choices != nullptr && choices->size() == 3)
-                    expectEquals ((*choices)[2].toString(), juce::String ("FDN"));
+                expect (choices != nullptr && choices->size() == 4, "mode has four choices");
+                if (choices != nullptr && choices->size() == 4)
+                    expectEquals ((*choices)[3].toString(), juce::String ("Gerzon"));
             }
             else
             {

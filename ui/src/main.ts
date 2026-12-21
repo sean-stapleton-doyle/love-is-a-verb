@@ -20,6 +20,10 @@ export const formats: Record<string, Formatter> = {
   mix: percent,
   early: percent,
   width: percent,
+  // The short unit's angle, 0° to 45° (docs/gerzon.md, "Delay lines and matrices").
+  spread: (value) => `${String(Math.round(value * 45))}°`,
+  // The share of reverberation in the network's output: 1 - D², D = 0.8 (1 - Balance).
+  balance: (value) => `${String(Math.round(100 * (1 - (0.8 * (1 - value)) ** 2)))} % reverb`,
   grainAmount: percent,
   grainDuration: (value) => `${value.toFixed(1)} ms`,
   grainDensity: (value) => `${value.toFixed(1)} /s`,

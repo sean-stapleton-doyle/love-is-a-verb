@@ -1,11 +1,13 @@
 #include "../Source/dsp/Combs.h"
 #include "../Source/dsp/DelayLine.h"
 #include "../Source/dsp/Fdn.h"
+#include "../Source/dsp/Gerzon.h"
 #include "../Source/dsp/ModeCrossfade.h"
 #include "../Source/dsp/Loop.h"
 #include "../Source/dsp/Modulators.h"
 #include "../Source/dsp/Stages.h"
 #include "../Source/modes/Fdns.h"
+#include "../Source/modes/Gerzons.h"
 #include "../Source/modes/Moorers.h"
 #include "../Source/modes/Plates.h"
 #include "../Source/dsp/Units.h"
@@ -1300,7 +1302,311 @@ public:
     }
 };
 
+class FeedbackModificationTests : public juce::UnitTest
+{
+public:
+    FeedbackModificationTests() : UnitTest ("Feedback modification", "dsp") {}
+
+    using Unit = FeedbackModification<2>;
+
+    static Unit prepared (const std::array<float, 2>& gains, double degrees)
+    {
+        Unit u ({ Seconds { 0.02035 }, Seconds { 0.02473 } }, 1.0);
+        u.prepare ({ 48000.0, 512 });
+        u.setGains (gains);
+        u.setMatrix (rotation (degrees));
+        return u;
+    }
+
+    void runTest() override
+    {
+        beginTest ("With one gain for both channels, the normalised form's output is Gerzon's form's");
+        {
+            constexpr float g = 0.7f;
+            auto unit = prepared ({ g, g }, 30.0);
+            const auto m = rotation (30.0);
+
+            // Gerzon's fig. 4a, written out: w = x + g u, y = -g x + (1 - g²) u, u = M · delays (w).
+            const std::array<std::size_t, 2> length { static_cast<std::size_t> (unit.lengthInSamples (0)),
+                                                      static_cast<std::size_t> (unit.lengthInSamples (1)) };
+            std::array<std::vector<float>, 2> history { std::vector<float> (length[0], 0.0f), std::vector<float> (length[1], 0.0f) };
+            std::size_t n = 0;
+
+            juce::Random rng (21);
+            float largest = 0.0f;
+            for (; n < 20000; ++n)
+            {
+                const std::array<float, 2> x { rng.nextFloat() * 2.0f - 1.0f, rng.nextFloat() * 2.0f - 1.0f };
+                const std::array<float, 2> read { history[0][n % length[0]], history[1][n % length[1]] };
+                const std::array<float, 2> u { m[0][0] * read[0] + m[0][1] * read[1], m[1][0] * read[0] + m[1][1] * read[1] };
+                std::array<float, 2> expected {};
+                for (std::size_t i = 0; i < 2; ++i)
+                {
+                    history[i][n % length[i]] = x[i] + g * u[i];
+                    expected[i] = -g * x[i] + (1.0f - g * g) * u[i];
+                }
+                const auto y = unit.process (x);
+                for (std::size_t i = 0; i < 2; ++i)
+                    largest = std::max (largest, std::abs (y[i] - expected[i]));
+            }
+            expectLessThan (largest, 1.0e-5f);
+        }
+
+        beginTest ("With a different gain per channel, an impulse's energy comes out whole");
+        for (const auto degrees : { 0.0, 20.0, 45.0 })
+        {
+            auto unit = prepared ({ 0.6f, 0.85f }, degrees);
+            double energy = 0.0;
+            for (int n = 0; n < 48000 * 4; ++n)
+            {
+                const auto y = unit.process ({ n == 0 ? 1.0f : 0.0f, n == 0 ? 0.5f : 0.0f });
+                energy += static_cast<double> (y[0]) * y[0] + static_cast<double> (y[1]) * y[1];
+            }
+            expectWithinAbsoluteError (energy, 1.25, 1.0e-3);
+        }
+
+        beginTest ("The direct gain is -g on each channel");
+        {
+            auto unit = prepared ({ 0.6f, 0.85f }, 45.0);
+            const auto y = unit.process ({ 1.0f, 1.0f });
+            expectWithinAbsoluteError (y[0], -0.6f, 1.0e-6f);
+            expectWithinAbsoluteError (y[1], -0.85f, 1.0e-6f);
+            expectEquals (unit.direct()[1], -0.85f);
+        }
+    }
+};
+
+class GerzonNetworkTests : public juce::UnitTest
+{
+public:
+    GerzonNetworkTests() : UnitTest ("Gerzon network", "dsp") {}
+
+    static constexpr double rate = 48000.0;
+
+    static GerzonNetwork prepared (const GerzonSettings& s)
+    {
+        GerzonNetwork g (liv::modes::gerzonStereo);
+        g.prepare ({ rate, 512 });
+        g.set (s);
+        g.reset();
+        return g;
+    }
+
+    static std::pair<std::vector<float>, std::vector<float>> impulse (GerzonNetwork& g, std::size_t length, float left = 1.0f, float right = 1.0f)
+    {
+        std::vector<float> l (length), r (length);
+        for (std::size_t n = 0; n < length; ++n)
+            g.process (n == 0 ? left : 0.0f, n == 0 ? right : 0.0f, l[n], r[n]);
+        return { l, r };
+    }
+
+    static double energy (const std::vector<float>& v, std::size_t from = 0, std::size_t to = 0)
+    {
+        double sum = 0.0;
+        for (std::size_t n = from; n < (to == 0 ? v.size() : to); ++n)
+            sum += static_cast<double> (v[n]) * v[n];
+        return sum;
+    }
+
+    void runTest() override
+    {
+        beginTest ("With Damping off, the network keeps a burst's energy");
+        for (const auto spread : { 0.0f, 0.5f, 1.0f })
+            for (const auto balance : { 0.0f, 1.0f })
+            {
+                GerzonSettings s;
+                s.decayTime = Seconds { 1.0 };
+                s.spread = spread;
+                s.balance = balance;
+                auto g = prepared (s);
+                juce::Random rng (8);
+                double in = 0.0, out = 0.0;
+                for (int n = 0; n < 48000 * 4; ++n)
+                {
+                    const auto burst = n < 4800;
+                    const auto l = burst ? rng.nextFloat() - 0.5f : 0.0f;
+                    const auto r = burst ? rng.nextFloat() - 0.5f : 0.0f;
+                    float yl, yr;
+                    g.process (l, r, yl, yr);
+                    in += static_cast<double> (l) * l + static_cast<double> (r) * r;
+                    out += static_cast<double> (yl) * yl + static_cast<double> (yr) * yr;
+                }
+                expectWithinAbsoluteError (out / in, 1.0, 1.0e-3);
+            }
+
+        beginTest ("Balance 1 passes no dry sound; Balance 0 passes 0.8 of it");
+        {
+            GerzonSettings s;
+            s.balance = 1.0f;
+            auto wet = prepared (s);
+            float l, r;
+            wet.process (1.0f, 1.0f, l, r);
+            expectWithinAbsoluteError (l, 0.0f, 1.0e-6f);
+            expectWithinAbsoluteError (r, 0.0f, 1.0e-6f);
+
+            s.balance = 0.0f;
+            auto dry = prepared (s);
+            dry.process (1.0f, 0.0f, l, r);
+            expectWithinAbsoluteError (dry.directGain (0), 0.8f, 1.0e-5f);
+            expectWithinAbsoluteError (l, 0.8f, 1.0e-5f);
+        }
+
+        // The late tail, -35 to -55 dB, as an RT60; and the early decay, 0 to -10 dB.
+        const auto lateAndEarly = [] (GerzonNetwork& g, double seconds)
+        {
+            auto [l, r] = impulse (g, static_cast<std::size_t> (rate * seconds));
+            l[0] = r[0] = 0.0f;   // the direct sound isn't the tail
+            std::vector<double> edc (l.size());
+            double sum = 0.0;
+            for (std::size_t n = l.size(); n-- > 0;)
+            {
+                sum += static_cast<double> (l[n]) * l[n] + static_cast<double> (r[n]) * r[n];
+                edc[n] = sum;
+            }
+            const auto at = [&] (double db)
+            {
+                std::size_t n = 0;
+                while (n < edc.size() && 10.0 * std::log10 (edc[n] / edc[0]) > db)
+                    ++n;
+                return static_cast<double> (n) / rate;
+            };
+            return std::pair { 3.0 * (at (-55.0) - at (-35.0)), 6.0 * at (-10.0) };
+        };
+
+        beginTest ("The late tail falls at Decay, within 15%, wherever Decay is above the floor");
+        {
+            struct Case { double decay; float balance; double size; };
+            for (const auto c : { Case { 1.0, 1.0f, 1.0 }, Case { 2.0, 1.0f, 1.0 }, Case { 5.0, 1.0f, 1.0 }, Case { 10.0, 1.0f, 1.0 },
+                                  Case { 2.0, 0.5f, 1.0 }, Case { 5.0, 0.5f, 1.0 }, Case { 5.0, 0.0f, 1.0 }, Case { 10.0, 0.25f, 1.0 },
+                                  Case { 2.0, 1.0f, 0.5 }, Case { 2.0, 1.0f, 1.5 }, Case { 4.0, 0.75f, 1.5 } })
+            {
+                GerzonSettings s;
+                s.decayTime = Seconds { c.decay };
+                s.balance = c.balance;
+                s.size = c.size;
+                auto g = prepared (s);
+                const auto [late, early] = lateAndEarly (g, c.decay * 1.6 + 1.0);
+                logMessage ("Gerzon, Decay " + juce::String (c.decay) + " s, Balance " + juce::String (c.balance) + ", Size " + juce::String (c.size)
+                            + ": late " + juce::String (late, 2) + " s, early " + juce::String (early, 2) + " s, inner " + juce::String (g.innerDecayTime().value, 2) + " s");
+                expectWithinAbsoluteError (g.estimatedDecayTime().value, c.decay, 1.0e-6, "above the floor, the estimate is Decay");
+                expectWithinAbsoluteError (late, c.decay, 0.15 * c.decay);
+            }
+        }
+
+        beginTest ("Below the floor, the late tail is the floor, and the estimate says so");
+        for (const auto balance : { 0.0f, 0.5f })
+        {
+            GerzonSettings s;
+            s.decayTime = Seconds { 0.3 };
+            s.balance = balance;
+            auto g = prepared (s);
+            const auto floor = 3.0 * 0.1225 / -std::log10 (0.8 * (1.0 - balance));   // the outer loop as a comb of gain D
+            const auto [late, early] = lateAndEarly (g, floor * 1.6 + 1.0);
+            logMessage ("Gerzon, Decay 0.3 s at Balance " + juce::String (balance) + ": late " + juce::String (late, 2)
+                        + " s, estimate " + juce::String (g.estimatedDecayTime().value, 2) + " s, the comb's " + juce::String (floor, 2) + " s");
+            expectGreaterThan (g.estimatedDecayTime().value, 0.3);
+            expectWithinAbsoluteError (late, g.estimatedDecayTime().value, 0.15 * g.estimatedDecayTime().value);
+            expectWithinAbsoluteError (g.estimatedDecayTime().value, floor, 0.15 * floor);
+        }
+
+        beginTest ("At Spread 0 a left input stays left for 50 ms; at Spread 1 it spreads");
+        {
+            const auto gap = [] (float spread)
+            {
+                GerzonSettings s;
+                s.spread = spread;
+                auto g = prepared (s);
+                const auto [l, r] = impulse (g, 2400, 1.0f, 0.0f);
+                return 10.0 * std::log10 (energy (l) / std::max (energy (r), 1.0e-30));
+            };
+            const auto closed = gap (0.0f), open = gap (1.0f);
+            logMessage ("Gerzon, left over right in the first 50 ms: " + juce::String (closed, 1) + " dB at Spread 0, " + juce::String (open, 1) + " dB at Spread 1");
+            expectGreaterThan (closed, 20.0);
+            expectLessThan (open, closed);
+        }
+
+        beginTest ("Width 0 gives the same on both channels");
+        {
+            GerzonSettings s;
+            s.width = 0.0f;
+            auto g = prepared (s);
+            const auto [l, r] = impulse (g, 24000, 1.0f, 0.0f);
+            float largest = 0.0f;
+            for (std::size_t n = 0; n < l.size(); ++n)
+                largest = std::max (largest, std::abs (l[n] - r[n]));
+            expectLessThan (largest, 1.0e-6f);
+        }
+
+        beginTest ("Silent within the decay time plus 1 s at a 1 s decay time");
+        {
+            GerzonSettings s;
+            s.decayTime = Seconds { 1.0 };
+            auto g = prepared (s);
+            const auto [l, r] = impulse (g, 48000 * 3);
+            float peak = 0.0f;
+            for (std::size_t n = 48000 * 2; n < l.size(); ++n)
+                peak = std::max ({ peak, std::abs (l[n]), std::abs (r[n]) });
+            expectLessThan (peak, 1.0e-5f);
+        }
+
+        beginTest ("No NaN, no denormal and no growth across the parameter range");
+        {
+            juce::Random rng (99);
+            bool finite = true, normal = true;
+            float peak = 0.0f;
+            for (const auto decayTime : { 0.2, 2.0, 30.0 })
+                for (const auto size : { 0.5, 1.5 })
+                    for (const auto damping : { 1000.0, 20000.0 })
+                        for (const auto spread : { 0.0f, 1.0f })
+                            for (const auto balance : { 0.0f, 1.0f })
+                            {
+                                GerzonSettings s;
+                                s.decayTime = Seconds { decayTime };
+                                s.size = size;
+                                s.damping = Hertz { damping };
+                                s.spread = spread;
+                                s.balance = balance;
+                                s.predelay = Seconds { 0.5 };
+                                auto g = prepared (s);
+                                for (int n = 0; n < 48000 * 2; ++n)
+                                {
+                                    const auto x = n < 24000 ? rng.nextFloat() * 2.0f - 1.0f : 0.0f;
+                                    float l, r;
+                                    g.process (x, -x, l, r);
+                                    finite = finite && std::isfinite (l) && std::isfinite (r);
+                                    normal = normal && std::fpclassify (l) != FP_SUBNORMAL && std::fpclassify (r) != FP_SUBNORMAL;
+                                    peak = std::max ({ peak, std::abs (l), std::abs (r) });
+                                }
+                            }
+            expect (finite);
+            expect (normal);
+            expectLessThan (peak, 20.0f);
+        }
+
+        beginTest ("Settings can change every block without breaking");
+        {
+            auto g = prepared ({});
+            GerzonSettings s;
+            float l = 0.0f, r = 0.0f;
+            for (int block = 0; block < 200; ++block)
+            {
+                s.size = 0.5 + block / 200.0;
+                s.decayTime = Seconds { 0.5 + 0.05 * block };
+                s.damping = Hertz { 1000.0 + 90.0 * block };
+                s.spread = static_cast<float> (block % 5) / 4.0f;
+                s.balance = static_cast<float> (block % 3) / 2.0f;
+                g.set (s);
+                for (int n = 0; n < 512; ++n)
+                    g.process (n == 0 ? 0.5f : 0.0f, 0.0f, l, r);
+            }
+            expect (std::isfinite (l) && std::isfinite (r));
+        }
+    }
+};
+
 static UnitsTests unitsTests;
+static GerzonNetworkTests gerzonNetworkTests;
+static FeedbackModificationTests feedbackModificationTests;
 static FdnReverbTests fdnReverbTests;
 static FdnMatrixTests fdnMatrixTests;
 static FadePartsTests fadePartsTests;

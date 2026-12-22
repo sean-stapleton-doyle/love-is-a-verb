@@ -114,6 +114,12 @@ describe('initial values', () => {
     expect(at('ambientTone', 5000)).toBe('5.0 kHz')
     expect(at('ambientLowCut', 20)).toBe('off')
     expect(at('ambientLowCut', 100)).toBe('100 Hz')
+    expect(at('expanseDecay', 20)).toBe('20.0 s')
+    expect(at('expanseDelay', 0.6)).toBe('600 ms')
+    expect(at('expanseDelay', 1.5)).toBe('1.50 s')
+    expect(at('expanseWarp', 0.6)).toBe('60 %')
+    expect(at('expanseTone', 20000)).toBe('open')
+    expect(at('expanseLowCut', 20)).toBe('off')
   })
 
   test('the Order buttons show Pre pressed, and each sends its index', () => {
@@ -222,8 +228,8 @@ function visible(element: Element): boolean {
   return true
 }
 
-// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/7 and Ambient 1.
-const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 7 }) }
+// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/8 and Expanse 1.
+const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 8 }) }
 
 /** The shown groups, each with the names on its controls, in page order. */
 function shownGroups(container: string): [string, string[]][] {
@@ -236,7 +242,7 @@ function shownGroups(container: string): [string, string[]][] {
 describe('modes', () => {
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient'])
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient', 'Expanse'])
     expect(select.value).toBe('0')
   })
 
@@ -244,7 +250,7 @@ describe('modes', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 7 })
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 8 })
   })
 
   // docs/ui.md, "Each mode's groups".
@@ -258,6 +264,7 @@ describe('modes', () => {
     ['Spectral', [['Spectrum', ['Warp', 'Shift']], ['Blur', ['Phase', 'Refresh']], ['Tail', ['Damping', 'Width']]]],
     ['Resonator', [['Tuning', ['Pitch', 'Structure']], ['Tone', ['Brightness', 'Position']], ['Stereo', ['Width']]]],
     ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut']], ['Space', ['Drift', 'Width']]]],
+    ['Expanse', [['Echo', ['Delay', 'Warp']], ['Spread', ['Density']], ['Tail', ['Tone', 'Low cut']], ['Space', ['Drift', 'Width']]]],
   ]
 
   test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
@@ -331,7 +338,7 @@ describe('modes', () => {
     for (const [index, mode, name] of [
       [1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [4, 'tape-echo', 'Tape echo'],
       [5, 'spectral', 'Spectral'], [6, 'resonator', 'Resonator'],
-      [7, 'ambient', 'Ambient'], [0, 'plate', 'Plate'],
+      [7, 'ambient', 'Ambient'], [8, 'expanse', 'Expanse'], [0, 'plate', 'Plate'],
     ] as const) {
       showMode(index)
       expect(query('.stage').dataset.mode).toBe(mode)
@@ -460,13 +467,33 @@ describe('the graph', () => {
     expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['ambientDecay'])
     expect(query('.caption').textContent).toBe('Swells for 0.80 s, then fades over 12.0 s')
 
+    fire('__juce__toggleambientPlayOver', { eventType: 'valueChanged', value: false })
     sent.length = 0
     hold.click()
     expect(sentTo('__juce__toggleambientHold')).toContainEqual({ eventType: 'valueChanged', value: true })
     fire('__juce__toggleambientHold', { eventType: 'valueChanged', value: true })
     expect(hold.getAttribute('aria-pressed')).toBe('true')
     expect(query('.caption').textContent).toBe('Held: nothing new gets in')
+    const over = query('button[data-param="ambientPlayOver"]')
+    expect(visible(over)).toBe(true)
+    fire('__juce__toggleambientPlayOver', { eventType: 'valueChanged', value: true })
+    expect(query('.caption').textContent).toBe('Held: play over it')
+    fire('__juce__toggleambientPlayOver', { eventType: 'valueChanged', value: false })
     fire('__juce__toggleambientHold', { eventType: 'valueChanged', value: false })
+    showMode(0)
+    expect(visible(over)).toBe(false)
+  })
+
+  test('Expanse has its own Decay and redraws when its controls move', () => {
+    fire('__juce__sliderexpanseDecay', { eventType: 'valueChanged', value: 20 })
+    fire('__juce__sliderexpanseDelay', { eventType: 'valueChanged', value: 0.6 })
+    fire('__juce__sliderexpanseWarp', { eventType: 'valueChanged', value: 0 })
+    showMode(8)
+    expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['expanseDecay'])
+    expect(query('.caption').textContent).toBe('An echo every 600 ms, fading over 20.0 s')
+    fire('__juce__sliderexpanseDensity', { eventType: 'valueChanged', value: 0.8 })
+    fire('__juce__sliderexpanseWarp', { eventType: 'valueChanged', value: 0.6 })
+    expect(query('.caption').textContent).toBe('Echoes at 296 to 600 ms, gone in 20.0 s')
     showMode(0)
   })
 

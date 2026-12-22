@@ -211,6 +211,7 @@
               <h2 id="reverb-title">Reverb</h2>
               <select id="mode" data-param="mode" aria-label="Reverb mode"></select>
               <button type="button" class="button toggle" data-param="ambientHold" data-modes="ambient">Hold</button>
+              <button type="button" class="button toggle" data-param="ambientPlayOver" data-modes="ambient">Play over</button>
               <span class="spacer"></span>
               <p class="blurb" data-modes="plate">Dattorro’s plate (1997): a figure-eight tank, dense from the first moment.</p>
               <p class="blurb" data-modes="moorer">Moorer (1979): a concert hall’s 19 early reflections, then lowpass combs.</p>
@@ -220,6 +221,7 @@
               <p class="blurb" data-modes="spectral">A phase vocoder: every frequency holds its loudest moment and lets it fade.</p>
               <p class="blurb" data-modes="resonator">Sixty-four tuned filters, struck by the sound, ring like a string, a bar or a bell.</p>
               <p class="blurb" data-modes="ambient">A slow swell into a wide, drifting tank. Shimmer sends the tail climbing.</p>
+              <p class="blurb" data-modes="expanse">Sixteen long delays that feed each other. From one clean echo to a vast, slow wash.</p>
             </div>
             <div class="reverb-body">
               <div class="hero">
@@ -233,6 +235,11 @@
                 <div class="control" data-modes="ambient">
                   <span class="name hero-name">Decay</span>
                   <div class="knob big" role="slider" data-param="ambientDecay" aria-label="Decay"><span class="disc"><output data-param-value="ambientDecay"></output></span></div>
+                </div>
+                <!-- So has Expanse (docs/expanse.md, "Parameters"). -->
+                <div class="control" data-modes="expanse">
+                  <span class="name hero-name">Decay</span>
+                  <div class="knob big" role="slider" data-param="expanseDecay" aria-label="Decay"><span class="disc"><output data-param-value="expanseDecay"></output></span></div>
                 </div>
                 <!-- The tape echo's big knob: the tape speed, read as head 1's delay (docs/tape-echo.md, "The page"). -->
                 <div class="control" data-modes="tape-echo">
@@ -663,6 +670,65 @@
                       <span class="name">Drift</span>
                       <div class="knob" role="slider" data-param="ambientDrift" aria-label="Drift"><span class="disc"></span></div>
                       <output data-param-value="ambientDrift"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Width</span>
+                      <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                      <output data-param-value="width"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g1" data-modes="expanse">
+                  <h3 class="sticker">Echo</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Delay</span>
+                      <div class="knob" role="slider" data-param="expanseDelay" aria-label="Delay"><span class="disc"></span></div>
+                      <output data-param-value="expanseDelay"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Warp</span>
+                      <div class="knob" role="slider" data-param="expanseWarp" aria-label="Warp"><span class="disc"></span></div>
+                      <output data-param-value="expanseWarp"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g2" data-modes="expanse">
+                  <h3 class="sticker">Spread</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Density</span>
+                      <div class="knob" role="slider" data-param="expanseDensity" aria-label="Density"><span class="disc"></span></div>
+                      <output data-param-value="expanseDensity"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g3" data-modes="expanse">
+                  <h3 class="sticker">Tail</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Tone</span>
+                      <div class="knob" role="slider" data-param="expanseTone" aria-label="Tone"><span class="disc"></span></div>
+                      <output data-param-value="expanseTone"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Low cut</span>
+                      <div class="knob" role="slider" data-param="expanseLowCut" aria-label="Low cut"><span class="disc"></span></div>
+                      <output data-param-value="expanseLowCut"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g4" data-modes="expanse">
+                  <h3 class="sticker">Space</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Drift</span>
+                      <div class="knob" role="slider" data-param="expanseDrift" aria-label="Drift"><span class="disc"></span></div>
+                      <output data-param-value="expanseDrift"></output>
                     </div>
                     <div class="control">
                       <span class="name">Width</span>

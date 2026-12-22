@@ -50,6 +50,16 @@ namespace params
     inline constexpr auto ambientLowCut = "ambientLowCut";                // Hz
     inline constexpr auto ambientDrift = "ambientDrift";                  // 0..1
     inline constexpr auto ambientHold = "ambientHold";                    // on/off
+    inline constexpr auto ambientPlayOver = "ambientPlayOver";            // on/off: a hold leaves half the tank live (docs/expanse.md)
+
+    // The Expanse mode (docs/expanse.md), with a Decay and Tone of its own too.
+    inline constexpr auto expanseDecay = "expanseDecay";                  // s
+    inline constexpr auto expanseDelay = "expanseDelay";                  // s, the longest line
+    inline constexpr auto expanseWarp = "expanseWarp";                    // 0 equal lines .. 1
+    inline constexpr auto expanseDensity = "expanseDensity";              // 0 echoes .. 1 wash
+    inline constexpr auto expanseDrift = "expanseDrift";                  // 0..1
+    inline constexpr auto expanseTone = "expanseTone";                    // Hz, the half-decay frequency
+    inline constexpr auto expanseLowCut = "expanseLowCut";                // Hz
 
     // The Gerzon mode (docs/gerzon.md).
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
@@ -96,7 +106,7 @@ namespace params
     // The order of the choices; the stored value is the index. These match
     // the liv::dsp enums of the same names, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator, ambient };
+    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator, ambient, expanse };
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
     enum class Interval { octaveUp, fifthUp, octaveAndFifth, octaveDown };
@@ -162,6 +172,13 @@ namespace params
         inline constexpr Range ambientToneHz { 1000.0f, 20000.0f, 5000.0f };
         inline constexpr Range ambientLowCutHz { 20.0f, 500.0f, 100.0f };
         inline constexpr Range ambientDrift { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range expanseDecayS { 1.0f, 120.0f, 20.0f };
+        inline constexpr Range expanseDelayS { 0.05f, 2.0f, 0.6f };
+        inline constexpr Range expanseWarp { 0.0f, 1.0f, 0.6f };
+        inline constexpr Range expanseDensity { 0.0f, 1.0f, 0.8f };
+        inline constexpr Range expanseDrift { 0.0f, 1.0f, 0.4f };
+        inline constexpr Range expanseToneHz { 1000.0f, 20000.0f, 6000.0f };
+        inline constexpr Range expanseLowCutHz { 20.0f, 500.0f, 100.0f };
         inline constexpr Range grainShape { 0.0f, 1.0f, 0.5f };
         inline constexpr Range tapTimeMs { 20.0f, 1500.0f, 300.0f };
         inline constexpr Range tapCount { 1.0f, 8.0f, 3.0f };

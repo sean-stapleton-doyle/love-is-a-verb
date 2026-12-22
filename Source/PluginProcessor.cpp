@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "Parameters.h"
 #include "modes/Ambients.h"
+#include "modes/Expanses.h"
 #include "modes/Fdns.h"
 #include "modes/Gerzons.h"
 #include "modes/Moorers.h"
@@ -30,6 +31,7 @@ namespace
     constexpr int spectralMode = static_cast<int> (params::Mode::spectral);
     constexpr int resonatorMode = static_cast<int> (params::Mode::resonator);
     constexpr int ambientMode = static_cast<int> (params::Mode::ambient);
+    constexpr int expanseMode = static_cast<int> (params::Mode::expanse);
     static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
 
     // Each instance's flutter, noise and springs from a seed of its own, so
@@ -158,7 +160,15 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::ambientTone),
                valueOf (state, params::ambientLowCut),
                valueOf (state, params::ambientDrift),
-               valueOf (state, params::ambientHold) },
+               valueOf (state, params::ambientHold),
+               valueOf (state, params::ambientPlayOver),
+               valueOf (state, params::expanseDecay),
+               valueOf (state, params::expanseDelay),
+               valueOf (state, params::expanseWarp),
+               valueOf (state, params::expanseDensity),
+               valueOf (state, params::expanseDrift),
+               valueOf (state, params::expanseTone),
+               valueOf (state, params::expanseLowCut) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
@@ -168,7 +178,8 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
       tapeEcho (liv::modes::tapeEcho, tapeSeed),
       spectral (liv::modes::spectralCloud),
       resonator (liv::modes::resonatorBank),
-      ambient (liv::modes::ambientSpace)
+      ambient (liv::modes::ambientSpace),
+      expanse (liv::modes::expanseWide)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -266,12 +277,29 @@ liv::dsp::AmbientSettings PluginProcessor::ambientSettings() const
     s.size = static_cast<double> (values.size.load());
     s.width = values.width.load();
     s.hold = values.ambientHold.load() >= 0.5f;
+    s.playOver = values.ambientPlayOver.load() >= 0.5f;
+    return s;
+}
+
+// As the ambient mode's.
+liv::dsp::ExpanseSettings PluginProcessor::expanseSettings() const
+{
+    liv::dsp::ExpanseSettings s;
+    s.predelay = smoothed.predelay;
+    s.decayTime = liv::units::Seconds { values.expanseDecay.load() };
+    s.delay = liv::units::Seconds { values.expanseDelay.load() };
+    s.warp = values.expanseWarp.load();
+    s.density = values.expanseDensity.load();
+    s.tone = liv::units::Hertz { values.expanseTone.load() };
+    s.lowCut = liv::units::Hertz { values.expanseLowCut.load() };
+    s.drift = values.expanseDrift.load();
+    s.width = values.width.load();
     return s;
 }
 
 int PluginProcessor::wantedMode() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::ambient));
+    return static_cast<int> (choiceOf (values.mode, params::Mode::expanse));
 }
 
 void PluginProcessor::resetMode (int mode)
@@ -290,6 +318,8 @@ void PluginProcessor::resetMode (int mode)
         resonator.reset();
     else if (mode == ambientMode)
         ambient.reset();
+    else if (mode == expanseMode)
+        expanse.reset();
     else
         plate.reset();
 }
@@ -302,6 +332,8 @@ liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float rig
         return spectral.processParts (left, right);
     if (mode == ambientMode)
         return ambient.processParts (left, right);
+    if (mode == expanseMode)
+        return expanse.processParts (left, right);
 
     const auto mono = 0.5f * (left + right);
     if (mode == tapeEchoMode)
@@ -418,6 +450,8 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     resonator.prepare ({ sampleRate, samplesPerBlock });
     ambient.set (ambientSettings());
     ambient.prepare ({ sampleRate, samplesPerBlock });
+    expanse.set (expanseSettings());
+    expanse.prepare ({ sampleRate, samplesPerBlock });
 
     modes.prepare (sampleRate);
     modes.jumpTo (wantedMode());
@@ -480,6 +514,10 @@ double PluginProcessor::getTailLengthSeconds() const
         decayTime = { values.ambientHold.load() >= 0.5f ? std::numeric_limits<double>::infinity()
                                                         : static_cast<double> (values.ambientBloom.load() + values.ambientDecay.load()) };
     }
+    else if (mode == expanseMode)
+    {
+        decayTime = { static_cast<double> (values.expanseDecay.load()) };
+    }
 
     const auto modeTail = decayTime.value + values.predelay.load() / 1000.0;
     if (grainShare() <= 0.0f)
@@ -533,6 +571,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             spectral.reset();
             resonator.reset();
             ambient.reset();
+            expanse.reset();
         }
         wasBypassed = true;
         modes.jumpTo (wantedMode());
@@ -591,6 +630,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         spectral.set (spectralSettings());
         resonator.set (resonatorSettings());
         ambient.set (ambientSettings());
+        expanse.set (expanseSettings());
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)

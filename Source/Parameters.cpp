@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient", "Expanse" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -121,6 +121,17 @@ namespace params
         layout.add (makeFloat (ambientDrift, "Ambient drift", ranges::ambientDrift, linear (ranges::ambientDrift, 0.001f), "", 3));
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { ambientHold, version }, "Ambient hold", false));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { ambientPlayOver, version }, "Ambient play over", true));
+
+        // The Expanse mode (docs/expanse.md).
+        layout.add (makeFloat (expanseDecay, "Expanse decay", ranges::expanseDecayS, skewed (ranges::expanseDecayS, 0.1f, 15.0f), "s", 1));
+        layout.add (makeFloat (expanseDelay, "Expanse delay", ranges::expanseDelayS, skewed (ranges::expanseDelayS, 0.001f, 0.5f), "s", 3));
+        layout.add (makeFloat (expanseWarp, "Expanse warp", ranges::expanseWarp, linear (ranges::expanseWarp, 0.001f), "", 3));
+        layout.add (makeFloat (expanseDensity, "Expanse density", ranges::expanseDensity, linear (ranges::expanseDensity, 0.001f), "", 3));
+        layout.add (makeFloat (expanseDrift, "Expanse drift", ranges::expanseDrift, linear (ranges::expanseDrift, 0.001f), "", 3));
+        layout.add (makeFloat (expanseTone, "Expanse tone", ranges::expanseToneHz, frequency (ranges::expanseToneHz), "Hz", 0));
+        layout.add (makeFloat (expanseLowCut, "Expanse low cut", ranges::expanseLowCutHz, skewed (ranges::expanseLowCutHz, 1.0f, 120.0f), "Hz", 0));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

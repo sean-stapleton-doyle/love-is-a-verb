@@ -590,8 +590,8 @@ public:
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
             const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho,
-                                    params::Mode::spectral, params::Mode::resonator, params::Mode::ambient };
-            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient" };
+                                    params::Mode::spectral, params::Mode::resonator, params::Mode::ambient, params::Mode::expanse };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient", "Expanse" };
 
             std::array<float, modes.size()> alone {};
             for (std::size_t m = 0; m < modes.size(); ++m)
@@ -612,7 +612,7 @@ public:
                 }
         }
 
-        beginTest ("at Mix 1 and the defaults, the Moorer, FDN, Gerzon and Ambient tails are within 6 dB of the plate's");
+        beginTest ("at Mix 1 and the defaults, the Moorer, FDN, Gerzon, Ambient and Expanse tails are within 6 dB of the plate's");
         {
             const auto tailRms = [] (params::Mode mode)
             {
@@ -645,6 +645,10 @@ public:
             logMessage ("Ambient tail against the plate's: " + juce::String (ambientDb, 2) + " dB");
             expectLessThan (std::abs (ambientDb), 6.0);
 
+            const auto expanseDb = 20.0 * std::log10 (tailRms (params::Mode::expanse) / plate);
+            logMessage ("Expanse tail against the plate's: " + juce::String (expanseDb, 2) + " dB");
+            expectLessThan (std::abs (expanseDb), 6.0);
+
             // And under a steady sound, which a long tail piles up.
             const auto steady = [] (params::Mode mode)
             {
@@ -659,6 +663,9 @@ public:
             const auto steadyDb = 20.0 * std::log10 (steady (params::Mode::ambient) / steady (params::Mode::plate));
             logMessage ("Ambient under steady noise against the plate: " + juce::String (steadyDb, 2) + " dB");
             expectLessThan (std::abs (steadyDb), 6.0);
+            const auto expanseSteadyDb = 20.0 * std::log10 (steady (params::Mode::expanse) / steady (params::Mode::plate));
+            logMessage ("Expanse under steady noise against the plate: " + juce::String (expanseSteadyDb, 2) + " dB");
+            expectLessThan (std::abs (expanseSteadyDb), 6.0);
         }
 
         beginTest ("the tail length is the active mode's");
@@ -711,6 +718,9 @@ public:
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 22.1, 1.0e-2);
             h.set (params::ambientHold, 1.0f);
             expect (std::isinf (h.processor.getTailLengthSeconds()), "held, it never ends");
+            h.set (params::mode, static_cast<float> (params::Mode::expanse));
+            h.set (params::expanseDecay, 90.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 90.1, 1.0e-2);
             h.set (params::mode, static_cast<float> (params::Mode::resonator));
 
             // The taps: as far back as the last one.
@@ -727,6 +737,7 @@ public:
         for (const auto& [mode, engine, timing] : { std::tuple { params::Mode::spectral, -1, params::Timing::random },
                                                     { params::Mode::resonator, -1, params::Timing::random },
                                                     { params::Mode::ambient, -1, params::Timing::random },
+                                                    { params::Mode::expanse, -1, params::Timing::random },
                                                     { params::Mode::plate, 0, params::Timing::eighth },
                                                     { params::Mode::plate, 1, params::Timing::random } })
         {

@@ -76,6 +76,13 @@ export const formats: Record<string, Formatter> = {
   ambientTone: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
   ambientLowCut: (value, info) => (value <= info.min ? 'off' : hertz(value, info)),
   ambientDrift: percent,
+  expanseDecay: (value) => `${value.toFixed(1)} s`,
+  expanseDelay: (value) => milliseconds(value * 1000),
+  expanseWarp: percent,
+  expanseDensity: percent,
+  expanseDrift: percent,
+  expanseTone: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
+  expanseLowCut: (value, info) => (value <= info.min ? 'off' : hertz(value, info)),
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
   repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
   intensity: percent,

@@ -433,6 +433,114 @@ public:
     }
 };
 
+class AmbientPlayOverTests : public juce::UnitTest
+{
+public:
+    AmbientPlayOverTests() : UnitTest ("Ambient play over", "dsp") {}
+
+    void runTest() override
+    {
+        beginTest ("the held sound stays, whatever is played over it, and doesn't climb");
+        {
+            // One is played over from 6 to 31 s and the other isn't. Once
+            // that has faded, both must hold the same.
+            auto s = plain (4.0);
+            s.shimmer = 0.5f;
+            s.drift = 0.3f;
+            s.playOver = true;
+            auto played = make (s), alone = make (s);
+            Pink noise;
+            std::vector<float> x, y;
+            for (int n = 0; n < static_cast<int> (52.0 * rate); ++n)
+            {
+                if (n == static_cast<int> (2.0 * rate))
+                {
+                    s.hold = true;
+                    played->set (s);
+                    alone->set (s);
+                }
+                const auto t = n / rate;
+                auto chord = 0.0;   // close tones, eased in and out: one alone would beat
+                if (t < 1.8)
+                    for (int i = -5; i <= 5; ++i)
+                        chord += 0.05 * std::sin (tau * (220.0 + 1.7 * i) * t + i * i) * std::min ({ 1.0, t / 0.1, (1.8 - t) / 0.1 });
+                const auto over = t > 6.0 && t < 31.0 ? 0.5f * noise.next() : 0.0f;
+                x.push_back (played->processParts (static_cast<float> (chord) + over, static_cast<float> (chord) - over).left);
+                y.push_back (alone->processParts (static_cast<float> (chord), static_cast<float> (chord)).left);
+            }
+            const auto around = [&] (double f, double from, double to) {
+                auto power = 0.0;
+                for (int i = -20; i <= 20; ++i)
+                    power += std::pow (toneAt (y, f + i, from, to, rate), 2.0);
+                return db (std::sqrt (power));
+            };
+            const auto first = db (level (y, 12.0, 20.0, rate)), last = db (level (y, 44.0, 52.0, rate));
+            std::vector<float> difference;
+            for (std::size_t n = 0; n < x.size(); ++n)
+                difference.push_back (x[n] - y[n]);
+            const auto over = db (level (difference, 25.0, 31.0, rate)), left = db (level (difference, 48.0, 52.0, rate));
+            logMessage ("held " + juce::String (first, 1) + " dB, 32 s later " + juce::String (last, 1) + "; played over it " + juce::String (over, 1) + ", 17 s after that stopped " + juce::String (left, 1));
+            expectWithinAbsoluteError (last, first, 3.0);
+            expectGreaterThan (over, first - 20.0, "what is played over it is heard");
+            expectLessThan (left, first - 60.0, "and leaves the held half as it was");
+            const auto climbed = around (440, 44.0, 52.0) - around (440, 12.0, 20.0);
+            logMessage ("440 Hz in the held half: " + juce::String (climbed, 1) + " dB more after 32 s");
+            expectLessThan (climbed, 3.0);
+        }
+
+        beginTest ("the hold is as loud as the tail it caught, within 1.5 dB");
+        {
+            auto s = plain (30.0);
+            s.playOver = true;
+            // The power of eight bursts, so that chance beats average out.
+            auto before = 0.0, after = 0.0;
+            for (int run = 0; run < 8; ++run)
+            {
+                s.hold = false;
+                auto r = make (s);
+                Random noise { static_cast<std::uint64_t> (100 + run) };
+                std::vector<float> y;
+                for (int n = 0; n < static_cast<int> (20.0 * rate); ++n)
+                {
+                    if (n == static_cast<int> (3.0 * rate))
+                    {
+                        s.hold = true;
+                        r->set (s);
+                    }
+                    const auto on = n < static_cast<int> (1.0 * rate);
+                    const auto l = on ? static_cast<float> (0.5 * noise.bipolar()) : 0.0f, q = on ? static_cast<float> (0.5 * noise.bipolar()) : 0.0f;
+                    y.push_back (r->processParts (l, q).left);
+                }
+                before += std::pow (level (y, 2.5, 3.0, rate), 2.0);
+                after += std::pow (level (y, 18.0, 20.0, rate), 2.0);   // the live half has faded 30 dB
+            }
+            logMessage ("held " + juce::String (0.5 * db (after / before), 2) + " dB against the tail");
+            expectWithinAbsoluteError (0.5 * db (after / before), 0.0, 1.5);
+        }
+
+        beginTest ("turned off during a hold, what still rings joins the pad");
+        {
+            auto s = plain (6.0);
+            s.playOver = true;
+            s.hold = true;
+            auto r = make (s);
+            Pink noise;
+            std::vector<float> y;
+            for (int n = 0; n < static_cast<int> (20.0 * rate); ++n)
+            {
+                if (n == static_cast<int> (2.0 * rate))
+                {
+                    s.playOver = false;
+                    r->set (s);
+                }
+                const auto x = n < static_cast<int> (1.9 * rate) ? 0.5f * noise.next() : 0.0f;
+                y.push_back (r->processParts (x, x).left);
+            }
+            expectWithinAbsoluteError (db (level (y, 18.0, 20.0, rate)), db (level (y, 3.0, 5.0, rate)), 1.0);
+        }
+    }
+};
+
 class AmbientControlTests : public juce::UnitTest
 {
 public:
@@ -475,6 +583,7 @@ public:
                 { "Low cut", [] (AmbientSettings& s) { s.lowCut = { 200.0 }; } },
                 { "Decay", [] (AmbientSettings& s) { s.decayTime = { 3.0 }; } },
                 { "Hold", [] (AmbientSettings& s) { s.hold = true; } },
+                { "Hold, play over", [] (AmbientSettings& s) { s.hold = s.playOver = true; } },
                 { "Shimmer", [] (AmbientSettings& s) { s.shimmer = 0.8f; } },
                 { "Interval", [] (AmbientSettings& s) { s.interval = Interval::fifthUp; } },
             };
@@ -550,6 +659,7 @@ public:
                 s.size = between (0.5, 1.5);
                 s.width = part();
                 s.hold = random.uniform() < 0.2;
+                s.playOver = random.uniform() < 0.5;
                 r->set (s);
                 for (int n = 0; n < block; ++n)
                 {
@@ -587,4 +697,5 @@ static AmbientTests ambientTests;
 static AmbientShimmerTests ambientShimmerTests;
 static AmbientLimitTests ambientLimitTests;
 static AmbientHoldTests ambientHoldTests;
+static AmbientPlayOverTests ambientPlayOverTests;
 static AmbientControlTests ambientControlTests;

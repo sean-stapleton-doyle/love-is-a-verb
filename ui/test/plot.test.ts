@@ -2,14 +2,15 @@
 // "The graph and caption").
 
 import { describe, expect, test } from 'vitest'
-import { caption, climbed, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, noteName, partials, warped, type PlotValues } from '../src/plot'
+import { caption, climbed, echoTrain, expanseEchoes, gerzonFloor, headDelay, noteName, partials, plot, tapeGainPerPass, type PlotValues, warped, yOf } from '../src/plot'
 
 const defaults: PlotValues = {
   predelay: 0, decayTime: 2, damping: 18000, dampingMax: 20000, modulationDepth: 0.5, modulationRate: 1,
   early: 1, size: 1, spread: 0.5, balance: 1,
   heads: 0, repeatRate: 0.5, intensity: 0.3, echoLevel: 0.5, springLevel: 0.3, bass: 0, treble: 0,
   warp: 0, shift: 0, refresh: 1, pitch: 48, structure: 0.28, brightness: 0.5, position: 0.3,
-  ambientDecay: 12, bloom: 0.8, shimmer: 0.25, hold: false,
+  ambientDecay: 12, bloom: 0.8, shimmer: 0.25, hold: false, playOver: false,
+  expanseDecay: 20, expanseDelay: 0.6, expanseWarp: 0.6, density: 0.8,
 }
 
 /** The last point of a path, as numbers. */
@@ -195,6 +196,33 @@ describe('the ambient mode', () => {
     expect(p.end).toBe(Infinity)
     expect(heights(p.line).at(-1)).toBeCloseTo(yOf(0), 1)
     expect(p.dashed).toBe('')
+  })
+})
+
+describe('Expanse', () => {
+  test('at Warp 0 there is one echo every Delay, falling evenly, at every Density', () => {
+    for (const density of [0, 0.5, 1]) {
+      const v = { ...defaults, expanseWarp: 0, density, expanseDecay: 6 }
+      const heard = expanseEchoes(v).flatMap((level, n) => (level > 1e-6 ? [{ n, db: 20 * Math.log10(level) }] : []))
+      expect(heard.map(({ n }) => n)).toEqual([60, 120, 180, 240])
+      heard.forEach(({ db }, k) => { expect(db).toBeCloseTo(-6 * (k + 1), 6) })
+      expect(count(plot('expanse', v).stems)).toBe(4)
+    }
+  })
+
+  test('Warp and Density multiply the echoes', () => {
+    const stems = (density: number, expanseWarp: number) => count(plot('expanse', { ...defaults, density, expanseWarp }).stems)
+    expect(stems(0, 1)).toBe(4)
+    expect(stems(0.2, 0.6)).toBeGreaterThan(8)
+    expect(stems(1, 0.6)).toBeGreaterThan(stems(0.2, 0.6))
+    expect(plot('expanse', defaults).stems).not.toContain('NaN')
+    expect(plot('expanse', { ...defaults, predelay: 100 }).end).toBeCloseTo(20.1, 9)
+  })
+
+  test('the caption reads its units together, or each on its own', () => {
+    expect(caption('expanse', { ...defaults, density: 0 })).toBe('An echo every 600 ms, fading over 20.0 s')
+    expect(caption('expanse', defaults)).toBe('Echoes at 296 to 600 ms, gone in 20.0 s')
+    expect(caption('expanse', { ...defaults, expanseDelay: 1.5 })).toBe('Echoes at 740 ms to 1.50 s, gone in 20.0 s')
   })
 })
 

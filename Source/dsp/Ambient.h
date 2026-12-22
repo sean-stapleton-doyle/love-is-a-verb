@@ -22,6 +22,10 @@
 //
 // Left enters by the even lines and right by the odd, and each comes out
 // louder on its own side; the matrix mixes them from the second pass on.
+//
+// Hold with Play over (docs/expanse.md, "Play over") turns one step of the
+// matrix to 0 degrees, which splits the tank into two halves of eight lines:
+// one holds, and the other goes on hearing, climbing and fading.
 
 namespace liv::dsp
 {
@@ -78,6 +82,7 @@ namespace liv::dsp
         double size = 1.0;                      // 0.5..1.5
         float width = 1.0f;                     // 0..1
         bool hold = false;
+        bool playOver = false;                  // while held, half the tank stays live
     };
 
     class AmbientReverb
@@ -176,6 +181,7 @@ namespace liv::dsp
             target.drift = unit (s.drift);
             target.width = unit (s.width);
             target.hold = s.hold ? 1.0 : 0.0;
+            target.split = s.hold && s.playOver ? 1.0 : 0.0;
             size = std::clamp (s.size, ambientLimits::smallestSize, ambientLimits::largestSize);
 
             const auto up = s.interval == Interval::octaveDown ? -12.0 : 12.0;
@@ -193,6 +199,7 @@ namespace liv::dsp
 
             // The input closes for Hold on both sides of the bloom: nothing
             // new gets in, and what was played over a hold isn't heard after.
+            // With Play over it closes for the held half only.
             const auto gate = at (values.input, next.input);
             const auto open = at (values.open, next.open);
             std::array<float, 2> in { left, right };
@@ -204,6 +211,7 @@ namespace liv::dsp
 
             std::array<float, fdnLines> v {};
             auto outLeft = 0.0f, outRight = 0.0f;
+            const auto makeUp = at (values.makeUp, next.makeUp);
             for (std::size_t i = 0; i < fdnLines; ++i)
             {
                 const auto position = positions[i] + static_cast<double> (t) * (nextPositions[i] - positions[i]);
@@ -211,22 +219,26 @@ namespace liv::dsp
                 const auto pole = at (values.pole[i], next.pole[i]);
                 states[i] = x + pole * (states[i] - x);
                 v[i] = at (values.gain[i], next.gain[i]) * states[i];
-                outLeft += leftTaps[i] * v[i];
-                outRight += rightTaps[i] * v[i];
+                const auto heard = inLiveHalf (i) ? v[i] : makeUp * v[i];
+                outLeft += leftTaps[i] * heard;
+                outRight += rightTaps[i] * heard;
             }
 
-            hadamard (v);
-            shimmer (v, at (values.stay, next.stay), at (values.climb, next.climb));
+            const std::array shares { at (values.heldShare, next.heldShare), at (values.liveShare, next.liveShare) };
+            turningMatrix (v, { Turn {}, { at (values.apart.cosine, next.apart.cosine), at (values.apart.sine, next.apart.sine) }, Turn {}, Turn {} });
+            shimmer (v, at (values.stay, next.stay), at (values.climb, next.climb), shares);
 
             auto peak = 0.0f;
             for (std::size_t i = 0; i < fdnLines; ++i)
             {
-                v[i] += inputSigns[i] * in[i % 2];
+                v[i] += shares[inLiveHalf (i)] * inputSigns[i] * in[i % 2];
                 peak = std::max (peak, std::abs (v[i]));
             }
+            // What is played over a hold can't press the held half down.
             const auto limited = limiter.gainFor (peak);
+            const auto limitedHeld = 1.0f + at (values.joined, next.joined) * (limited - 1.0f);
             for (std::size_t i = 0; i < fdnLines; ++i)
-                lines[i].write (limited * v[i]);
+                lines[i].write ((inLiveHalf (i) ? limited : limitedHeld) * v[i]);
 
             const auto same = desc.outputScale * at (values.same, next.same);
             const auto cross = desc.outputScale * at (values.cross, next.cross);
@@ -243,7 +255,7 @@ namespace liv::dsp
         // The settings as they move: times and frequencies as logarithms.
         struct Moving
         {
-            double decay = 0.0, tone = 0.0, lowCut = 0.0, shimmer = 0.0, drift = 0.0, width = 0.0, hold = 0.0;
+            double decay = 0.0, tone = 0.0, lowCut = 0.0, shimmer = 0.0, drift = 0.0, width = 0.0, hold = 0.0, split = 0.0;
         };
 
         // What the samples use, at one tick.
@@ -251,7 +263,15 @@ namespace liv::dsp
         {
             std::array<float, fdnLines> gain {}, pole {};
             float input = 0.0f, open = 1.0f, stay = 1.0f, climb = 0.0f, same = 1.0f, cross = 0.0f;
+            Turn apart;                                // the step that splits the tank
+            float heldShare = 1.0f, liveShare = 1.0f;  // of the input and of Shimmer; the squares add to 2
+            float makeUp = 1.0f;                       // the held half has half of the sound
+            float joined = 1.0f;                       // 1 one tank .. 0 two halves
         };
+
+        // The halves differ in bit 1 of a line's number: each has left and
+        // right lines, and lengths from the whole spread.
+        static constexpr std::size_t inLiveHalf (std::size_t i) { return (i >> 1) & 1; }
 
         static constexpr auto inputSigns = hadamardRow<fdnLines> (2);
         static constexpr auto shimmerSigns = hadamardRow<fdnLines> (6);
@@ -276,7 +296,9 @@ namespace liv::dsp
             towards (now.shimmer, target.shimmer);
             towards (now.drift, target.drift);
             towards (now.width, target.width);
-            now.hold = now.hold < target.hold ? std::min (target.hold, now.hold + holdStep) : std::max (target.hold, now.hold - holdStep);
+            const auto step = [this] (double& x, double to) { x = x < to ? std::min (to, x + holdStep) : std::max (to, x - holdStep); };
+            step (now.hold, target.hold);
+            step (now.split, target.split);
 
             for (std::size_t i = 0; i < fdnLines; ++i)
             {
@@ -295,13 +317,15 @@ namespace liv::dsp
         {
             const units::Seconds decay { std::exp (m.decay) };
             const units::Hertz tone { std::exp (m.tone) };
-            const auto free = 1.0 - m.hold;
+            const auto held = 1.0 - m.hold;                    // how free the held half is
+            const auto free = 1.0 - m.hold * (1.0 - m.split);  // and the live half, or the whole tank without Play over
 
             for (std::size_t i = 0; i < fdnLines; ++i)
             {
                 const auto gain = decayGainForLoop (units::Seconds { lengths[i] / sampleRate }, decay);
-                next.gain[i] = static_cast<float> (1.0 - free * (1.0 - static_cast<double> (gain)));
-                next.pole[i] = static_cast<float> (free * absorptionPole (gain, tone, sampleRate, units::Hertz { 19999.0 }));
+                const auto own = inLiveHalf (i) ? free : held;
+                next.gain[i] = static_cast<float> (1.0 - own * (1.0 - static_cast<double> (gain)));
+                next.pole[i] = static_cast<float> (own * absorptionPole (gain, tone, sampleRate, units::Hertz { 19999.0 }));
             }
 
             // A steady sound builds up more in a longer tail. The input makes
@@ -314,6 +338,13 @@ namespace liv::dsp
             next.same = static_cast<float> (0.5 * (1.0 + m.width));
             next.cross = static_cast<float> (0.5 * (1.0 - m.width));
 
+            const auto splitAngle = (1.0 - m.split) * 0.25 * std::numbers::pi;
+            next.apart = Turn::at (splitAngle);
+            next.heldShare = static_cast<float> (std::numbers::sqrt2 * std::sin (splitAngle));
+            next.liveShare = static_cast<float> (std::numbers::sqrt2 * std::cos (splitAngle));
+            next.makeUp = static_cast<float> (1.0 + m.split * (std::numbers::sqrt2 - 1.0));
+            next.joined = static_cast<float> (1.0 - m.split);
+
             // Off is 20 Hz, not nothing: DC would pile up in a long tail.
             const auto highpass = biquad::highpass (units::Hertz { std::exp (m.lowCut) }, sampleRate);
             for (auto& f : cut)
@@ -323,12 +354,12 @@ namespace liv::dsp
         // Two of the tank's 16 directions, one on each side's lines, turn
         // towards their own shifted copies. What climbs is taken from what
         // stays (docs/ambient.md, "Shimmer").
-        void shimmer (std::array<float, fdnLines>& v, float stay, float climb)
+        void shimmer (std::array<float, fdnLines>& v, float stay, float climb, const std::array<float, 2>& shares)
         {
             constexpr auto unit = 0.35355339f;   // 1 / sqrt (8 lines a side)
             std::array<float, 2> p {};
             for (std::size_t i = 0; i < fdnLines; ++i)
-                p[i % 2] += unit * shimmerSigns[i] * v[i];
+                p[i % 2] += unit * shares[inLiveHalf (i)] * shimmerSigns[i] * v[i];
 
             for (std::size_t side = 0; side < 2; ++side)
             {
@@ -337,7 +368,7 @@ namespace liv::dsp
                 p[side] = unit * (stay * p[side] + climb * high - p[side]);
             }
             for (std::size_t i = 0; i < fdnLines; ++i)
-                v[i] += shimmerSigns[i] * p[i % 2];
+                v[i] += shares[inLiveHalf (i)] * shimmerSigns[i] * p[i % 2];
         }
 
         AmbientDescription desc;

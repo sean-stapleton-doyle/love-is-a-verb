@@ -90,6 +90,8 @@ v ← v + u · (cos θ · p + sin θ · shift (p) − p),   θ = Shimmer · 90°
 
 A button in the reverb's heading. Over 50 ms the lines' gains go to 1, Tone and Shimmer switch off and the input closes, on both sides of the bloom, so what is played over a hold isn't heard after it either. Drift carries on, so the held sound keeps moving. Off again, the tail falls at Decay.
 
+That is Hold with **Play over** off. With it on, the default, only half of the tank holds and the other half stays live: see [expanse.md](expanse.md), "Play over".
+
 ## Parameters
 
 | Parameter | ID | Range | Default | Shown |
@@ -104,7 +106,7 @@ A button in the reverb's heading. Over 50 ms the lines' gains go to 1, Tone and 
 | Drift | `ambientDrift` (new) | 0 to 1 | 0.5 | % |
 | Hold | `ambientHold` (new) | off, on | off | button |
 
-That makes 55 + 8 = 63 parameters. Predelay, Size and Width are the shared ones.
+That made 55 + 8 = 63 parameters; Play over came later ([expanse.md](expanse.md), "Parameters"). Predelay, Size and Width are the shared ones.
 
 The tail length is Predelay + Bloom + Decay, and infinite while Hold is on.
 
@@ -119,7 +121,7 @@ The tail length is Predelay + Bloom + Decay, and infinite while Hold is on.
 | Graph | the level rising over Bloom and falling over Decay, filled; dashed, the shifted part growing under it |
 | Caption | "Swells for 0.80 s, then fades over 12.0 s", or "Held: nothing new gets in" |
 
-Hold sits beside the Mode menu and shows in this mode only.
+Hold and Play over sit beside the Mode menu and show in this mode only. Held with Play over on, the caption reads "Held: play over it".
 
 ## Tests
 

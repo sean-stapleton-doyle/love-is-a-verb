@@ -45,6 +45,43 @@ namespace liv::dsp
             x *= scale;
     }
 
+    // One step of the matrix below: how two lines whose numbers differ in one
+    // bit mix, as (cos, sin; sin, -cos). 0 degrees keeps them apart, 45 mixes
+    // them fully, as the Hadamard matrix does.
+    struct Turn
+    {
+        float cosine = std::numbers::sqrt2_v<float> / 2.0f, sine = std::numbers::sqrt2_v<float> / 2.0f;
+
+        static Turn at (double radians) { return { static_cast<float> (std::cos (radians)), static_cast<float> (std::sin (radians)) }; }
+    };
+
+    // One step, for the lines whose numbers differ by `Half`, a power of 2.
+    template <std::size_t Half, std::size_t N>
+    void turn (std::array<float, N>& v, Turn t)
+    {
+        static_assert (Half > 0 && (Half & (Half - 1)) == 0 && Half < N && N % (2 * Half) == 0);
+        for (std::size_t start = 0; start < N; start += 2 * Half)
+            for (std::size_t i = start; i < start + Half; ++i)
+            {
+                const auto a = v[i], b = v[i + Half];
+                v[i] = t.cosine * a + t.sine * b;
+                v[i + Half] = t.sine * a - t.cosine * b;
+            }
+    }
+
+    // The Hadamard matrix with an angle for each step (docs/expanse.md, "The
+    // turning matrix"): turns[k] mixes the lines whose numbers differ in bit
+    // k. It keeps energy at any angles, so they can move while it runs. With
+    // every step at 45 degrees it is `hadamard`. After Coppola, "Fast
+    // Parametric Matrices for Lossless Feedback Delay Networks" (DAFx 2026).
+    inline void turningMatrix (std::array<float, 16>& v, const std::array<Turn, 4>& turns)
+    {
+        turn<1> (v, turns[0]);
+        turn<2> (v, turns[1]);
+        turn<4> (v, turns[2]);
+        turn<8> (v, turns[3]);
+    }
+
     // Entry (row, column) of the unscaled Hadamard matrix: +1 or -1.
     constexpr float hadamardSign (std::size_t row, std::size_t column)
     {

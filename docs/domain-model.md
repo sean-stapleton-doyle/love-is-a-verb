@@ -129,6 +129,18 @@ From [ambient.md](ambient.md).
 | Interval | How far Shimmer shifts | semitones | — |
 | Drift | How far and how fast the delay lines wander | 0 to 1 | modulation, chorus |
 | Hold | The tank loses nothing and hears nothing | — | freeze, infinite |
+| Play over | While held, half the tank stays live | on or off | selective freeze |
+
+### Expanse
+
+From [expanse.md](expanse.md).
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Delay | The longest line's length, and the time between clean echoes | s | delay time |
+| Warp | How far the other lines are shortened from Delay | 0 to 1 | — |
+| Density | How much the lines feed each other | 0 to 1 | diffusion, mixing |
+| Turn | The angle of one 2 × 2 step of the matrix: 0° keeps two groups of lines apart, 45° mixes them fully | degrees | kernel angle |
 
 ### Tape echo
 
@@ -407,6 +419,7 @@ To show the model is not plate-specific, these must be expressible without chang
 - A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth mode, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
 - A phase vocoder and a bank of resonators: the sixth and seventh modes, `SpectralReverb` and `Resonator`, each a description and a processor with the same functions as the others. They have no loops or tanks, so they too are outside those types: see [clouds-rings-beads.md](clouds-rings-beads.md).
 - An ambient reverb: the FDN's matrix and absorption filters round longer, drifting lines, with a swell before the tank and a pitch shifter inside its loop. Built as the eighth mode, `AmbientReverb`: see [ambient.md](ambient.md).
+- A network of delays of up to 2 s whose matrix can be turned from separate lines to the full Hadamard mix. Built as the ninth mode, `ExpanseReverb`: see [expanse.md](expanse.md).
 
 ## Done means
 

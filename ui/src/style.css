@@ -24,6 +24,7 @@
 [data-mode='spectral'] { --ground: #ffa6dc; --c0: #b98aff; --c1: #ffd84d; --c2: #3ddc97; --c3: #5ea8ff; --c4: #ff9147; }
 [data-mode='resonator'] { --ground: #c6ec6a; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #b98aff; --c4: #ff9147; }
 [data-mode='ambient'] { --ground: #8de8f2; --c0: #ff6b9a; --c1: #ffd84d; --c2: #b98aff; --c3: #3ddc97; --c4: #ff9147; }
+[data-mode='expanse'] { --ground: #ffbe6b; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #3ddc97; --c4: #b98aff; }
 
 html,
 body {

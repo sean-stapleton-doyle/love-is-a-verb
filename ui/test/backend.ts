@@ -17,8 +17,8 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 7, skew: 1, interval: 1, def: 0, label: '',
-    choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient'] },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 8, skew: 1, interval: 1, def: 0, label: '',
+    choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient', 'Expanse'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
@@ -79,6 +79,14 @@ export const parameters: ParameterInfo[] = [
   { id: 'ambientLowCut', name: 'Ambient low cut', kind: 'slider', min: 20, max: 500, skew: skewFor(20, 500, 120), interval: 1, def: 100, label: 'Hz' },
   { id: 'ambientDrift', name: 'Ambient drift', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
   { id: 'ambientHold', name: 'Ambient hold', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
+  { id: 'ambientPlayOver', name: 'Ambient play over', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 1, label: '' },
+  { id: 'expanseDecay', name: 'Expanse decay', kind: 'slider', min: 1, max: 120, skew: skewFor(1, 120, 15), interval: 0.1, def: 20, label: 's' },
+  { id: 'expanseDelay', name: 'Expanse delay', kind: 'slider', min: 0.05, max: 2, skew: skewFor(0.05, 2, 0.5), interval: 0.001, def: 0.6, label: 's' },
+  { id: 'expanseWarp', name: 'Expanse warp', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.6, label: '' },
+  { id: 'expanseDensity', name: 'Expanse density', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.8, label: '' },
+  { id: 'expanseDrift', name: 'Expanse drift', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.4, label: '' },
+  { id: 'expanseTone', name: 'Expanse tone', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 6000, label: 'Hz' },
+  { id: 'expanseLowCut', name: 'Expanse low cut', kind: 'slider', min: 20, max: 500, skew: skewFor(20, 500, 120), interval: 1, def: 100, label: 'Hz' },
   {
     id: 'tapeHeads', name: 'Heads', kind: 'choice', min: 0, max: 6, skew: 1, interval: 1, def: 0, label: '',
     choices: ['1', '2', '3', '1+2', '2+3', '1+3', '1+2+3'],

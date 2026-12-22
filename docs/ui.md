@@ -32,6 +32,7 @@ laid out this way.
 | Spectral | `#FFA6DC` | `#B98AFF` `#FFD84D` `#3DDC97` `#5EA8FF` `#FF9147` |
 | Resonator | `#C6EC6A` | `#5EA8FF` `#FF6B9A` `#FFD84D` `#B98AFF` `#FF9147` |
 | Ambient | `#8DE8F2` | `#FF6B9A` `#FFD84D` `#B98AFF` `#3DDC97` `#FF9147` |
+| Expanse | `#FFBE6B` | `#5EA8FF` `#FF6B9A` `#FFD84D` `#3DDC97` `#B98AFF` |
 
 The grains' band has colours of its own, on ink, with the mode's ground as the cards' shadow.
 
@@ -62,8 +63,9 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Spectral | Smear | Spectrum (Warp, Shift) · Blur (Phase, Refresh) · Tail (Damping, Width) |
 | Resonator | Decay | Tuning (Pitch, Structure) · Tone (Brightness, Position) · Stereo (Width) |
 | Ambient | Decay | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut) · Space (Drift, Width) |
+| Expanse | Decay | Echo (Delay, Warp) · Spread (Density) · Tail (Tone, Low cut) · Space (Drift, Width) |
 
-- "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold button sits beside the Mode menu, in this mode only (docs/ambient.md, "Parameters").
+- "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold and Play over buttons sit beside the Mode menu, in this mode only (docs/ambient.md, "Parameters"; docs/expanse.md, "Play over"). Expanse's Decay is its own too, `expanseDecay`.
 - A card of three or four controls is twice as wide and carries the class `two`, which gives it two columns.
 - "Wow" is Wow and flutter, whose full name doesn't fit its card; its `aria-label` is the full name.
 - The tape echo has no Decay: its big knob is `repeatRate`, which reads as head 1's delay, 177 ms at 0 to 69 ms at 1 (docs/tape-echo.md, "Speeds and heads"). The Decay knob hides in this mode.
@@ -104,7 +106,8 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Tape echo | the first 2 s of the echo train: a stem for each repeat, at Echo × its level, from a 1 ms simulation of the loop; the springs as a faint fill from Spring's level, falling 60 dB over 2 s | "Heads 1+3 · each repeat −6.9 dB" (20 log₁₀ of the gain per pass), "Heads 1 · one repeat each" at Intensity 0, or "Past the threshold: the loop sustains itself" |
 | Spectral | 24 bars falling from left to right, each moved to where Warp and Shift take it | "Every bin fades on its own · 85 ms behind", or "Held: nothing new gets in" at Refresh 0 |
 | Resonator | a stem for each partial below 20 kHz, on a log frequency axis from 20 Hz, as high as Position and Brightness make it | "64 partials on C3", with the count and note as they are |
-| Ambient | the level rising over Bloom, with the cube of the time, and falling over Decay, filled; dashed, the part Shimmer has moved | "Swells for 0.80 s, then fades over 12.0 s", "Starts at once, then fades over 12.0 s" at Bloom 0, or "Held: nothing new gets in" |
+| Ambient | the level rising over Bloom, with the cube of the time, and falling over Decay, filled; dashed, the part Shimmer has moved | "Swells for 0.80 s, then fades over 12.0 s", "Starts at once, then fades over 12.0 s" at Bloom 0; held, "Held: play over it", or "Held: nothing new gets in" with Play over off |
+| Expanse | a click's first echoes over four Delays, as stems, from a small copy of the network; over them, the line of the decay | "An echo every 600 ms, fading over 20.0 s" at Warp or Density 0, otherwise "Echoes at 296 to 600 ms, gone in 20.0 s" |
 
 Gerzon's numbers in the page:
 
@@ -142,6 +145,7 @@ Page (Vitest), with the stand-in backend:
   - Gerzon's floor is 3.79 s at Balance 0, 0.92 s at 0.5 and none at 1 (Size 1), and 1.385 s at Balance 0.5 and Size 1.5;
   - the tape echo's head delays run from 177 to 69 ms; one head's repeats fall by the gain per pass; the springs draw only when Spring is up; the tail ends after 60 dB of the longest head's repeats, and is infinite past the threshold;
   - Spectral draws 24 bars, fewer once Shift moves some past the top; the resonator a stem for each partial below 20 kHz;
+  - Expanse has one even echo a Delay at Warp 0, whatever the Density, and more stems as Warp and Density rise;
   - Ambient rises to the top at Predelay + Bloom and ends a Decay later; the dashed part is gone at Shimmer 0; held, it stays at the top;
   - each caption case reads as the table says.
 - `panel.ts`: the zoom for a window of 2080 × 1512 is 2, of 520 × 756 is 0.5, of 1040 × 896 with the test player is 1.

@@ -44,6 +44,13 @@ export interface PlotValues {
   bloom: number
   shimmer: number
   hold: boolean
+  /** While held, half the tank stays live (docs/expanse.md, "Play over"). */
+  playOver: boolean
+  /** Expanse's: Decay and Delay in seconds, the rest 0 to 1. */
+  expanseDecay: number
+  expanseDelay: number
+  expanseWarp: number
+  density: number
 }
 
 /** SVG path data for each part of the graph; an empty string draws nothing. */
@@ -66,6 +73,7 @@ export const plotParameters = [
   'repeatRate', 'intensity', 'echoLevel', 'springLevel', 'bass', 'treble',
   'spectralWarp', 'spectralShift', 'spectralRefresh', 'resonatorPitch', 'resonatorStructure', 'resonatorBrightness', 'resonatorPosition',
   'ambientDecay', 'ambientBloom', 'ambientShimmer',
+  'expanseDecay', 'expanseDelay', 'expanseWarp', 'expanseDensity',
 ] as const
 
 // The tape echo, as in tapeEcho (Source/modes/TapeEchoes.h) and headChoices
@@ -248,6 +256,75 @@ export function climbed(shimmer: number, size: number, time: number): number {
   return 1 - (1 - eachPass) ** (Math.max(0, time) / (0.135 * size))
 }
 
+// Expanse's lines at Warp 1, as shares of Delay, and how much its output
+// listens across: expanseWide in Source/modes/Expanses.h.
+const expanseRatios = [
+  [1, 0.8713, 0.7391, 0.6317, 0.5279, 0.4457, 0.3691, 0.3083],
+  [1, 0.9287, 0.8039, 0.6833, 0.5741, 0.4871, 0.4073, 0.3347],
+] as const
+const expanseAcross = 2.5
+/** The graph shows this many Delays of Expanse, in steps of a 60th of one. */
+const expanseDelays = 4
+const expanseSteps = 60
+
+const sign = (row: number, column: number) => {
+  let bits = row & column
+  let ones = 0
+  for (; bits; bits >>= 1) ones += bits & 1
+  return ones % 2 ? -1 : 1
+}
+
+/**
+ * The level of Expanse's echoes of a click, step by step, the louder side of
+ * the two: a small copy of the network in Source/dsp/Expanse.h, without its
+ * smear, drift and colour.
+ */
+export function expanseEchoes(v: PlotValues): number[] {
+  const angle = (v.density * Math.PI) / 4
+  const [c, s] = [Math.cos(angle), Math.sin(angle)]
+  const lines = [0, 1].flatMap((side) => {
+    const still = [...Array(8).keys()].map((j) =>
+      [1, 2, 4].reduce((share, bit) => share * (j & bit ? Math.sin(angle / 2) : Math.cos(angle / 2)), 1))
+    const raw = still.map((_, j) => sign(side ? 5 : 3, j))
+    const along = raw.reduce((sum, x, j) => sum + x * (still[j] ?? 0), 0)
+    const other = raw.map((x, j) => x - along * (still[j] ?? 0))
+    const across = (expanseAcross * Math.sin(2 * angle)) / Math.hypot(...other)
+    return still.map((share, j) => {
+      const ratio = (expanseRatios[side]?.[j] ?? 1) ** v.expanseWarp
+      return {
+        side, j, enter: share, hear: share + across * (other[j] ?? 0),
+        length: Math.round(ratio * expanseSteps),
+        gain: 10 ** ((-3 * ratio * v.expanseDelay) / v.expanseDecay),
+        buffer: new Float64Array(expanseDelays * expanseSteps + 1),
+      }
+    })
+  })
+
+  const out: number[] = []
+  for (let n = 0; n <= expanseDelays * expanseSteps; n++) {
+    const heard = [0, 0]
+    const x = lines.map((line) => {
+      const y = n >= line.length ? line.gain * (line.buffer[n - line.length] ?? 0) : 0
+      heard[line.side] = (heard[line.side] ?? 0) + line.hear * y
+      return y
+    })
+    for (const bit of [1, 2, 4])
+      for (let i = 0; i < 16; i++)
+        if (!(i & bit)) {
+          const [a, b] = [x[i] ?? 0, x[i | bit] ?? 0]
+          x[i] = c * a + s * b
+          x[i | bit] = s * a - c * b
+        }
+    // The sides swap, and the click comes in.
+    for (const line of lines) line.buffer[n] = (x[(1 - line.side) * 8 + line.j] ?? 0) + (n === 0 ? line.enter : 0)
+    out.push(Math.max(Math.abs(heard[0] ?? 0), Math.abs(heard[1] ?? 0)))
+  }
+  return out
+}
+
+/** A span of time as the captions read it: "600 ms", "1.20 s". */
+const span = (time: number) => (time < 0.9995 ? `${String(Math.round(time * 1000))} ms` : seconds(time))
+
 /** The graph's paths for a mode. */
 export function plot(mode: string, v: PlotValues): PlotPaths {
   const p: PlotPaths = { grid: '', fill: '', cells: '', stems: '', dashed: '', line: '', dial: '', dialBase: '', end: 0 }
@@ -381,6 +458,23 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     if (v.shimmer > 0 && !v.hold)
       p.dashed = curve((time) => Math.max(-60, level(time) + 10 * Math.log10(Math.max(1e-6, climbed(v.shimmer, v.size, time - pd)))), pd, until, left, right, longest).d
     p.end = v.hold ? Infinity : until
+  } else if (mode === 'expanse') {
+    // The first echoes of a click, a stem each, under the line of the decay.
+    const window = pd + expanseDelays * v.expanseDelay
+    const xOf = (time: number) => left + (time / window) * (right - left)
+    const echoes = expanseEchoes(v)
+    p.stems = echoes
+      .map((_, n) => {
+        // Three steps a stem, so that a wash still shows its echoes.
+        const level = n % 3 ? 0 : Math.max(...echoes.slice(n, n + 3))
+        const db = 20 * Math.log10(Math.max(1e-6, level))
+        return db > -50 ? `M${fixed(xOf(pd + (n / expanseSteps) * v.expanseDelay))} ${String(bottom)} V${fixed(yOf(db))}` : ''
+      })
+      .filter((d) => d !== '')
+      .join(' ')
+    p.line = curve((time) => (-60 * (time - pd)) / v.expanseDecay, pd, window, left, right, window).d
+    p.grid = gridLines(left, right)
+    p.end = pd + v.expanseDecay
   } else {
     // The plate: its decay, with a wobble for the tank's modulation that fades with the tail.
     const wobble = (time: number) =>
@@ -421,9 +515,16 @@ export function caption(mode: string, v: PlotValues): string {
     return `${String(count)} partial${count === 1 ? '' : 's'} on ${noteName(v.pitch)}`
   }
   if (mode === 'ambient') {
-    if (v.hold) return 'Held: nothing new gets in'
+    if (v.hold) return v.playOver ? 'Held: play over it' : 'Held: nothing new gets in'
     const swells = v.bloom < 0.005 ? 'Starts at once' : `Swells for ${seconds(v.bloom)}`
     return `${swells}, then fades over ${seconds(v.ambientDecay)}`
+  }
+  if (mode === 'expanse') {
+    if (v.expanseWarp < 0.005 || v.density < 0.005) return `An echo every ${span(v.expanseDelay)}, fading over ${seconds(v.expanseDecay)}`
+    const from = span(v.expanseDelay * (expanseRatios[0][7] ** v.expanseWarp))
+    const to = span(v.expanseDelay)
+    const start = from.endsWith(' ms') === to.endsWith(' ms') ? from.replace(/ m?s$/, '') : from
+    return `Echoes at ${start} to ${to}, gone in ${seconds(v.expanseDecay)}`
   }
   return 'The wobble is the tank’s modulation'
 }
@@ -437,6 +538,7 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
   const states = Object.fromEntries(plotParameters.map((id) => [id, getSliderState(id)]))
   const heads = getComboBoxState('tapeHeads')
   const hold = getToggleState('ambientHold')
+  const playOver = getToggleState('ambientPlayOver')
   const values = (): PlotValues => {
     const value = (id: (typeof plotParameters)[number]) => states[id]?.getScaledValue() ?? 0
     return {
@@ -449,7 +551,9 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
       pitch: value('resonatorPitch'), structure: value('resonatorStructure'),
       brightness: value('resonatorBrightness'), position: value('resonatorPosition'),
       ambientDecay: value('ambientDecay'), bloom: value('ambientBloom'), shimmer: value('ambientShimmer'),
-      hold: hold.getValue(),
+      hold: hold.getValue(), playOver: playOver.getValue(),
+      expanseDecay: value('expanseDecay'), expanseDelay: value('expanseDelay'),
+      expanseWarp: value('expanseWarp'), density: value('expanseDensity'),
     }
   }
 
@@ -464,7 +568,7 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
     text.textContent = caption(mode(), v)
   }
 
-  for (const state of [...Object.values(states), heads, hold]) {
+  for (const state of [...Object.values(states), heads, hold, playOver]) {
     state.valueChangedEvent.addListener(draw)
     state.propertiesChangedEvent.addListener(draw)
   }

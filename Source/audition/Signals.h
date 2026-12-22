@@ -23,9 +23,10 @@ namespace liv::audition
         noiseBurst,
         drums,
         pluck,
+        electricPiano,
     };
 
-    inline constexpr std::array<Signal, 4> allSignals { Signal::click, Signal::noiseBurst, Signal::drums, Signal::pluck };
+    inline constexpr std::array<Signal, 5> allSignals { Signal::click, Signal::noiseBurst, Signal::drums, Signal::pluck, Signal::electricPiano };
 
     // -6 dBFS.
     inline const float signalPeak = static_cast<float> (std::pow (10.0, -6.0 / 20.0));
@@ -38,6 +39,7 @@ namespace liv::audition
             case Signal::noiseBurst: return "Noise burst";
             case Signal::drums:      return "Drums";
             case Signal::pluck:      return "Pluck";
+            case Signal::electricPiano: return "Electric piano";
         }
         return {};
     }
@@ -51,6 +53,7 @@ namespace liv::audition
             case Signal::noiseBurst: return 0.05;
             case Signal::drums:      return 2.4;   // one bar of 4/4 at 100 BPM
             case Signal::pluck:      return 2.4;
+            case Signal::electricPiano: return 4.0;
         }
         return 0.0;
     }
@@ -209,6 +212,37 @@ namespace liv::audition
             fadeEnds (x, rate, 0.001, 0.02);
             return x;
         }
+
+        // One note of a tine piano. The tine is a sine bent by itself, as its
+        // pickup bends it: bright when struck, nearly plain as it rings. The
+        // strike adds a short, high "ting" that is out of tune with the note.
+        inline void addTine (std::vector<float>& x, std::size_t start, double frequency, double rate)
+        {
+            const auto high = std::min (1.0, 220.0 / frequency);   // higher notes are plainer and die sooner
+            for (std::size_t i = start; i < x.size(); ++i)
+            {
+                const auto t = static_cast<double> (i - start) / rate;
+                const auto angle = twoPi * frequency * t;
+                const auto bend = high * (0.25 + 0.9 * decay (t, 1.8));
+                const auto tine = std::sin (angle + bend * std::sin (angle)) * decay (t, 5.0 + 4.0 * high);
+                const auto ting = 0.12 * std::sin (6.27 * angle) * decay (t, 0.35);
+                x[i] += static_cast<float> ((tine + ting) * std::min (1.0, t / 0.003));
+            }
+        }
+
+        inline std::vector<float> electricPiano (double rate)
+        {
+            std::vector<float> x (samplesFor (lengthOf (Signal::electricPiano), rate));
+
+            // C3, G3, B3, D4, E4: a C major ninth, rolled a little, held for
+            // 3.4 s and let go.
+            constexpr std::array frequencies { 130.81, 196.0, 246.94, 293.66, 329.63 };
+            for (std::size_t note = 0; note < frequencies.size(); ++note)
+                addTine (x, samplesFor (static_cast<double> (note) * 0.014, rate), frequencies[note], rate);
+
+            fadeEnds (x, rate, 0.001, 0.6);
+            return x;
+        }
     }
 
     // The signal at the given rate, ready for the player.
@@ -222,6 +256,7 @@ namespace liv::audition
             case Signal::noiseBurst: x = detail::noiseBurst (rate); break;
             case Signal::drums:      x = detail::drums (rate); break;
             case Signal::pluck:      x = detail::pluck (rate); break;
+            case Signal::electricPiano: x = detail::electricPiano (rate); break;
         }
 
         detail::normalise (x);

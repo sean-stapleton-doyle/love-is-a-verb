@@ -3,6 +3,7 @@
 #include "../Source/editor/AuditionBindings.h"
 #include "../Source/audition/Player.h"
 #include "../Source/audition/Signals.h"
+#include "Signals.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -78,6 +79,23 @@ public:
             const auto pluck = makeSignal (Signal::pluck, 48000.0);
             expect (drums.left != pluck.left);
             expect (noise.length() < drums.length());
+        }
+
+        beginTest ("The electric piano holds its five notes for 3 s, without DC, and lets go");
+        for (const auto rate : { 44100.0, 48000.0, 96000.0 })
+        {
+            const auto x = makeSignal (Signal::electricPiano, rate).left;
+            for (const auto note : { 130.81, 196.0, 246.94, 293.66, 329.63 })
+                expectGreaterThan (liv::testing::toneAt (x, note, 2.0, 3.0, rate), 0.01, juce::String (note) + " Hz");
+            expectLessThan (liv::testing::toneAt (x, 277.18, 2.0, 3.0, rate), 0.001, "and no C sharp");
+
+            const auto early = liv::testing::level (x, 0.1, 0.6, rate), late = liv::testing::level (x, 2.8, 3.3, rate);
+            expectGreaterThan (late, 0.1 * early, "it sustains");
+            expectLessThan (liv::testing::level (x, 3.95, 4.0, rate), 0.05 * late);
+            auto sum = 0.0;
+            for (const auto v : x)
+                sum += static_cast<double> (v);
+            expectLessThan (std::abs (sum / static_cast<double> (x.size())), 1.0e-3);
         }
 
         beginTest ("The pluck carries energy through to its last beat");
@@ -502,7 +520,7 @@ public:
             Audition audition (player, { {}, false, {} });
             expect (audition.waitUntilIdle());
             expect (player.source() == nullptr);
-            expectEquals (audition.sources().size(), size_t { 4 });
+            expectEquals (audition.sources().size(), allSignals.size());
         }
 
         beginTest ("Sources are made at the device's rate, and remade when it changes");
@@ -960,7 +978,7 @@ public:
         {
             const auto result = call (p, "auditionSources");
             expect (static_cast<bool> (result["ok"]));
-            expectEquals (result["sources"].size(), 4);
+            expectEquals (result["sources"].size(), 5);
             expectEquals (result["sources"][2]["id"].toString(), juce::String ("drums"));
             expectEquals (result["sources"][2]["name"].toString(), juce::String ("Drums"));
             expectEquals (result["selected"].toString(), juce::String ("click"));

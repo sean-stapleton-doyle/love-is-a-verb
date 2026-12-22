@@ -12,6 +12,7 @@ const signals = [
   { id: 'noiseBurst', name: 'Noise burst' },
   { id: 'drums', name: 'Drums' },
   { id: 'pluck', name: 'Pluck' },
+  { id: 'electricPiano', name: 'Electric piano' },
 ]
 
 const idle: AuditionStatus = {
@@ -54,7 +55,7 @@ function input(selector: string, value: string): void {
 describe('in the Standalone app', () => {
   test('the panel shows, with the sources and the saved settings', () => {
     expect(query('.audition').hidden).toBe(false)
-    expect([...source().options].map((o) => o.text)).toEqual(['Click', 'Noise burst', 'Drums', 'Pluck'])
+    expect([...source().options].map((o) => o.text)).toEqual(['Click', 'Noise burst', 'Drums', 'Pluck', 'Electric piano'])
     expect(source().value).toBe('click')
     expect((query('#audition-repeat') as HTMLInputElement).checked).toBe(true)
     expect(query('#audition-gap-value').textContent).toBe('2.0 s')

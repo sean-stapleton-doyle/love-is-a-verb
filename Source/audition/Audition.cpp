@@ -30,6 +30,7 @@ namespace plugin
             case Signal::noiseBurst: return "noiseBurst";
             case Signal::drums:      return "drums";
             case Signal::pluck:      return "pluck";
+            case Signal::electricPiano: return "electricPiano";
         }
         return {};
     }

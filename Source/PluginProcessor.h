@@ -5,6 +5,7 @@
 #include "PeakMeter.h"
 #include "audition/Audition.h"
 #include "audition/Player.h"
+#include "dsp/Ambient.h"
 #include "dsp/Fdn.h"
 #include "dsp/Gerzon.h"
 #include "dsp/ModeCrossfade.h"
@@ -22,7 +23,8 @@
 // Moorer reverb, the FDN or Gerzon's network) and mixes it with the dry
 // input. Switching Mode crossfades the old mode and the new
 // (docs/moorer.md, "Switching"). Gerzon's network takes the stereo input;
-// the others take its mono sum (docs/gerzon.md, "Stereo input"). The tape
+// the others take its mono sum (docs/gerzon.md, "Stereo input"), apart from
+// the spectral and ambient modes. The tape
 // echo (docs/tape-echo.md) is the fifth mode.
 //
 // The template this came from supports instruments and MIDI effects too; this
@@ -93,6 +95,7 @@ private:
     liv::dsp::TapeEchoSettings targetTapeSettings() const;
     liv::dsp::SpectralSettings spectralSettings() const;
     liv::dsp::ResonatorSettings resonatorSettings() const;
+    liv::dsp::AmbientSettings ambientSettings() const;
     int wantedMode() const;
     void resetMode (int mode);
     liv::dsp::WetParts processMode (int mode, float left, float right);
@@ -160,6 +163,14 @@ private:
         std::atomic<float>& resonatorStructure;
         std::atomic<float>& resonatorBrightness;
         std::atomic<float>& resonatorPosition;
+        std::atomic<float>& ambientDecay;
+        std::atomic<float>& ambientBloom;
+        std::atomic<float>& ambientShimmer;
+        std::atomic<float>& ambientInterval;
+        std::atomic<float>& ambientTone;
+        std::atomic<float>& ambientLowCut;
+        std::atomic<float>& ambientDrift;
+        std::atomic<float>& ambientHold;
     };
 
     ParameterValues values;
@@ -177,6 +188,7 @@ private:
     liv::dsp::TapeEcho tapeEcho;
     liv::dsp::SpectralReverb spectral;
     liv::dsp::Resonator resonator;
+    liv::dsp::AmbientReverb ambient;
     liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time

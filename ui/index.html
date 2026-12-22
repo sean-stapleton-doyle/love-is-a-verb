@@ -210,6 +210,7 @@
             <div class="band-head">
               <h2 id="reverb-title">Reverb</h2>
               <select id="mode" data-param="mode" aria-label="Reverb mode"></select>
+              <button type="button" class="button toggle" data-param="ambientHold" data-modes="ambient">Hold</button>
               <span class="spacer"></span>
               <p class="blurb" data-modes="plate">Dattorro’s plate (1997): a figure-eight tank, dense from the first moment.</p>
               <p class="blurb" data-modes="moorer">Moorer (1979): a concert hall’s 19 early reflections, then lowpass combs.</p>
@@ -218,6 +219,7 @@
               <p class="blurb" data-modes="tape-echo">Three heads on a loop of tape: each repeat goes back round, darker than the last.</p>
               <p class="blurb" data-modes="spectral">A phase vocoder: every frequency holds its loudest moment and lets it fade.</p>
               <p class="blurb" data-modes="resonator">Sixty-four tuned filters, struck by the sound, ring like a string, a bar or a bell.</p>
+              <p class="blurb" data-modes="ambient">A slow swell into a wide, drifting tank. Shimmer sends the tail climbing.</p>
             </div>
             <div class="reverb-body">
               <div class="hero">
@@ -226,6 +228,11 @@
                   <span class="name hero-name" data-modes="gerzon">Late tail</span>
                   <span class="name hero-name" data-modes="spectral">Smear</span>
                   <div class="knob big" role="slider" data-param="decayTime" aria-label="Decay"><span class="disc"><output data-param-value="decayTime"></output></span></div>
+                </div>
+                <!-- The ambient mode has a Decay of its own (docs/ambient.md, "Parameters"). -->
+                <div class="control" data-modes="ambient">
+                  <span class="name hero-name">Decay</span>
+                  <div class="knob big" role="slider" data-param="ambientDecay" aria-label="Decay"><span class="disc"><output data-param-value="ambientDecay"></output></span></div>
                 </div>
                 <!-- The tape echo's big knob: the tape speed, read as head 1's delay (docs/tape-echo.md, "The page"). -->
                 <div class="control" data-modes="tape-echo">
@@ -594,6 +601,69 @@
                 <section class="card group g3" data-modes="resonator">
                   <h3 class="sticker">Stereo</h3>
                   <div class="knobs">
+                    <div class="control">
+                      <span class="name">Width</span>
+                      <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                      <output data-param-value="width"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g1" data-modes="ambient">
+                  <h3 class="sticker">Swell</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Bloom</span>
+                      <div class="knob" role="slider" data-param="ambientBloom" aria-label="Bloom"><span class="disc"></span></div>
+                      <output data-param-value="ambientBloom"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Size</span>
+                      <div class="knob" role="slider" data-param="size" aria-label="Size"><span class="disc"></span></div>
+                      <output data-param-value="size"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g2" data-modes="ambient">
+                  <h3 class="sticker">Shimmer</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Amount</span>
+                      <div class="knob" role="slider" data-param="ambientShimmer" aria-label="Shimmer amount"><span class="disc"></span></div>
+                      <output data-param-value="ambientShimmer"></output>
+                    </div>
+                    <div class="control">
+                      <label class="name" for="ambientInterval">Interval</label>
+                      <select id="ambientInterval" data-param="ambientInterval"></select>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g3" data-modes="ambient">
+                  <h3 class="sticker">Tail</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Tone</span>
+                      <div class="knob" role="slider" data-param="ambientTone" aria-label="Tone"><span class="disc"></span></div>
+                      <output data-param-value="ambientTone"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Low cut</span>
+                      <div class="knob" role="slider" data-param="ambientLowCut" aria-label="Low cut"><span class="disc"></span></div>
+                      <output data-param-value="ambientLowCut"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g4" data-modes="ambient">
+                  <h3 class="sticker">Space</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Drift</span>
+                      <div class="knob" role="slider" data-param="ambientDrift" aria-label="Drift"><span class="disc"></span></div>
+                      <output data-param-value="ambientDrift"></output>
+                    </div>
                     <div class="control">
                       <span class="name">Width</span>
                       <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>

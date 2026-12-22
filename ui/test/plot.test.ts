@@ -2,13 +2,14 @@
 // "The graph and caption").
 
 import { describe, expect, test } from 'vitest'
-import { caption, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, noteName, partials, warped, type PlotValues } from '../src/plot'
+import { caption, climbed, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, noteName, partials, warped, type PlotValues } from '../src/plot'
 
 const defaults: PlotValues = {
   predelay: 0, decayTime: 2, damping: 18000, dampingMax: 20000, modulationDepth: 0.5, modulationRate: 1,
   early: 1, size: 1, spread: 0.5, balance: 1,
   heads: 0, repeatRate: 0.5, intensity: 0.3, echoLevel: 0.5, springLevel: 0.3, bass: 0, treble: 0,
   warp: 0, shift: 0, refresh: 1, pitch: 48, structure: 0.28, brightness: 0.5, position: 0.3,
+  ambientDecay: 12, bloom: 0.8, shimmer: 0.25, hold: false,
 }
 
 /** The last point of a path, as numbers. */
@@ -158,6 +159,42 @@ describe('the spectral mode', () => {
   test('the tail is longer the less is refreshed, and never ends at 0', () => {
     expect(plot('spectral', { ...defaults, refresh: 0.5 }).end).toBeCloseTo(4096 / 48000 + 4, 9)
     expect(plot('spectral', { ...defaults, refresh: 0 }).end).toBe(Infinity)
+  })
+})
+
+describe('the ambient mode', () => {
+  const heights = (d: string) => [...d.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]))
+
+  test('the level swells to the top over Bloom, then falls over its own Decay', () => {
+    const p = plot('ambient', { ...defaults, predelay: 100, bloom: 3 })
+    const y = heights(p.line)
+    expect(y[0]).toBeCloseTo(yOf(-60), 1)
+    expect(y[120]).toBeCloseTo(yOf(0), 1)
+    expect(y.at(-1)).toBeCloseTo(yOf(-60), 1)
+    expect(p.end).toBeCloseTo(0.1 + 3 + 12, 9)
+    expect(p.line).not.toContain('NaN')
+  })
+
+  test('at Bloom 0 it starts at the top', () => {
+    const p = plot('ambient', { ...defaults, bloom: 0 })
+    expect(p.line).not.toContain('NaN')
+    expect(heights(p.line)[0]).toBeCloseTo(yOf(0), 1)
+    expect(caption('ambient', { ...defaults, bloom: 0 })).toBe('Starts at once, then fades over 12.0 s')
+  })
+
+  test('the climbing part is dashed, under the whole, and gone at Shimmer 0', () => {
+    const p = plot('ambient', defaults)
+    expect(p.dashed).not.toBe('')
+    expect(plot('ambient', { ...defaults, shimmer: 0 }).dashed).toBe('')
+    expect(climbed(1, 1, 1)).toBeCloseTo(0.63, 1)
+    expect(climbed(0.25, 1, 10)).toBeGreaterThan(climbed(0.25, 1, 1))
+  })
+
+  test('held, it stays at the top and never ends', () => {
+    const p = plot('ambient', { ...defaults, hold: true })
+    expect(p.end).toBe(Infinity)
+    expect(heights(p.line).at(-1)).toBeCloseTo(yOf(0), 1)
+    expect(p.dashed).toBe('')
   })
 })
 

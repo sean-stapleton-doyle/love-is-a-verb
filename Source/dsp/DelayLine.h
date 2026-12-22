@@ -77,8 +77,36 @@ namespace liv::dsp
                 return ((c3 * t + c2) * t + c1) * t + x0;
             }
         };
+
+        // Six-point Lagrange. It never gains at any frequency, and loses a
+        // tenth of what Cubic does at 5 kHz: for tails that pass through it
+        // hundreds of times (docs/ambient.md, "Tank").
+        struct Lagrange6
+        {
+            static constexpr double minimumDelay = 3.0;
+            static constexpr std::size_t extraSamples = 4;
+
+            static float read (std::span<const float> buffer, std::size_t writeIndex, double delaySamples)
+            {
+                const auto mask = buffer.size() - 1;
+                const auto whole = static_cast<std::size_t> (delaySamples);
+                const auto t = static_cast<float> (delaySamples - static_cast<double> (whole));
+                const auto first = writeIndex - whole + 2;
+                const auto x = [&] (std::size_t i) { return buffer[(first - i) & mask]; };   // positions -2 .. 3
+
+                const auto a = t + 2.0f, b = t + 1.0f, d = t - 1.0f, e = t - 2.0f, f = t - 3.0f;
+                const auto ab = a * b, ef = e * f, td = t * d;
+                return b * td * ef * (-1.0f / 120.0f) * x (0)
+                     + a * td * ef * (1.0f / 24.0f) * x (1)
+                     + ab * d * ef * (-1.0f / 12.0f) * x (2)
+                     + ab * t * ef * (1.0f / 12.0f) * x (3)
+                     + ab * td * f * (-1.0f / 24.0f) * x (4)
+                     + ab * td * e * (1.0f / 120.0f) * x (5);
+            }
+        };
     }
 
+    static_assert (Interpolator<interpolation::Lagrange6>);
     static_assert (Interpolator<interpolation::None>);
     static_assert (Interpolator<interpolation::Linear>);
     static_assert (Interpolator<interpolation::Cubic>);

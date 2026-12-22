@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -108,6 +108,19 @@ namespace params
         layout.add (makeFloat (resonatorStructure, "Resonator structure", ranges::resonatorStructure, linear (ranges::resonatorStructure, 0.001f), "", 3));
         layout.add (makeFloat (resonatorBrightness, "Resonator brightness", ranges::resonatorBrightness, linear (ranges::resonatorBrightness, 0.001f), "", 3));
         layout.add (makeFloat (resonatorPosition, "Resonator position", ranges::resonatorPosition, linear (ranges::resonatorPosition, 0.001f), "", 3));
+
+        // The ambient mode (docs/ambient.md).
+        layout.add (makeFloat (ambientDecay, "Ambient decay", ranges::ambientDecayS, skewed (ranges::ambientDecayS, 0.1f, 10.0f), "s", 1));
+        layout.add (makeFloat (ambientBloom, "Ambient bloom", ranges::ambientBloomS, skewed (ranges::ambientBloomS, 0.01f, 1.0f), "s", 2));
+        layout.add (makeFloat (ambientShimmer, "Ambient shimmer", ranges::ambientShimmer, linear (ranges::ambientShimmer, 0.001f), "", 3));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { ambientInterval, version }, "Ambient interval",
+            juce::StringArray { "Octave up", "Fifth up", "Oct + fifth", "Octave down" }, static_cast<int> (Interval::octaveUp)));
+        layout.add (makeFloat (ambientTone, "Ambient tone", ranges::ambientToneHz, frequency (ranges::ambientToneHz), "Hz", 0));
+        layout.add (makeFloat (ambientLowCut, "Ambient low cut", ranges::ambientLowCutHz, skewed (ranges::ambientLowCutHz, 1.0f, 120.0f), "Hz", 0));
+        layout.add (makeFloat (ambientDrift, "Ambient drift", ranges::ambientDrift, linear (ranges::ambientDrift, 0.001f), "", 3));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { ambientHold, version }, "Ambient hold", false));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

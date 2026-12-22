@@ -214,6 +214,7 @@ target_sources(PluginTests
         tests/DspTests.cpp
         tests/GranularTests.cpp
         tests/SpectralTests.cpp
+        tests/AmbientTests.cpp
         tests/TapTests.cpp
         tests/AuditionTests.cpp
         tests/TapeEchoTests.cpp)

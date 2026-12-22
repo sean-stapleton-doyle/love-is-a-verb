@@ -244,10 +244,17 @@ namespace liv::dsp
         // both, so the image doesn't move as it limits.
         void processStereo (float& left, float& right)
         {
-            level = std::max (std::max (std::abs (left), std::abs (right)), level * fall);
-            const auto g = gainAt (level);
+            const auto g = gainFor (std::max (std::abs (left), std::abs (right)));
             left *= g;
             right *= g;
+        }
+
+        // One sample's gain for any number of signals, from the loudest one's
+        // magnitude.
+        float gainFor (float peak)
+        {
+            level = std::max (peak, level * fall);
+            return gainAt (level);
         }
 
         float gainAt (float e) const

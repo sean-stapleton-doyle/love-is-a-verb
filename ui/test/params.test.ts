@@ -106,6 +106,14 @@ describe('initial values', () => {
     expect(at('resonatorPitch', 48.2)).toBe('C3 +20')
     expect(at('resonatorPitch', 68.75)).toBe('A4 −25')
     expect(at('resonatorPitch', 48)).toBe('C3')
+    expect(at('ambientDecay', 12)).toBe('12.0 s')
+    expect(at('ambientBloom', 0)).toBe('at once')
+    expect(at('ambientBloom', 0.8)).toBe('800 ms')
+    expect(at('ambientBloom', 2)).toBe('2.00 s')
+    expect(at('ambientTone', 20000)).toBe('open')
+    expect(at('ambientTone', 5000)).toBe('5.0 kHz')
+    expect(at('ambientLowCut', 20)).toBe('off')
+    expect(at('ambientLowCut', 100)).toBe('100 Hz')
   })
 
   test('the Order buttons show Pre pressed, and each sends its index', () => {
@@ -214,8 +222,8 @@ function visible(element: Element): boolean {
   return true
 }
 
-// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/6 and Resonator 1.
-const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 6 }) }
+// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/7 and Ambient 1.
+const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 7 }) }
 
 /** The shown groups, each with the names on its controls, in page order. */
 function shownGroups(container: string): [string, string[]][] {
@@ -228,7 +236,7 @@ function shownGroups(container: string): [string, string[]][] {
 describe('modes', () => {
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator'])
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient'])
     expect(select.value).toBe('0')
   })
 
@@ -236,7 +244,7 @@ describe('modes', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 6 })
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 7 })
   })
 
   // docs/ui.md, "Each mode's groups".
@@ -249,6 +257,7 @@ describe('modes', () => {
       ['Levels', ['Input', 'Echo', 'Spring']]]],
     ['Spectral', [['Spectrum', ['Warp', 'Shift']], ['Blur', ['Phase', 'Refresh']], ['Tail', ['Damping', 'Width']]]],
     ['Resonator', [['Tuning', ['Pitch', 'Structure']], ['Tone', ['Brightness', 'Position']], ['Stereo', ['Width']]]],
+    ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut']], ['Space', ['Drift', 'Width']]]],
   ]
 
   test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
@@ -321,7 +330,8 @@ describe('modes', () => {
   test('the menu names the mode, one line describes it, and the stage\'s colours follow it', () => {
     for (const [index, mode, name] of [
       [1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [4, 'tape-echo', 'Tape echo'],
-      [5, 'spectral', 'Spectral'], [6, 'resonator', 'Resonator'], [0, 'plate', 'Plate'],
+      [5, 'spectral', 'Spectral'], [6, 'resonator', 'Resonator'],
+      [7, 'ambient', 'Ambient'], [0, 'plate', 'Plate'],
     ] as const) {
       showMode(index)
       expect(query('.stage').dataset.mode).toBe(mode)
@@ -437,6 +447,26 @@ describe('the graph', () => {
     fire('__juce__sliderspectralRefresh', { eventType: 'valueChanged', value: 1 })
     showMode(6)
     expect(query('.caption').textContent).toBe('64 partials on C3')
+    showMode(0)
+  })
+
+  test('Ambient has its own Decay, and Hold beside the menu, shown in no other mode', () => {
+    const hold = query('button[data-param="ambientHold"]')
+    expect(visible(hold)).toBe(false)
+    fire('__juce__sliderambientBloom', { eventType: 'valueChanged', value: 0.8 })
+    fire('__juce__sliderambientDecay', { eventType: 'valueChanged', value: 12 })
+    showMode(7)
+    expect(visible(hold)).toBe(true)
+    expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['ambientDecay'])
+    expect(query('.caption').textContent).toBe('Swells for 0.80 s, then fades over 12.0 s')
+
+    sent.length = 0
+    hold.click()
+    expect(sentTo('__juce__toggleambientHold')).toContainEqual({ eventType: 'valueChanged', value: true })
+    fire('__juce__toggleambientHold', { eventType: 'valueChanged', value: true })
+    expect(hold.getAttribute('aria-pressed')).toBe('true')
+    expect(query('.caption').textContent).toBe('Held: nothing new gets in')
+    fire('__juce__toggleambientHold', { eventType: 'valueChanged', value: false })
     showMode(0)
   })
 

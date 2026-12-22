@@ -40,6 +40,17 @@ namespace params
     inline constexpr auto resonatorBrightness = "resonatorBrightness";    // 0..1
     inline constexpr auto resonatorPosition = "resonatorPosition";        // 0..1
 
+    // The ambient mode (docs/ambient.md). Its Decay and Tone are its own, so
+    // that it sounds like itself as soon as it is chosen.
+    inline constexpr auto ambientDecay = "ambientDecay";                  // s
+    inline constexpr auto ambientBloom = "ambientBloom";                  // s, 0 at once
+    inline constexpr auto ambientShimmer = "ambientShimmer";              // 0..1
+    inline constexpr auto ambientInterval = "ambientInterval";            // choice
+    inline constexpr auto ambientTone = "ambientTone";                    // Hz, the half-decay frequency
+    inline constexpr auto ambientLowCut = "ambientLowCut";                // Hz
+    inline constexpr auto ambientDrift = "ambientDrift";                  // 0..1
+    inline constexpr auto ambientHold = "ambientHold";                    // on/off
+
     // The Gerzon mode (docs/gerzon.md).
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
     inline constexpr auto balance = "balance";                  // 0 Gerzon's 36% reverb .. 1 all reverb
@@ -85,9 +96,10 @@ namespace params
     // The order of the choices; the stored value is the index. These match
     // the liv::dsp enums of the same names, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator };
+    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator, ambient };
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
+    enum class Interval { octaveUp, fifthUp, octaveAndFifth, octaveDown };
     enum class GrainEngine { cloud, taps };
     enum class TapSync { free, half, quarterDotted, quarter, quarterTriplet, eighthDotted, eighth, eighthTriplet, sixteenth };
     enum class GrainOrder { pre, post, parallel };
@@ -144,6 +156,12 @@ namespace params
         inline constexpr Range resonatorStructure { 0.0f, 1.0f, 0.28f };
         inline constexpr Range resonatorBrightness { 0.0f, 1.0f, 0.5f };
         inline constexpr Range resonatorPosition { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range ambientDecayS { 1.0f, 60.0f, 12.0f };
+        inline constexpr Range ambientBloomS { 0.0f, 4.0f, 0.8f };
+        inline constexpr Range ambientShimmer { 0.0f, 1.0f, 0.25f };
+        inline constexpr Range ambientToneHz { 1000.0f, 20000.0f, 5000.0f };
+        inline constexpr Range ambientLowCutHz { 20.0f, 500.0f, 100.0f };
+        inline constexpr Range ambientDrift { 0.0f, 1.0f, 0.5f };
         inline constexpr Range grainShape { 0.0f, 1.0f, 0.5f };
         inline constexpr Range tapTimeMs { 20.0f, 1500.0f, 300.0f };
         inline constexpr Range tapCount { 1.0f, 8.0f, 3.0f };

@@ -23,6 +23,7 @@
 [data-mode='tape-echo'] { --ground: #c9b3ff; --c0: #ff9147; --c1: #ffd84d; --c2: #3ddc97; --c3: #ff6b9a; --c4: #5ea8ff; }
 [data-mode='spectral'] { --ground: #ffa6dc; --c0: #b98aff; --c1: #ffd84d; --c2: #3ddc97; --c3: #5ea8ff; --c4: #ff9147; }
 [data-mode='resonator'] { --ground: #c6ec6a; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #b98aff; --c4: #ff9147; }
+[data-mode='ambient'] { --ground: #8de8f2; --c0: #ff6b9a; --c1: #ffd84d; --c2: #b98aff; --c3: #3ddc97; --c4: #ff9147; }
 
 html,
 body {

@@ -590,8 +590,8 @@ public:
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
             const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho,
-                                    params::Mode::spectral, params::Mode::resonator };
-            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator" };
+                                    params::Mode::spectral, params::Mode::resonator, params::Mode::ambient };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient" };
 
             std::array<float, modes.size()> alone {};
             for (std::size_t m = 0; m < modes.size(); ++m)
@@ -612,7 +612,7 @@ public:
                 }
         }
 
-        beginTest ("at Mix 1 and the defaults, the Moorer, FDN and Gerzon tails are within 6 dB of the plate's");
+        beginTest ("at Mix 1 and the defaults, the Moorer, FDN, Gerzon and Ambient tails are within 6 dB of the plate's");
         {
             const auto tailRms = [] (params::Mode mode)
             {
@@ -639,6 +639,26 @@ public:
             const auto gerzonDb = 20.0 * std::log10 (gerzon / plate);
             logMessage ("Gerzon tail against the plate's: " + juce::String (gerzonDb, 2) + " dB");
             expectLessThan (std::abs (gerzonDb), 6.0);
+
+            const auto ambient = tailRms (params::Mode::ambient);
+            const auto ambientDb = 20.0 * std::log10 (ambient / plate);
+            logMessage ("Ambient tail against the plate's: " + juce::String (ambientDb, 2) + " dB");
+            expectLessThan (std::abs (ambientDb), 6.0);
+
+            // And under a steady sound, which a long tail piles up.
+            const auto steady = [] (params::Mode mode)
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (mode));
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                const auto wet = noise (h, 1000, 11).second;   // about 10 s
+                const auto half = wet.getNumSamples() / 2;
+                return 0.5 * (wet.getRMSLevel (0, half, half) + wet.getRMSLevel (1, half, half));
+            };
+            const auto steadyDb = 20.0 * std::log10 (steady (params::Mode::ambient) / steady (params::Mode::plate));
+            logMessage ("Ambient under steady noise against the plate: " + juce::String (steadyDb, 2) + " dB");
+            expectLessThan (std::abs (steadyDb), 6.0);
         }
 
         beginTest ("the tail length is the active mode's");
@@ -684,6 +704,15 @@ public:
             h.set (params::mode, static_cast<float> (params::Mode::resonator));
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 3.1, 1.0e-3);
 
+            // Ambient: the swell, then its own Decay; held, for ever.
+            h.set (params::mode, static_cast<float> (params::Mode::ambient));
+            h.set (params::ambientBloom, 2.0f);
+            h.set (params::ambientDecay, 20.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 22.1, 1.0e-2);
+            h.set (params::ambientHold, 1.0f);
+            expect (std::isinf (h.processor.getTailLengthSeconds()), "held, it never ends");
+            h.set (params::mode, static_cast<float> (params::Mode::resonator));
+
             // The taps: as far back as the last one.
             h.set (params::grainOn, 1.0f);
             h.set (params::grainEngine, static_cast<float> (params::GrainEngine::taps));
@@ -697,6 +726,7 @@ public:
         beginTest ("two renders of each new mode and engine are the same, and sound");
         for (const auto& [mode, engine, timing] : { std::tuple { params::Mode::spectral, -1, params::Timing::random },
                                                     { params::Mode::resonator, -1, params::Timing::random },
+                                                    { params::Mode::ambient, -1, params::Timing::random },
                                                     { params::Mode::plate, 0, params::Timing::eighth },
                                                     { params::Mode::plate, 1, params::Timing::random } })
         {
@@ -932,7 +962,7 @@ public:
             a.set (params::grainFreeze, 1.0f);
             a.set (params::grainTone, 2500.0f);
             a.set (params::grainDiffusion, 0.8f);
-            const std::vector<std::pair<const char*, float>> cloudsRingsBeads {
+            const std::vector<std::pair<const char*, float>> newer {
                 { params::grainEngine, 1.0f },
                 { params::tapTime, 700.0f },
                 { params::tapSync, 2.0f },
@@ -947,8 +977,16 @@ public:
                 { params::resonatorStructure, 0.6f },
                 { params::resonatorBrightness, 0.8f },
                 { params::resonatorPosition, 0.1f },
+                { params::ambientDecay, 33.0f },
+                { params::ambientBloom, 2.5f },
+                { params::ambientShimmer, 0.7f },
+                { params::ambientInterval, 2.0f },
+                { params::ambientTone, 2500.0f },
+                { params::ambientLowCut, 250.0f },
+                { params::ambientDrift, 0.9f },
+                { params::ambientHold, 1.0f },
             };
-            for (const auto& [id, value] : cloudsRingsBeads)
+            for (const auto& [id, value] : newer)
                 a.set (id, value);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
@@ -983,7 +1021,7 @@ public:
             expectEquals (state.getRawParameterValue (params::grainFreeze)->load(), 1.0f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainTone)->load(), 2500.0f, 1.0f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainDiffusion)->load(), 0.8f, 1.0e-3f);
-            for (const auto& [id, value] : cloudsRingsBeads)
+            for (const auto& [id, value] : newer)
                 expectWithinAbsoluteError (state.getRawParameterValue (id)->load(), value, 2.0e-3f * std::max (1.0f, std::abs (value)), id);
         }
     }

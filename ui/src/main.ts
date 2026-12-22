@@ -70,6 +70,12 @@ export const formats: Record<string, Formatter> = {
   resonatorStructure: percent,
   resonatorBrightness: percent,
   resonatorPosition: percent,
+  ambientDecay: (value) => `${value.toFixed(1)} s`,
+  ambientBloom: (value) => (value < 0.005 ? 'at once' : milliseconds(value * 1000)),
+  ambientShimmer: percent,
+  ambientTone: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
+  ambientLowCut: (value, info) => (value <= info.min ? 'off' : hertz(value, info)),
+  ambientDrift: percent,
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
   repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
   intensity: percent,

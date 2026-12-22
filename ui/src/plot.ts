@@ -3,7 +3,7 @@
 // scale against time, from the parameters' current values. The curves
 // illustrate the mode; they aren't measurements.
 
-import { getComboBoxState, getSliderState } from './juce/index.js'
+import { getComboBoxState, getSliderState, getToggleState } from './juce/index.js'
 
 /** The values the graph reads, in the parameters' own units. */
 export interface PlotValues {
@@ -39,6 +39,11 @@ export interface PlotValues {
   structure: number
   brightness: number
   position: number
+  /** The ambient mode's: Decay and Bloom in seconds, and Shimmer 0 to 1. */
+  ambientDecay: number
+  bloom: number
+  shimmer: number
+  hold: boolean
 }
 
 /** SVG path data for each part of the graph; an empty string draws nothing. */
@@ -60,6 +65,7 @@ export const plotParameters = [
   'predelay', 'decayTime', 'damping', 'modulationDepth', 'modulationRate', 'early', 'size', 'spread', 'balance',
   'repeatRate', 'intensity', 'echoLevel', 'springLevel', 'bass', 'treble',
   'spectralWarp', 'spectralShift', 'spectralRefresh', 'resonatorPitch', 'resonatorStructure', 'resonatorBrightness', 'resonatorPosition',
+  'ambientDecay', 'ambientBloom', 'ambientShimmer',
 ] as const
 
 // The tape echo, as in tapeEcho (Source/modes/TapeEchoes.h) and headChoices
@@ -232,6 +238,16 @@ function curve(level: (t: number) => number, t0: number, t1: number, x0: number,
 const gridLines = (x0: number, x1: number) =>
   [-20, -40].map((db) => `M${String(x0)} ${fixed(yOf(db))} H${String(x1)}`).join(' ')
 
+/**
+ * How much of the ambient mode's tail has climbed after some seconds in the
+ * tank: each pass, 135 ms on average, moves up to an eighth of what is left
+ * (docs/ambient.md, "Shimmer").
+ */
+export function climbed(shimmer: number, size: number, time: number): number {
+  const eachPass = Math.sin((shimmer * Math.PI) / 2) ** 2 / 8
+  return 1 - (1 - eachPass) ** (Math.max(0, time) / (0.135 * size))
+}
+
 /** The graph's paths for a mode. */
 export function plot(mode: string, v: PlotValues): PlotPaths {
   const p: PlotPaths = { grid: '', fill: '', cells: '', stems: '', dashed: '', line: '', dial: '', dialBase: '', end: 0 }
@@ -346,6 +362,25 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
       .map((f) => `M${fixed(left + (Math.log(f / 20) / Math.log(1000)) * (right - left))} ${String(top)} V${String(bottom)}`)
       .join(' ')
     p.end = pd + t
+  } else if (mode === 'ambient') {
+    // The taps' gains rise in a straight line, so the power gathered rises
+    // with the cube of the time; then it falls, or is held.
+    const peak = pd + v.bloom
+    const until = peak + v.ambientDecay
+    const longest = Math.max(0.5, until * 1.1)
+    const level = (time: number) => {
+      if (time < peak) return Math.max(-60, 30 * Math.log10(Math.max(0.001, (time - pd) / v.bloom)))
+      return v.hold ? 0 : (-60 * (time - peak)) / v.ambientDecay
+    }
+    // Two pieces, so that a short swell is still drawn as one.
+    const swell = curve(level, pd, peak, left, right, longest)
+    const tail = curve(level, peak, until, left, right, longest)
+    p.grid = gridLines(left, right)
+    p.line = `${swell.d} L${tail.d.slice(1)}`
+    p.fill = `${p.line} L${fixed(tail.xOf(until))} ${String(bottom)} L${fixed(tail.xOf(pd))} ${String(bottom)} Z`
+    if (v.shimmer > 0 && !v.hold)
+      p.dashed = curve((time) => Math.max(-60, level(time) + 10 * Math.log10(Math.max(1e-6, climbed(v.shimmer, v.size, time - pd)))), pd, until, left, right, longest).d
+    p.end = v.hold ? Infinity : until
   } else {
     // The plate: its decay, with a wobble for the tank's modulation that fades with the tail.
     const wobble = (time: number) =>
@@ -385,6 +420,11 @@ export function caption(mode: string, v: PlotValues): string {
     const count = partials(v).length
     return `${String(count)} partial${count === 1 ? '' : 's'} on ${noteName(v.pitch)}`
   }
+  if (mode === 'ambient') {
+    if (v.hold) return 'Held: nothing new gets in'
+    const swells = v.bloom < 0.005 ? 'Starts at once' : `Swells for ${seconds(v.bloom)}`
+    return `${swells}, then fades over ${seconds(v.ambientDecay)}`
+  }
   return 'The wobble is the tank’s modulation'
 }
 
@@ -396,6 +436,7 @@ export function caption(mode: string, v: PlotValues): string {
 export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, dampingMax: number): () => void {
   const states = Object.fromEntries(plotParameters.map((id) => [id, getSliderState(id)]))
   const heads = getComboBoxState('tapeHeads')
+  const hold = getToggleState('ambientHold')
   const values = (): PlotValues => {
     const value = (id: (typeof plotParameters)[number]) => states[id]?.getScaledValue() ?? 0
     return {
@@ -407,6 +448,8 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
       warp: value('spectralWarp'), shift: value('spectralShift'), refresh: value('spectralRefresh'),
       pitch: value('resonatorPitch'), structure: value('resonatorStructure'),
       brightness: value('resonatorBrightness'), position: value('resonatorPosition'),
+      ambientDecay: value('ambientDecay'), bloom: value('ambientBloom'), shimmer: value('ambientShimmer'),
+      hold: hold.getValue(),
     }
   }
 
@@ -421,7 +464,7 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
     text.textContent = caption(mode(), v)
   }
 
-  for (const state of [...Object.values(states), heads]) {
+  for (const state of [...Object.values(states), heads, hold]) {
     state.valueChangedEvent.addListener(draw)
     state.propertiesChangedEvent.addListener(draw)
   }

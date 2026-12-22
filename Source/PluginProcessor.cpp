@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Parameters.h"
+#include "modes/Ambients.h"
 #include "modes/Fdns.h"
 #include "modes/Gerzons.h"
 #include "modes/Moorers.h"
@@ -28,6 +29,7 @@ namespace
     constexpr int tapeEchoMode = static_cast<int> (params::Mode::tapeEcho);
     constexpr int spectralMode = static_cast<int> (params::Mode::spectral);
     constexpr int resonatorMode = static_cast<int> (params::Mode::resonator);
+    constexpr int ambientMode = static_cast<int> (params::Mode::ambient);
     static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
 
     // Each instance's flutter, noise and springs from a seed of its own, so
@@ -74,6 +76,7 @@ namespace
 
     static_assert (static_cast<int> (params::Timing::thirtySecond) == static_cast<int> (liv::dsp::Timing::thirtySecond));
     static_assert (static_cast<int> (params::TapSync::sixteenth) == static_cast<int> (liv::dsp::TapSync::sixteenth));
+    static_assert (static_cast<int> (params::Interval::octaveDown) == static_cast<int> (liv::dsp::Interval::octaveDown));
     static_assert (static_cast<int> (params::GrainEngine::taps) == static_cast<int> (liv::dsp::Engine::taps));
 
     template <typename Enum>
@@ -147,7 +150,15 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::resonatorPitch),
                valueOf (state, params::resonatorStructure),
                valueOf (state, params::resonatorBrightness),
-               valueOf (state, params::resonatorPosition) },
+               valueOf (state, params::resonatorPosition),
+               valueOf (state, params::ambientDecay),
+               valueOf (state, params::ambientBloom),
+               valueOf (state, params::ambientShimmer),
+               valueOf (state, params::ambientInterval),
+               valueOf (state, params::ambientTone),
+               valueOf (state, params::ambientLowCut),
+               valueOf (state, params::ambientDrift),
+               valueOf (state, params::ambientHold) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
@@ -156,7 +167,8 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
       gerzon (liv::modes::gerzonStereo),
       tapeEcho (liv::modes::tapeEcho, tapeSeed),
       spectral (liv::modes::spectralCloud),
-      resonator (liv::modes::resonatorBank)
+      resonator (liv::modes::resonatorBank),
+      ambient (liv::modes::ambientSpace)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -238,9 +250,28 @@ liv::dsp::ResonatorSettings PluginProcessor::resonatorSettings() const
     return s;
 }
 
+// Straight from the parameters, apart from Predelay: the reverb moves its own
+// settings with a 50 ms time constant.
+liv::dsp::AmbientSettings PluginProcessor::ambientSettings() const
+{
+    liv::dsp::AmbientSettings s;
+    s.predelay = smoothed.predelay;
+    s.decayTime = liv::units::Seconds { values.ambientDecay.load() };
+    s.bloom = liv::units::Seconds { values.ambientBloom.load() };
+    s.shimmer = values.ambientShimmer.load();
+    s.interval = choiceOf (values.ambientInterval, liv::dsp::Interval::octaveDown);
+    s.tone = liv::units::Hertz { values.ambientTone.load() };
+    s.lowCut = liv::units::Hertz { values.ambientLowCut.load() };
+    s.drift = values.ambientDrift.load();
+    s.size = static_cast<double> (values.size.load());
+    s.width = values.width.load();
+    s.hold = values.ambientHold.load() >= 0.5f;
+    return s;
+}
+
 int PluginProcessor::wantedMode() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::resonator));
+    return static_cast<int> (choiceOf (values.mode, params::Mode::ambient));
 }
 
 void PluginProcessor::resetMode (int mode)
@@ -257,6 +288,8 @@ void PluginProcessor::resetMode (int mode)
         spectral.reset();
     else if (mode == resonatorMode)
         resonator.reset();
+    else if (mode == ambientMode)
+        ambient.reset();
     else
         plate.reset();
 }
@@ -267,6 +300,8 @@ liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float rig
         return gerzon.processParts (left, right);
     if (mode == spectralMode)
         return spectral.processParts (left, right);
+    if (mode == ambientMode)
+        return ambient.processParts (left, right);
 
     const auto mono = 0.5f * (left + right);
     if (mode == tapeEchoMode)
@@ -381,6 +416,8 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     spectral.prepare ({ sampleRate, samplesPerBlock });
     resonator.set (resonatorSettings());
     resonator.prepare ({ sampleRate, samplesPerBlock });
+    ambient.set (ambientSettings());
+    ambient.prepare ({ sampleRate, samplesPerBlock });
 
     modes.prepare (sampleRate);
     modes.jumpTo (wantedMode());
@@ -438,6 +475,11 @@ double PluginProcessor::getTailLengthSeconds() const
     {
         decayTime = wanted;
     }
+    else if (mode == ambientMode)   // it swells, then falls; or it is held
+    {
+        decayTime = { values.ambientHold.load() >= 0.5f ? std::numeric_limits<double>::infinity()
+                                                        : static_cast<double> (values.ambientBloom.load() + values.ambientDecay.load()) };
+    }
 
     const auto modeTail = decayTime.value + values.predelay.load() / 1000.0;
     if (grainShare() <= 0.0f)
@@ -490,6 +532,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             tapeEcho.reset();
             spectral.reset();
             resonator.reset();
+            ambient.reset();
         }
         wasBypassed = true;
         modes.jumpTo (wantedMode());
@@ -547,6 +590,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         tapeEcho.set (smoothedTape);
         spectral.set (spectralSettings());
         resonator.set (resonatorSettings());
+        ambient.set (ambientSettings());
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)

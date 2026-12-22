@@ -17,8 +17,8 @@ const frequencySkew = skewFor(1000, 20000, 4500)
 
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 6, skew: 1, interval: 1, def: 0, label: '',
-    choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator'] },
+  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 7, skew: 1, interval: 1, def: 0, label: '',
+    choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient'] },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },
@@ -68,6 +68,17 @@ export const parameters: ParameterInfo[] = [
   { id: 'resonatorStructure', name: 'Resonator structure', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.28, label: '' },
   { id: 'resonatorBrightness', name: 'Resonator brightness', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
   { id: 'resonatorPosition', name: 'Resonator position', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
+  { id: 'ambientDecay', name: 'Ambient decay', kind: 'slider', min: 1, max: 60, skew: skewFor(1, 60, 10), interval: 0.1, def: 12, label: 's' },
+  { id: 'ambientBloom', name: 'Ambient bloom', kind: 'slider', min: 0, max: 4, skew: skewFor(0, 4, 1), interval: 0.01, def: 0.8, label: 's' },
+  { id: 'ambientShimmer', name: 'Ambient shimmer', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.25, label: '' },
+  {
+    id: 'ambientInterval', name: 'Ambient interval', kind: 'choice', min: 0, max: 3, skew: 1, interval: 1, def: 0, label: '',
+    choices: ['Octave up', 'Fifth up', 'Oct + fifth', 'Octave down'],
+  },
+  { id: 'ambientTone', name: 'Ambient tone', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 5000, label: 'Hz' },
+  { id: 'ambientLowCut', name: 'Ambient low cut', kind: 'slider', min: 20, max: 500, skew: skewFor(20, 500, 120), interval: 1, def: 100, label: 'Hz' },
+  { id: 'ambientDrift', name: 'Ambient drift', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
+  { id: 'ambientHold', name: 'Ambient hold', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
   {
     id: 'tapeHeads', name: 'Heads', kind: 'choice', min: 0, max: 6, skew: 1, interval: 1, def: 0, label: '',
     choices: ['1', '2', '3', '1+2', '2+3', '1+3', '1+2+3'],

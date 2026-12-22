@@ -118,6 +118,18 @@ From [clouds-rings-beads.md](clouds-rings-beads.md).
 | Structure | How the partials are spaced: squeezed, harmonic or stretched | 0 to 1 | stiffness, inharmonicity |
 | Note length | A time as a fraction of a bar in the host's tempo | — | division |
 
+### Ambient
+
+From [ambient.md](ambient.md).
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Bloom | How long the reverb takes to swell to its loudest | s | attack, swell, reverse envelope |
+| Shimmer | How much of the tail changes pitch on each pass | 0 to 1 | pitch-shifted feedback |
+| Interval | How far Shimmer shifts | semitones | — |
+| Drift | How far and how fast the delay lines wander | 0 to 1 | modulation, chorus |
+| Hold | The tank loses nothing and hears nothing | — | freeze, infinite |
+
 ### Tape echo
 
 From [tape-echo.md](tape-echo.md).
@@ -394,6 +406,7 @@ To show the model is not plate-specific, these must be expressible without chang
 - Gerzon's two-stage network: two units of delays and a matrix, each in a feedback modification, in series inside a third. Built in its two-channel form: see [gerzon.md](gerzon.md).
 - A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth mode, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
 - A phase vocoder and a bank of resonators: the sixth and seventh modes, `SpectralReverb` and `Resonator`, each a description and a processor with the same functions as the others. They have no loops or tanks, so they too are outside those types: see [clouds-rings-beads.md](clouds-rings-beads.md).
+- An ambient reverb: the FDN's matrix and absorption filters round longer, drifting lines, with a swell before the tank and a pitch shifter inside its loop. Built as the eighth mode, `AmbientReverb`: see [ambient.md](ambient.md).
 
 ## Done means
 

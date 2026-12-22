@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 40);
+            expectEquals (total, 42);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,7 +71,7 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 40);
+            expectEquals (info.size(), 42);
 
             if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {

@@ -52,6 +52,8 @@ export const parameters: ParameterInfo[] = [
   { id: 'grainFeedback', name: 'Grain feedback', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
   { id: 'grainReverse', name: 'Grain reverse', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.25, label: '' },
   { id: 'grainFreeze', name: 'Grain freeze', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
+  { id: 'grainTone', name: 'Grain tone', kind: 'slider', min: 1000, max: 20000, skew: skewFor(1000, 20000, 5000), interval: 1, def: 6000, label: 'Hz' },
+  { id: 'grainDiffusion', name: 'Grain diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.5, label: '' },
   {
     id: 'tapeHeads', name: 'Heads', kind: 'choice', min: 0, max: 6, skew: 1, interval: 1, def: 0, label: '',
     choices: ['1', '2', '3', '1+2', '2+3', '1+3', '1+2+3'],

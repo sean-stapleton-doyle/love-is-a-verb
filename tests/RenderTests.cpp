@@ -61,6 +61,11 @@ public:
         return { in, through (h, in) };
     }
 
+    static float valueIn (const Harness& h, const char* id)
+    {
+        return const_cast<Harness&> (h).processor.getState().getRawParameterValue (id)->load();
+    }
+
     // Runs a whole input through the processor, block by block.
     static juce::AudioBuffer<float> through (Harness& h, const juce::AudioBuffer<float>& in)
     {
@@ -270,9 +275,11 @@ public:
             const auto standalone = [] (const Harness& settingsFrom)
             {
                 auto g = std::make_unique<liv::dsp::Granulator> (liv::modes::granulator);
+                g->setFeedback (valueIn (settingsFrom, params::grainFeedback));
+                g->setTone (liv::units::Hertz { valueIn (settingsFrom, params::grainTone) });
+                g->setDiffusion (valueIn (settingsFrom, params::grainDiffusion));
                 g->prepare ({ test::sampleRate, blockSize });
                 g->set (settingsFrom.processor.currentGrainSettings());
-                g->setFeedback (0.4f);
                 return g;
             };
             const auto same = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
@@ -339,6 +346,100 @@ public:
                 }
                 expect (same (out, through (mode, fed)), "Pre");
             }
+        }
+
+        beginTest ("frozen, Feedback sends the cloud into the mode, in every order");
+        {
+            // By hand: a granulator of its own, and a processor with the
+            // grains off as the mode. Position 1 s and 300 ms grains read
+            // nothing recorded within 700 ms of freezing, so the cloud then
+            // doesn't depend on what the fade records.
+            constexpr int before = 200, after = 60;   // blocks: 2 s, then 0.6 s frozen
+            for (const auto order : { params::GrainOrder::pre, params::GrainOrder::post, params::GrainOrder::parallel })
+                for (const auto feedback : { 0.0f, 0.6f })
+                {
+                    Harness h, mode, sent;
+                    h.set (params::mix, 1.0f);
+                    h.set (params::grainOn, 1.0f);
+                    h.set (params::grainAmount, 0.5f);
+                    h.set (params::grainFeedback, feedback);
+                    h.set (params::grainPosition, 1000.0f);
+                    h.set (params::grainPositionSpray, 0.0f);
+                    h.set (params::grainReverse, 0.0f);
+                    h.set (params::grainOrder, static_cast<float> (order));
+                    for (auto* p : { &h, &mode, &sent })
+                    {
+                        p->set (params::mix, 1.0f);
+                        p->processor.prepareToPlay (test::sampleRate, blockSize);
+                    }
+
+                    // The same input for all, and the mode alone's output.
+                    const auto [in, wetAlone] = noise (mode, before + after, 17);
+                    const auto part = [&in] (int from, int count)
+                    {
+                        juce::AudioBuffer<float> b (2, count * blockSize);
+                        for (int c = 0; c < 2; ++c)
+                            b.copyFrom (c, 0, in, c, from * blockSize, count * blockSize);
+                        return b;
+                    };
+                    through (h, part (0, before));
+                    h.set (params::grainFreeze, 1.0f);
+                    const auto out = through (h, part (before, after));
+
+                    liv::dsp::Granulator g { liv::modes::granulator };
+                    g.setFeedback (feedback);
+                    g.setTone (liv::units::Hertz { valueIn (h, params::grainTone) });
+                    g.setDiffusion (valueIn (h, params::grainDiffusion));
+                    g.prepare ({ test::sampleRate, blockSize });
+                    g.set (h.processor.currentGrainSettings());
+
+                    const auto& source = order == params::GrainOrder::post ? wetAlone : in;
+                    juce::AudioBuffer<float> cloud (2, in.getNumSamples()), modeIn (2, in.getNumSamples());
+                    auto lastLeft = 0.0f, lastRight = 0.0f, lastSend = 0.0f;
+                    for (int n = 0; n < in.getNumSamples(); ++n)
+                    {
+                        if (n == before * blockSize)
+                            g.setFreeze (true);
+                        float l = 0.0f, r = 0.0f;
+                        g.processCloud (source.getSample (0, n), source.getSample (1, n), true, l, r);
+                        cloud.setSample (0, n, l);
+                        cloud.setSample (1, n, r);
+
+                        auto x = in.getSample (0, n), y = in.getSample (1, n);
+                        if (order == params::GrainOrder::pre)
+                        {
+                            x = 0.5f * x + 0.5f * l;
+                            y = 0.5f * y + 0.5f * r;
+                        }
+                        const auto post = order == params::GrainOrder::post;
+                        const auto send = post ? lastSend : g.freezeSend();
+                        x += send * (post ? lastLeft : l);
+                        y += send * (post ? lastRight : r);
+                        modeIn.setSample (0, n, x);
+                        modeIn.setSample (1, n, y);
+                        lastLeft = l;
+                        lastRight = r;
+                        lastSend = g.freezeSend();
+                    }
+                    const auto wet = through (sent, modeIn);
+
+                    bool same = true;
+                    auto sendMatters = 0.0f;
+                    for (int c = 0; c < 2; ++c)
+                        for (int n = 0; n < out.getNumSamples(); ++n)
+                        {
+                            const auto at = before * blockSize + n;
+                            const auto w = wet.getSample (c, at);
+                            const auto expected = order == params::GrainOrder::pre ? w : 0.5f * w + 0.5f * cloud.getSample (c, at);
+                            same = same && juce::exactlyEqual (out.getSample (c, n), expected);
+                            if (order != params::GrainOrder::pre)
+                                sendMatters = std::max (sendMatters, std::abs (w - wetAlone.getSample (c, at)));
+                        }
+                    const auto name = "order " + juce::String (static_cast<int> (order)) + ", Feedback " + juce::String (feedback, 1);
+                    expect (same, name);
+                    if (order != params::GrainOrder::pre)
+                        expect (feedback > 0.0f ? sendMatters > 1.0e-3f : juce::exactlyEqual (sendMatters, 0.0f), name + ": the send reaches the mode only with Feedback up");
+                }
         }
 
         beginTest ("switching the grains on and changing Order while a tone plays makes no step larger than the signal's own");
@@ -411,6 +512,41 @@ public:
                 const auto target = to;
                 const auto [nearChange, away] = largestSteps (h, [&h, target] { h.set (params::grainOrder, static_cast<float> (target)); });
                 expectLessOrEqual (nearChange, 1.5f * away, "order " + juce::String (static_cast<int> (from)) + " to " + juce::String (static_cast<int> (to)));
+            }
+
+            // Freeze on, off, and an Order change while frozen, with
+            // Feedback at 1, so the send is at its loudest.
+            const auto tone = [] (Harness& h, int blocks)
+            {
+                juce::AudioBuffer<float> in (2, blocks * blockSize);
+                for (int n = 0; n < in.getNumSamples(); ++n)
+                    for (int c = 0; c < 2; ++c)
+                        in.setSample (c, n, static_cast<float> (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * n / test::sampleRate)));
+                through (h, in);
+            };
+            for (const auto& [from, to] : changes)
+            {
+                const auto name = "order " + juce::String (static_cast<int> (from));
+                const auto target = to;
+                const auto check = [&, order = from] (bool frozen, const std::function<void (Harness&)>& change, const juce::String& what)
+                {
+                    Harness h;
+                    setUp (h, true, order);
+                    h.set (params::grainFeedback, 1.0f);
+                    // Whole cycles of 220 Hz, so the tones join up.
+                    tone (h, 75);
+                    if (frozen)
+                    {
+                        h.set (params::grainFreeze, 1.0f);
+                        tone (h, 75);
+                    }
+                    const auto [nearChange, away] = largestSteps (h, [&h, &change] { change (h); });
+                    logMessage (name + ", " + what + ": largest step " + juce::String (nearChange, 4) + " against " + juce::String (away, 4));
+                    expectLessOrEqual (nearChange, 1.5f * away, name + ", " + what);
+                };
+                check (false, [] (Harness& h) { h.set (params::grainFreeze, 1.0f); }, "freezing");
+                check (true, [] (Harness& h) { h.set (params::grainFreeze, 0.0f); }, "thawing");
+                check (true, [target] (Harness& h) { h.set (params::grainOrder, static_cast<float> (target)); }, "Order while frozen");
             }
         }
 
@@ -641,6 +777,8 @@ public:
             a.set (params::grainFeedback, 0.65f);
             a.set (params::grainReverse, 0.4f);
             a.set (params::grainFreeze, 1.0f);
+            a.set (params::grainTone, 2500.0f);
+            a.set (params::grainDiffusion, 0.8f);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
@@ -672,6 +810,8 @@ public:
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainFeedback)->load(), 0.65f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainReverse)->load(), 0.4f, 1.0e-3f);
             expectEquals (state.getRawParameterValue (params::grainFreeze)->load(), 1.0f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::grainTone)->load(), 2500.0f, 1.0f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::grainDiffusion)->load(), 0.8f, 1.0e-3f);
         }
     }
 };

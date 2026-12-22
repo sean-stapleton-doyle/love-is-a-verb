@@ -87,6 +87,8 @@ namespace params
         layout.add (makeFloat (grainReverse, "Grain reverse", ranges::grainReverse, linear (ranges::grainReverse, 0.001f), "", 3));
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { grainFreeze, version }, "Grain freeze", false));
+        layout.add (makeFloat (grainTone, "Grain tone", ranges::grainToneHz, skewed (ranges::grainToneHz, 1.0f, 5000.0f), "Hz", 0));
+        layout.add (makeFloat (grainDiffusion, "Grain diffusion", ranges::grainDiffusion, linear (ranges::grainDiffusion, 0.001f), "", 3));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

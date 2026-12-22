@@ -131,7 +131,9 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainOrder),
                valueOf (state, params::grainFeedback),
                valueOf (state, params::grainReverse),
-               valueOf (state, params::grainFreeze) },
+               valueOf (state, params::grainFreeze),
+               valueOf (state, params::grainTone),
+               valueOf (state, params::grainDiffusion) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
@@ -252,8 +254,15 @@ float PluginProcessor::grainShare() const
 
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    // Before prepare, whose reset starts the ramps where they should be.
+    smoothedFeedback = values.grainFeedback.load();
+    granulator.setFeedback (smoothedFeedback);
+    granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
+    granulator.setTone (liv::units::Hertz { values.grainTone.load() });
+    granulator.setDiffusion (values.grainDiffusion.load());
     granulator.prepare ({ sampleRate, samplesPerBlock });
     granulator.set (grainSettings());
+    cloudLeft = cloudRight = 0.0f;
     plate.prepare ({ sampleRate, samplesPerBlock });
     moorer.prepare ({ sampleRate, samplesPerBlock });
     fdn.prepare ({ sampleRate, samplesPerBlock });
@@ -285,9 +294,6 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     grainOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
     orderGain = 1.0f;
     orderFade = static_cast<float> (1.0 / (0.02 * sampleRate));
-    smoothedFeedback = values.grainFeedback.load();
-    granulator.setFeedback (smoothedFeedback);
-    granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
     wasBypassed = false;
 
     player.prepare (sampleRate);
@@ -357,6 +363,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         if (! wasBypassed)
         {
             granulator.reset();
+            cloudLeft = cloudRight = 0.0f;
             plate.reset();
             moorer.reset();
             fdn.reset();
@@ -428,6 +435,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedFeedback = toward (smoothedFeedback, values.grainFeedback.load());
         granulator.setFeedback (smoothedFeedback);
         granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
+        granulator.setTone (liv::units::Hertz { values.grainTone.load() });
+        granulator.setDiffusion (values.grainDiffusion.load());
         const auto wantedOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
 
         auto* left = buffer.getWritePointer (0);
@@ -456,11 +465,22 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             // modes; the mono modes take the average of its outputs
             // (docs/gerzon.md, "Stereo input").
             float inLeft = left[i], inRight = right[i];
-            float cloudLeft = 0.0f, cloudRight = 0.0f;
-            if (grainOrder == params::GrainOrder::pre)
-                granulator.processStereo (left[i], right[i], share, inLeft, inRight);
-            else if (grainOrder == params::GrainOrder::parallel)
+            if (grainOrder != params::GrainOrder::post)
                 granulator.processCloud (left[i], right[i], share > 0.0f, cloudLeft, cloudRight);
+            if (grainOrder == params::GrainOrder::pre && share > 0.0f)
+            {
+                inLeft = (1.0f - share) * inLeft + share * cloudLeft;
+                inRight = (1.0f - share) * inRight + share * cloudRight;
+            }
+
+            // Frozen, Feedback sends the cloud into the mode as well
+            // (docs/grain-wash.md, "Freeze send"); in Post, the last
+            // sample's cloud.
+            if (const auto send = granulator.freezeSend(); send > 0.0f)
+            {
+                inLeft += send * cloudLeft;
+                inRight += send * cloudRight;
+            }
 
             const auto fadingOut = modes.fadingOut();
             const auto active = processMode (modes.active(), inLeft, inRight);

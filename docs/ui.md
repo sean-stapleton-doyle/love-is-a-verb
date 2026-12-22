@@ -81,7 +81,7 @@ In the Standalone app the test player is a card under the panel, the full width,
 
 ### Grains
 
-- The Grains button (`aria-expanded`) swaps the mode's groups for five grain groups: Cloud (Amount, Density, Duration, Timing), Source (Position, Spray, Freeze), Pitch (Pitch, Spray, Reverse), Shape (Envelope, Pan spray) and Feedback (Feedback). Cloud is two columns wide; Source and Pitch use the smaller knobs of a three-control group. Feedback takes the Decay knob's colour.
+- The Grains button (`aria-expanded`) swaps the mode's groups for five grain groups: Cloud (Amount, Density, Duration, Timing), Source (Position, Spray, Freeze), Pitch (Pitch, Spray, Reverse), Shape (Envelope, Pan spray, Diffusion) and Feedback (Feedback, Tone). Cloud is two columns wide; Source, Pitch and Shape use the smaller knobs of a three-control group. Feedback takes the Decay knob's colour.
 - On (`grainOn`) and Order (`grainOrder`: Pre, Post, Parallel) sit in the bottom bar, so you can switch the grains and move them without opening the view ([grains.md](grains.md)).
 - Times from 1 s read in seconds ("1.20 s"); below that in whole milliseconds.
 - The button reads "Grains" when closed and "Back to <mode>" when open. Changing Mode closes it.

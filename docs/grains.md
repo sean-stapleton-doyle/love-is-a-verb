@@ -20,11 +20,11 @@ Today the grains always feed the mode, are heard only through it, reach back at 
 
 ### Out of scope for now
 
-- A stereo history. The history stays mono; the pan spray makes the cloud stereo.
 - Tempo sync of density or position.
-- A filter or tone control in the feedback path, other than the DC blocker that is there.
 - A graph for the Grains view.
 - Making Bypass more visible on the page (offered separately).
+
+A stereo history, a tone control on the feedback, a diffuser and a send into the mode while frozen came next: [grain-wash.md](grain-wash.md) describes them, and replaces what this document says about a mono history and mono feedback.
 
 ## Glossary
 
@@ -62,7 +62,7 @@ With feedback f, the history records the source plus the limited cloud:
 history ← source + SoftLimit (f · (c_L + c_R) / 2)
 ```
 
-where the source is `in` (Pre, Parallel) or `wet` (Post), summed to mono. The soft limit is the tape echo's `SoftLimiter` (knee 0.5, ceiling 1, release 0.2 s), so feedback at 1 sustains without running away.
+where the source is `in` (Pre, Parallel) or `wet` (Post), summed to mono. (Now each side is recorded and fed back on its own, through Tone: [grain-wash.md](grain-wash.md), "Signal flow".) The soft limit is the tape echo's `SoftLimiter` (knee 0.5, ceiling 1, release 0.2 s), so feedback at 1 sustains without running away.
 
 - **Pre** is today's behaviour, and the default, so an old patch with the grains on sounds as it did, apart from the new defaults of new parameters (Feedback 0, Reverse 0, Freeze off).
 - **Post** granulates the reverb or echo: the tail becomes grains. The wet's stereo image is summed to mono into the history; at Amount 1 the stereo comes from the pan spray alone.
@@ -125,7 +125,7 @@ Each grain is reversed with probability Reverse: its rate is −r instead of r. 
 
 - On: the history stops recording, and its write head stops, so every position is measured from the moment of freezing. Grains keep being born and read what the history holds.
 - The recording fades out over 10 ms before the head stops, and fades in over 10 ms when Freeze goes off, so neither end clicks. During the fade-in the history mixes the new source with what it held.
-- Feedback isn't written while frozen.
+- Feedback isn't written while frozen. It sends the cloud into the mode instead ([grain-wash.md](grain-wash.md), "Freeze send").
 - With Freeze on, the tail is infinite.
 
 ## Tail length
@@ -213,6 +213,8 @@ Where the build differs from the plan above, and why.
 - **The processor exposes its grain settings** (`currentGrainSettings`) so the render tests can build a granulator of their own and compare it sample for sample with each order.
 
 ## Measurements
+
+These are from before the stereo history; [grain-wash.md](grain-wash.md), "Measurements", has the later ones.
 
 From the tests in `tests/GranularTests.cpp` and `tests/RenderTests.cpp`:
 

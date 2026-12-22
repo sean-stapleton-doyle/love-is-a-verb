@@ -43,6 +43,8 @@ export const formats: Record<string, Formatter> = {
   grainPanSpray: percent,
   grainFeedback: percent,
   grainReverse: percent,
+  grainTone: hertz,
+  grainDiffusion: percent,
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
   repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
   intensity: percent,

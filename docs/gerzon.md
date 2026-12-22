@@ -50,8 +50,8 @@ The parameter count goes from 23 to 25.
 ## Stereo input
 
 - The other modes keep their mono sum, exactly as now.
-- The Gerzon mode takes the left and right inputs. The granulator gets a stereo call: its history still records the mono sum, and its cloud's left and right outputs (with their pan spray) are mixed into each channel at Grain amount. A DC blocker per channel replaces the one on the sum.
-- Each sample the granulator runs once. The mono modes get the average of its left and right outputs, which is the same signal they get now: the DC blocker is linear, so blocking each channel and averaging equals blocking the average.
+- The Gerzon mode takes the left and right inputs. The granulator gets a stereo call: its history records each side ([grain-wash.md](grain-wash.md), "Stereo history"), and its cloud's left and right outputs (with their pan spray) are mixed into each channel at Grain amount. A DC blocker per channel replaces the one on the sum.
+- Each sample the granulator runs once. The mono modes get the average of its left and right outputs.
 - The predelay is one per channel.
 
 ## The network
@@ -173,7 +173,7 @@ The page has changed since: each mode now has a panel of its own. See [ui.md](ui
 | Gerzon network | Spread 0, Width 1, an impulse into the left only: for the first 50 ms the right output is below the left by at least 20 dB. At Spread 1 the gap is smaller |
 | Gerzon network | Width 0 gives the same left and right |
 | Gerzon network | no NaN, no denormal and no growth across the full parameter range; silent within the decay time plus 1 s at 1 s decay |
-| Granulator | the stereo call's average equals the mono call's output, sample for sample, with grains on |
+| Granulator | with centred grains, the stereo call's average equals the mono call's output within 1e-5 |
 
 `render`:
 

@@ -70,6 +70,15 @@ describe('initial values', () => {
     expect(query('output[data-param-value="grainPitch"]').textContent).toBe('0.00 st')
     expect(query('output[data-param-value="grainFeedback"]').textContent).toBe('30 %')
     expect(query('output[data-param-value="grainReverse"]').textContent).toBe('25 %')
+    expect(query('output[data-param-value="grainTone"]').textContent).toBe('6.0 kHz')
+    expect(query('output[data-param-value="grainDiffusion"]').textContent).toBe('50 %')
+  })
+
+  test('Tone sits in the Feedback card and Diffusion in the compact Shape card', () => {
+    const card = (id: string) => query(`.knob[data-param="${id}"]`).closest('.group')
+    expect(card('grainTone')).toBe(card('grainFeedback'))
+    expect(card('grainDiffusion')).toBe(card('grainPanSpray'))
+    expect(card('grainDiffusion')?.classList.contains('three')).toBe(true)
   })
 
   test('grain times from 1 s read in seconds', () => {
@@ -298,8 +307,8 @@ describe('the Grains view', () => {
       ['Cloud', ['Amount', 'Density', 'Duration', 'Timing']],
       ['Source', ['Position', 'Spray', 'Freeze']],
       ['Pitch', ['Pitch', 'Spray', 'Reverse']],
-      ['Shape', ['Envelope', 'Pan spray']],
-      ['Feedback', ['Feedback']],
+      ['Shape', ['Envelope', 'Pan spray', 'Diffusion']],
+      ['Feedback', ['Feedback', 'Tone']],
     ])
     toggle().click()
     expect(toggle().getAttribute('aria-expanded')).toBe('false')

@@ -60,10 +60,18 @@ namespace liv::dsp
             age = 0;
             envelope = &table;
 
-            // Equal-power pan.
-            const auto angle = (std::clamp (spec.pan, -1.0f, 1.0f) + 1.0f) * 0.25f * std::numbers::pi_v<float>;
-            leftGain = std::cos (angle);
-            rightGain = std::sin (angle);
+            // The pan of a stereo source (docs/grain-wash.md, "Stereo
+            // history"): centred, each side reads its own channel; panned
+            // towards a side, that side takes s of the other channel and the
+            // other side keeps k of its own, with s = sin (|p| pi/2) and
+            // k = cos (|p| pi/2). That keeps the power of uncorrelated sides.
+            const auto p = std::clamp (spec.pan, -1.0f, 1.0f);
+            const auto half = std::abs (p) * 0.5f * std::numbers::pi_v<float>;
+            const auto s = std::sin (half), k = std::max (0.0f, std::cos (half));   // cos rounds below 0 at a hard pan
+            if (p <= 0.0f)
+                gains = { 1.0f, s, 0.0f, k };
+            else
+                gains = { k, 0.0f, s, 1.0f };
         }
 
         bool finished() const { return age >= length; }
@@ -74,16 +82,26 @@ namespace liv::dsp
         // on or off can find its read running past an end of the history;
         // it is held there, where the history holds the silence the
         // recording faded to.
+        // The two histories must have the same capacity.
         template <Interpolator I>
-        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
+        void process (const DelayLine& historyLeft, const DelayLine& historyRight, float& left, float& right, double headStep = 1.0)
         {
             // The first and last samples land on the envelope's zeros.
             const auto phase = static_cast<float> (age) / static_cast<float> (length - 1);
-            const auto x = envelope->at (phase) * history.read<I> (delay);
-            left += leftGain * x;
-            right += rightGain * x;
-            delay = std::clamp (delay + headStep - rate, I::minimumDelay, history.capacity().value);
+            const auto e = envelope->at (phase);
+            const auto x = e * historyLeft.read<I> (delay);
+            const auto y = e * historyRight.read<I> (delay);
+            left += gains.leftFromLeft * x + gains.leftFromRight * y;
+            right += gains.rightFromLeft * x + gains.rightFromRight * y;
+            delay = std::clamp (delay + headStep - rate, I::minimumDelay, historyLeft.capacity().value);
             ++age;
+        }
+
+        // A mono history: both sides read the same line.
+        template <Interpolator I>
+        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
+        {
+            process<I> (history, history, left, right, headStep);
         }
 
     private:
@@ -92,8 +110,11 @@ namespace liv::dsp
         int length = 0;
         int age = 0;
         const EnvelopeTable* envelope = nullptr;
-        float leftGain = 0.0f;
-        float rightGain = 0.0f;
+        struct Gains
+        {
+            float leftFromLeft = 0.0f, leftFromRight = 0.0f;
+            float rightFromLeft = 0.0f, rightFromRight = 0.0f;
+        } gains;
     };
 
     enum class Timing { synchronous, asynchronous };
@@ -250,12 +271,18 @@ namespace liv::dsp
         // when no sample will be written: the history is frozen.
         void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
         {
+            process (history, history, left, right, headStep);
+        }
+
+        // A stereo history: one line a side, of the same capacity.
+        void process (const DelayLine& historyLeft, const DelayLine& historyRight, float& left, float& right, double headStep = 1.0)
+        {
             left = 0.0f;
             right = 0.0f;
 
             for (std::size_t i = 0; i < live;)
             {
-                grains[i].template process<I> (history, left, right, headStep);
+                grains[i].template process<I> (historyLeft, historyRight, left, right, headStep);
 
                 if (grains[i].finished())
                     grains[i] = grains[--live];

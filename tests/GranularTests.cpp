@@ -190,8 +190,8 @@ public:
                 float l = 0.0f, r = 0.0f;
                 const auto phase = static_cast<float> (samples) / 1000.0f;
                 grain.process<interpolation::Cubic> (history, l, r);
-                // Centre pan is equal power: each side gets cos 45 degrees.
-                worst = std::max (worst, std::abs (l - table.at (phase) * std::numbers::sqrt2_v<float> / 2.0f));
+                // Centred, each side reads its own channel in full.
+                worst = std::max (worst, std::abs (l - table.at (phase)));
                 expectWithinAbsoluteError (l, r, 1.0e-6f);
                 history.write (1.0f);
                 ++samples;
@@ -278,12 +278,11 @@ public:
                 {
                     float l = 0.0f, r = 0.0f;
                     grain.process<interpolation::Cubic> (history, l, r);
-                    // Well inside the flat middle of the Tukey window. A
-                    // centred grain gives each side 1/sqrt 2 (equal power).
+                    // Well inside the flat middle of the Tukey window.
                     if (n == 3000)
-                        first = l * std::numbers::sqrt2_v<float>;
+                        first = l;
                     if (n == 6600)
-                        last = l * std::numbers::sqrt2_v<float>;
+                        last = l;
                     history.write (value += step);
                 }
                 return (last - first) / 3600.0f;
@@ -512,15 +511,51 @@ public:
             cloud.spawn ({ 50.0, 401, 1.0, -1.0f, EnvelopeShape::tukey });
             cloud.spawn ({ 50.0, 401, 1.0, 1.0f, EnvelopeShape::tukey });
 
-            // Half way through, each Tukey grain is at 1; one is hard left, one hard right.
+            // Half way through, each Tukey grain is at 1; one is hard left,
+            // one hard right, and each brings both channels to its side.
             float l = 0.0f, r = 0.0f;
             for (int n = 0; n <= 200; ++n)
             {
                 cloud.process (history, l, r);
                 history.write (1.0f);
             }
-            expectWithinAbsoluteError (l, 1.0f, 1.0e-5f);
-            expectWithinAbsoluteError (r, 1.0f, 1.0e-5f);
+            expectWithinAbsoluteError (l, 2.0f, 1.0e-5f);
+            expectWithinAbsoluteError (r, 2.0f, 1.0e-5f);
+        }
+
+        beginTest ("a grain pans a stereo history by crossfeed, keeping the power of the two sides");
+        {
+            // The left history holds 1 and the right 0, then the other way
+            // round: the four gains of the pan.
+            const auto table = tableFor (EnvelopeShape::tukey);
+            for (const auto pan : { -1.0f, -0.4f, 0.0f, 0.7f, 1.0f })
+            {
+                auto ones = makeHistory (0.1), zeros = makeHistory (0.1);
+                for (int i = 0; i < 4000; ++i)
+                {
+                    ones.write (1.0f);
+                    zeros.write (0.0f);
+                }
+                const auto middle = [&] (const DelayLine& a, const DelayLine& b)
+                {
+                    Grain grain;
+                    grain.start ({ 1000.0, 401, 0.0, pan, EnvelopeShape::tukey }, table);
+                    float l = 0.0f, r = 0.0f;
+                    for (int n = 0; n <= 200; ++n)
+                    {
+                        l = r = 0.0f;
+                        grain.process<interpolation::Cubic> (a, b, l, r, 0.0);
+                    }
+                    return std::pair { l, r };
+                };
+                const auto [ll, rl] = middle (ones, zeros);
+                const auto [lr, rr] = middle (zeros, ones);
+                expectWithinAbsoluteError (ll * ll + rl * rl + lr * lr + rr * rr, 2.0f, 1.0e-4f);
+                expectWithinAbsoluteError (pan <= 0.0f ? ll : rr, 1.0f, 1.0e-5f);
+                expectWithinAbsoluteError (pan <= 0.0f ? rl : lr, 0.0f, 1.0e-6f);
+                if (pan == 0.0f)
+                    expectWithinAbsoluteError (lr, 0.0f, 1.0e-6f);
+            }
         }
     }
 };
@@ -594,18 +629,18 @@ public:
             expectEquals (static_cast<int> (pre.liveGrains()), 0);
         }
 
-        beginTest ("the stereo call's average is the mono call's output, with grains on");
+        beginTest ("centred grains: the stereo call's average is the mono call's output");
         {
             Granulator mono { liv::modes::granulator }, stereo { liv::modes::granulator };
             mono.prepare (context);
             stereo.prepare (context);
             EmitterSettings s;
-            s.panSpray = 1.0f;
+            s.panSpray = 0.0f;
             mono.set (s);
             stereo.set (s);
 
             Random noise { 5 };
-            double largest = 0.0, sideDifference = 0.0;
+            double largest = 0.0;
             for (int n = 0; n < static_cast<int> (rate); ++n)
             {
                 const auto l = static_cast<float> (noise.bipolar());
@@ -614,10 +649,8 @@ public:
                 float sl = 0.0f, sr = 0.0f;
                 stereo.processStereo (l, r, 0.7f, sl, sr);
                 largest = std::max (largest, static_cast<double> (std::abs (0.5f * (sl + sr) - m)));
-                sideDifference += std::abs ((sl - 0.3f * l) - (sr - 0.3f * r));
             }
             expectLessThan (largest, 1.0e-5);
-            expectGreaterThan (sideDifference, 1.0, "with pan spray, the two sides' grains differ");
         }
 
         beginTest ("at Grain amount 0 the stereo call passes both channels unchanged");
@@ -680,18 +713,23 @@ public:
                 g.setFeedback (on ? 0.0f : 1.0f);
 
                 Random noise { 8 };
-                std::vector<float> source;
+                std::vector<float> source, sourceRight;
                 for (int n = 0; n < static_cast<int> (2.0 * rate); ++n)
                 {
                     const auto l = static_cast<float> (noise.bipolar()), r = static_cast<float> (noise.bipolar());
                     float cl = 0.0f, cr = 0.0f;
                     g.processCloud (l, r, on, cl, cr);
-                    source.push_back (0.5f * (l + r));
+                    source.push_back (l);
+                    sourceRight.push_back (r);
                 }
 
                 auto largest = 0.0f;
                 for (int k = 1; k <= static_cast<int> (rate); ++k)
-                    largest = std::max (largest, std::abs (g.historyLine().read<interpolation::Linear> (k) - source[source.size() - static_cast<std::size_t> (k)]));
+                {
+                    const auto at = source.size() - static_cast<std::size_t> (k);
+                    largest = std::max (largest, std::abs (g.historyLine (0).read<interpolation::Linear> (k) - source[at]));
+                    largest = std::max (largest, std::abs (g.historyLine (1).read<interpolation::Linear> (k) - sourceRight[at]));
+                }
                 expectEquals (largest, 0.0f);
             }
         }
@@ -735,6 +773,230 @@ public:
             const auto [early, peakEarly] = washAfterBurst (0.5f, 1.0);
             const auto [late, peakLate] = washAfterBurst (0.5f, 9.0);
             expectLessThan (late, 0.01 * early);
+        }
+
+        beginTest ("the pan's gain a pass is counted: the wash holds the same level whatever the source's width or the spray");
+        {
+            // Below the soft limit, at a gain a pass of about 1: the level a
+            // few passes on, against the burst's, for a mono and a wide burst
+            // and for centred and fully sprayed grains. Dense short grains,
+            // so that the mean is what shows.
+            const auto fallDb = [&context] (float spray, bool wide)
+            {
+                Granulator g { liv::modes::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.duration = 100_ms;
+                s.density = 200_Hz;
+                s.position = 300_ms;
+                s.positionSpray = 200_ms;
+                s.shape = EnvelopeShape::gaussian;
+                s.panSpray = spray;
+                g.set (s);
+                g.setFeedback (1.0f / liv::modes::granulator.largestFeedbackGain);
+
+                Random noise { 9 };
+                auto early = 0.0, late = 0.0;
+                for (int n = 0; n < static_cast<int> (4.0 * rate); ++n)
+                {
+                    const auto t = n / rate;
+                    const auto x = t < 1.0 ? static_cast<float> (0.05 * noise.bipolar()) : 0.0f;
+                    const auto y = t < 1.0 && wide ? static_cast<float> (0.05 * noise.bipolar()) : x;
+                    float l = 0.0f, r = 0.0f;
+                    g.processCloud (x, y, true, l, r);
+                    const auto power = static_cast<double> (l * l + r * r);
+                    if (t >= 1.5 && t < 2.0)
+                        early += power;
+                    if (t >= 3.5)
+                        late += power;
+                }
+                return 10.0 * std::log10 (late / early);
+            };
+
+            for (const auto spray : { 0.0f, 0.7f, 1.0f })
+                for (const auto wide : { false, true })
+                {
+                    const auto db = fallDb (spray, wide);
+                    logMessage ("gain 1 a pass, spray " + juce::String (spray, 1) + (wide ? ", wide: " : ", mono: ") + juce::String (db, 2) + " dB over 2 s");
+                    expectWithinAbsoluteError (db, 0.0, 6.0);
+                }
+        }
+
+        beginTest ("a left-only source stays left, through the feedback too");
+        {
+            Granulator g { liv::modes::granulator };
+            g.prepare (context);
+            auto s = washSettings();
+            s.panSpray = 0.0f;
+            g.set (s);
+            g.setFeedback (0.8f);
+            Random noise { 4 };
+            auto left = 0.0, right = 0.0, historyRight = 0.0;
+            for (int n = 0; n < static_cast<int> (4.0 * rate); ++n)
+            {
+                float l = 0.0f, r = 0.0f;
+                g.processCloud (n < static_cast<int> (0.5 * rate) ? static_cast<float> (0.3 * noise.bipolar()) : 0.0f, 0.0f, true, l, r);
+                left += static_cast<double> (std::abs (l));
+                right += static_cast<double> (std::abs (r));
+                historyRight += static_cast<double> (std::abs (g.historyLine (1).read<interpolation::Linear> (1.0)));
+            }
+            expectGreaterThan (left, 1.0);
+            expectEquals (right, 0.0);
+            expectEquals (historyRight, 0.0);
+        }
+
+        beginTest ("the limit on the feedback is linked: it doesn't move the image");
+        {
+            SoftLimiter limiter;
+            limiter.prepare (rate, 0.2);
+            limiter.setShape (0.5f, 1.0f);
+            auto l = 3.0f, r = 1.0f;
+            limiter.processStereo (l, r);
+            expectLessOrEqual (l, 1.0f);
+            expectWithinAbsoluteError (l / r, 3.0f, 1.0e-5f);
+        }
+
+        beginTest ("Tone darkens the repeats more each pass, and at 20 kHz changes nothing");
+        {
+            // One cloud a repeat: position 500 ms, no spray, so the passes
+            // follow each other every 500 ms.
+            const auto run = [&context] (bool setsTone, double cutoff)
+            {
+                auto g = std::make_unique<Granulator> (liv::modes::granulator);
+                g->prepare (context);
+                EmitterSettings s;
+                s.duration = 50_ms;
+                s.density = 100_Hz;
+                s.position = 500_ms;
+                s.positionSpray = 0_ms;
+                s.panSpray = 0.0f;
+                g->set (s);
+                g->setFeedback (0.6f);
+                if (setsTone)
+                    g->setTone (Hertz { cutoff });
+                Random noise { 12 };
+                std::vector<float> out;
+                for (int n = 0; n < static_cast<int> (2.5 * rate); ++n)
+                {
+                    const auto x = n < static_cast<int> (0.2 * rate) ? static_cast<float> (0.3 * noise.bipolar()) : 0.0f;
+                    float l = 0.0f, r = 0.0f;
+                    g->processCloud (x, x, true, l, r);
+                    out.push_back (l);
+                }
+                return out;
+            };
+
+            expect (run (false, 0.0) == run (true, 20000.0), "20 kHz is bit-identical to no filter");
+
+            // The energy above 4 kHz against that below 1 kHz, in a pass.
+            const auto dark = run (true, 2000.0);
+            const auto brightness = [&context, &dark] (int pass)
+            {
+                OnePoleLowpass low { 1000_Hz }, below { 4000_Hz };
+                low.prepare (context);
+                below.prepare (context);
+                auto lows = 0.0, highs = 0.0;
+                for (int n = static_cast<int> (0.5 * pass * rate); n < static_cast<int> ((0.5 * pass + 0.4) * rate); ++n)
+                {
+                    const auto x = dark[static_cast<std::size_t> (n)];
+                    const auto a = low.process (x), b = x - below.process (x);
+                    lows += static_cast<double> (a * a);
+                    highs += static_cast<double> (b * b);
+                }
+                return 10.0 * std::log10 (highs / lows);
+            };
+            const auto first = brightness (1), second = brightness (2), third = brightness (3);
+            logMessage ("Tone 2 kHz, highs against lows: " + juce::String (first, 1) + ", " + juce::String (second, 1) + ", " + juce::String (third, 1) + " dB, pass by pass");
+            expectLessThan (second, first - 3.0);
+            expectLessThan (third, second - 3.0);
+        }
+
+        beginTest ("Diffusion: 0 is untouched, 1 keeps the level and spreads an impulse");
+        {
+            const auto run = [&context] (float amount, bool impulse, double seconds)
+            {
+                auto g = std::make_unique<Granulator> (liv::modes::granulator);
+                if (amount >= 0.0f)
+                    g->setDiffusion (amount);
+                g->prepare (context);
+                EmitterSettings s;
+                s.duration = 100_ms;
+                s.density = 100_Hz;
+                s.position = 200_ms;
+                s.positionSpray = 0_ms;
+                s.panSpray = 0.0f;
+                g->set (s);
+                Random noise { 14 };
+                std::vector<float> out;
+                for (int n = 0; n < static_cast<int> (seconds * rate); ++n)
+                {
+                    const auto x = impulse ? (n == static_cast<int> (0.5 * rate) ? 1.0f : 0.0f) : static_cast<float> (noise.bipolar());
+                    float l = 0.0f, r = 0.0f;
+                    g->processCloud (x, x, true, l, r);
+                    out.push_back (l);
+                }
+                return out;
+            };
+            const auto rms = [] (const std::vector<float>& x)
+            {
+                auto sum = 0.0;
+                for (const auto v : x)
+                    sum += static_cast<double> (v * v);
+                return std::sqrt (sum / static_cast<double> (x.size()));
+            };
+
+            const auto plain = run (-1.0f, false, 5.0);
+            expect (plain == run (0.0f, false, 5.0), "Diffusion 0 is bit-identical to no diffuser");
+            const auto full = 20.0 * std::log10 (rms (run (1.0f, false, 5.0)) / rms (plain));
+            const auto half = 20.0 * std::log10 (rms (run (0.5f, false, 5.0)) / rms (plain));
+            logMessage ("Diffusion against none: " + juce::String (full, 2) + " dB at 1, " + juce::String (half, 2) + " dB at 0.5");
+            expectWithinAbsoluteError (full, 0.0, 1.0);
+
+            // The span of samples within 40 dB of the loudest.
+            const auto spanMs = [] (const std::vector<float>& x)
+            {
+                auto top = 0.0f;
+                for (const auto v : x)
+                    top = std::max (top, std::abs (v));
+                const auto loud = [top] (float v) { return std::abs (v) > 0.01f * top; };
+                const auto from = std::find_if (x.begin(), x.end(), loud);
+                const auto to = std::find_if (x.rbegin(), x.rend(), loud).base();
+                return 1000.0 * static_cast<double> (to - from) / rate;
+            };
+            expectLessThan (spanMs (run (0.0f, true, 1.0)), 5.0);
+            expectGreaterThan (spanMs (run (1.0f, true, 1.0)), 10.0);
+        }
+
+        beginTest ("the Freeze send is Feedback, faded in and out over 10 ms, and ignores the mute");
+        {
+            Granulator g { liv::modes::granulator };
+            g.setFeedback (0.6f);
+            g.prepare (context);
+            g.set (washSettings());
+            auto largestStep = 0.0f, last = 0.0f;
+            const auto run = [&] (double seconds)
+            {
+                for (int n = 0; n < static_cast<int> (seconds * rate); ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    g.processCloud (0.0f, 0.0f, true, l, r);
+                    largestStep = std::max (largestStep, std::abs (g.freezeSend() - last));
+                    last = g.freezeSend();
+                }
+                return last;
+            };
+            expectEquals (run (0.1), 0.0f);
+            g.setMuted (true);
+            expectEquals (run (0.1), 0.0f);
+            g.setMuted (false);
+            g.setFreeze (true);
+            expectWithinAbsoluteError (run (0.005), 0.3f, 0.01f);
+            expectEquals (run (0.02), 0.6f);
+            g.setMuted (true);
+            expectEquals (run (0.1), 0.6f);
+            g.setFreeze (false);
+            expectEquals (run (0.02), 0.0f);
+            expectLessThan (largestStep, 0.002f);
         }
 
         beginTest ("after Freeze the history doesn't change, and the grains still play");
@@ -876,7 +1138,11 @@ public:
                 s.pitchSpray = static_cast<float> (12.0 * pick.uniform());
                 s.shape = static_cast<EnvelopeShape> (trial % 4);
                 s.panSpray = static_cast<float> (pick.uniform());
+                s.reverse = static_cast<float> (pick.uniform());
                 pre.set (s);
+                pre.setFeedback (trial % 3 == 0 ? 1.0f : static_cast<float> (pick.uniform()));
+                pre.setTone (Hertz { trial % 4 < 2 ? 1000.0 : 20000.0 });
+                pre.setDiffusion (trial % 8 < 4 ? 0.0f : 1.0f);
 
                 for (int n = 0; n < static_cast<int> (0.5 * rate); ++n)
                 {
@@ -905,6 +1171,8 @@ public:
                 g.prepare (context);
                 g.set (settings);
                 g.setFeedback (feedback);
+                g.setTone (6000_Hz);
+                g.setDiffusion (1.0f);
                 Random noise { 21 };
                 auto sink = 0.0f;
                 const auto run = [&] (int samples)

@@ -62,6 +62,8 @@ namespace params
     inline constexpr auto grainFeedback = "grainFeedback";          // 0..1; the loop sustains above 2/3
     inline constexpr auto grainReverse = "grainReverse";            // 0..1, the chance a grain reads backwards
     inline constexpr auto grainFreeze = "grainFreeze";              // the history stops recording
+    inline constexpr auto grainTone = "grainTone";                  // Hz, the low-pass on the feedback (docs/grain-wash.md)
+    inline constexpr auto grainDiffusion = "grainDiffusion";        // 0..1, the cloud through the allpasses
 
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
@@ -119,6 +121,8 @@ namespace params
         inline constexpr Range grainPanSpray { 0.0f, 1.0f, 0.7f };
         inline constexpr Range grainFeedback { 0.0f, 1.0f, 0.3f };
         inline constexpr Range grainReverse { 0.0f, 1.0f, 0.25f };
+        inline constexpr Range grainToneHz { 1000.0f, 20000.0f, 6000.0f };
+        inline constexpr Range grainDiffusion { 0.0f, 1.0f, 0.5f };
     }
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

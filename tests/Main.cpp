@@ -18,7 +18,7 @@ namespace
 
 //==============================================================================
 // Runs the juce::UnitTest tests in one category, or every category when no
-// argument is given. ctest runs one category per test (see CMakeLists.txt).
+// argument is given. A second argument picks one test by its name. ctest runs one category per test (see CMakeLists.txt).
 // Exits non-zero when a check fails or when the category has no tests, so a
 // misspelt category can't pass by running nothing.
 //==============================================================================
@@ -32,7 +32,17 @@ int main (int argc, char* argv[])
     juce::UnitTestRunner runner;
     runner.setAssertOnFailure (false);
 
-    if (argc > 1)
+    if (argc > 2)
+    {
+        // One test of a category, by name, so that a slow category's tests
+        // can run side by side.
+        juce::Array<juce::UnitTest*> named;
+        for (auto* test : juce::UnitTest::getTestsInCategory (argv[1]))
+            if (test->getName() == argv[2])
+                named.add (test);
+        runner.runTests (named);
+    }
+    else if (argc > 1)
         runner.runTestsInCategory (argv[1]);
     else
         runner.runAllTests();

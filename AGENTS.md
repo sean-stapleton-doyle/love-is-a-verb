@@ -92,3 +92,4 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/gerzon.md`: Gerzon's two-stage network, its stereo input and its measured decay table
 - `docs/tape-echo.md`: the tape echo mode: its transport, tape curve, loop and springs
 - `docs/grains.md`: the granulator: On, Order (Pre, Post, Parallel), feedback, reverse and freeze
+- `docs/grain-wash.md`: the grains' stereo history, feedback Tone, Diffusion and Freeze send

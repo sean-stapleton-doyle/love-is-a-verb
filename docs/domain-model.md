@@ -99,6 +99,9 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Reverse | The chance that a grain reads backwards | 0 to 1 | reverse probability |
 | Freeze | Recording into the history stops; grains read what it holds | — | hold, capture |
 | Reach | The furthest back a grain can start: Position plus its spray | s | — |
+| Tone | The cutoff of the low-pass in the grains' feedback path | Hz | feedback filter, damping |
+| Diffusion (grains) | How much of the cloud passes through the allpass diffuser | 0 to 1 | texture, smear |
+| Freeze send | While frozen, the share of the cloud sent into the mode as well | 0 to 1 | — |
 
 ### Tape echo
 
@@ -293,10 +296,10 @@ The plugin is not released, so the template's example parameters `gain` and `cha
 
 ### Signal flow
 
-The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze. In Pre, the order this section first described:
+The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze; [grain-wash.md](grain-wash.md) gives the stereo history, Tone, Diffusion and the Freeze send. In Pre, the order this section first described:
 
 ```
-input L+R → mono sum → History (delay line)
+input L, R → History (a delay line a side)
 History → Cloud (up to N grains, each a moving read with an envelope and a pan)
 Cloud L, R → blended with the dry input by Grain amount → the mode
 ```
@@ -328,6 +331,8 @@ The mono modes take the average of the cloud's left and right outputs; Gerzon's 
 | Envelope shape | Gaussian, Tukey, expodec, rexpodec | Gaussian |
 | Pan spray | 0 to 1 | 0.7 |
 | Grain feedback | 0 to 1 | 0.3 |
+| Grain tone | 1 to 20 kHz | 6 kHz |
+| Grain diffusion | 0 to 1 | 0.5 |
 | Freeze | off, on | off |
 
 The cloud's capacity is fixed at 128 grains. Above that fill factor, a new grain is dropped, and the cloud's gain stops falling with the fill factor, so a full cloud keeps its level ([grains.md](grains.md), "Longer grains and reach").

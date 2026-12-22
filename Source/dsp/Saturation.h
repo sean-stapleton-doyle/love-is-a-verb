@@ -240,6 +240,16 @@ namespace liv::dsp
             return x * gainAt (level);
         }
 
+        // Linked: one level follower on the louder side and one gain for
+        // both, so the image doesn't move as it limits.
+        void processStereo (float& left, float& right)
+        {
+            level = std::max (std::max (std::abs (left), std::abs (right)), level * fall);
+            const auto g = gainAt (level);
+            left *= g;
+            right *= g;
+        }
+
         float gainAt (float e) const
         {
             if (e <= knee)

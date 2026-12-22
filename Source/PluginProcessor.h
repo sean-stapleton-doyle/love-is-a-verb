@@ -138,6 +138,8 @@ private:
         std::atomic<float>& grainFeedback;
         std::atomic<float>& grainReverse;
         std::atomic<float>& grainFreeze;
+        std::atomic<float>& grainTone;
+        std::atomic<float>& grainDiffusion;
     };
 
     ParameterValues values;
@@ -175,6 +177,10 @@ private:
     float orderGain = 1.0f;
     float orderFade = 1.0f / 960.0f;
     float smoothedFeedback = 0.0f;
+
+    // The last sample's cloud. In Post the cloud is made after the mode, so
+    // the Freeze send takes this one (docs/grain-wash.md, "Freeze send").
+    float cloudLeft = 0.0f, cloudRight = 0.0f;
     float grainShare() const;
 
     bool wasBypassed = false;

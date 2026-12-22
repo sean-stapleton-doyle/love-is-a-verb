@@ -15,14 +15,15 @@
 #include <cstdint>
 #include <numbers>
 
-// The granulator (docs/domain-model.md, "The granulator"; docs/grains.md):
+// The granulator (docs/domain-model.md, "The granulator"; docs/grains.md;
+// docs/grain-wash.md):
 //
-//   mono input -> History (delay line)
-//   History -> Cloud (grains) -> mono sum -> DC blocker
-//   blended with the mono input by Grain amount -> the plate's predelay
+//   source L, R + limited feedback -> History, one delay line a side
+//   History -> Cloud (grains) -> DC blocker -> diffuser -> the cloud
+//   the cloud -> Tone (low-pass) -> soft limit -> the feedback
+//   the cloud, blended with the source by Grain amount
 //
-// At Grain amount 0 the input passes through untouched, so the plugin is
-// bit-identical to the plate alone.
+// At Grain amount 0 the input passes through untouched.
 
 namespace liv::dsp
 {
@@ -39,6 +40,9 @@ namespace liv::dsp
         float feedbackKnee = 0.5f;          // the soft limit on the feedback: where it starts to bend
         float feedbackCeiling = 1.0f;       // and the level it never passes
         units::Seconds feedbackRelease;     // how fast its gain comes back
+        std::array<units::Seconds, 4> diffusionLeft;    // the diffuser's allpasses, a side each
+        std::array<units::Seconds, 4> diffusionRight;
+        units::Coefficient diffusionCoefficient;
     };
 
     // The parameter ranges the description must cover (docs/grains.md,
@@ -78,7 +82,10 @@ namespace liv::dsp
             && e.expodec.rate > 0.0f
             && d.largestFeedbackGain > 0.0f
             && d.feedbackKnee > 0.0f && d.feedbackKnee < d.feedbackCeiling
-            && d.feedbackRelease.value > 0.0;
+            && d.feedbackRelease.value > 0.0
+            && std::ranges::all_of (d.diffusionLeft, [] (units::Seconds t) { return t.value > 0.0; })
+            && std::ranges::all_of (d.diffusionRight, [] (units::Seconds t) { return t.value > 0.0; })
+            && d.diffusionCoefficient.value > 0.0f && d.diffusionCoefficient.value < 1.0f;
     }
 
     class Granulator
@@ -87,6 +94,12 @@ namespace liv::dsp
         explicit Granulator (const GranulatorDescription& d)
             : desc (d), cloud (d.envelopes), dcBlocker (d.dcCutoff), dcBlockerRight (d.dcCutoff)
         {
+            for (std::size_t i = 0; i < diffuserLeft.size(); ++i)
+            {
+                diffuserLeft[i] = Allpass<> { { d.diffusionLeft[i], d.diffusionCoefficient } };
+                diffuserRight[i] = Allpass<> { { d.diffusionRight[i], d.diffusionCoefficient } };
+            }
+
             // Each envelope's RMS: the share of a grain's power a pass keeps.
             for (std::size_t i = 0; i < envelopeShapeCount; ++i)
             {
@@ -103,11 +116,18 @@ namespace liv::dsp
         void prepare (const ProcessContext& c)
         {
             history.prepare (units::toSamples (desc.history, units::Hertz { c.sampleRate }));
+            historyRight.prepare (units::toSamples (desc.history, units::Hertz { c.sampleRate }));
             emitter.prepare (c, history.capacity());
             dcBlocker.prepare (c);
             dcBlockerRight.prepare (c);
             limiter.prepare (c.sampleRate, desc.feedbackRelease.value);
             recordFade = static_cast<float> (1.0 / (0.01 * c.sampleRate));
+            controlStep = static_cast<float> (1.0 / (0.02 * c.sampleRate));
+            for (auto* side : { &diffuserLeft, &diffuserRight })
+                for (auto& stage : *side)
+                    stage.prepare (c);
+            toneLeft.prepare (c);
+            toneRight.prepare (c);
             limiter.setShape (desc.feedbackKnee, desc.feedbackCeiling);
             reset();
         }
@@ -115,12 +135,21 @@ namespace liv::dsp
         void reset (std::uint64_t seed = Random::defaultSeed)
         {
             history.reset();
+            historyRight.reset();
             emitter.reset (seed);
             cloud.reset();
             dcBlocker.reset();
             dcBlockerRight.reset();
             limiter.reset();
+            for (auto* side : { &diffuserLeft, &diffuserRight })
+                for (auto& stage : *side)
+                    stage.reset();
+            toneLeft.reset();
+            toneRight.reset();
             recordLevel = frozen ? 0.0f : 1.0f;
+            freezeLevel = frozen ? 1.0f : 0.0f;
+            diffusion = wantedDiffusion;
+            sendFeedback = feedback;
         }
 
         // Freeze (docs/grains.md, "Freeze"): the recording fades to silence
@@ -141,32 +170,62 @@ namespace liv::dsp
         // smooths it.
         void setFeedback (float f) { feedback = std::clamp (f, 0.0f, 1.0f); }
 
+        // The cutoff of the low-pass on the feedback (docs/grain-wash.md,
+        // "Tone"). 20 kHz and above leaves the feedback unfiltered.
+        void setTone (units::Hertz cutoff)
+        {
+            toneLeft.setCutoff (cutoff);
+            toneRight.setCutoff (cutoff);
+        }
+
+        // The share of the cloud that goes through the diffuser, 0..1
+        // (docs/grain-wash.md, "Diffusion"). It moves there over up to 20 ms.
+        void setDiffusion (float d) { wantedDiffusion = std::clamp (d, 0.0f, 1.0f); }
+
+        // The share of the cloud the caller sends into the mode while the
+        // history is frozen: Feedback, faded with Freeze over 10 ms
+        // (docs/grain-wash.md, "Freeze send"). It ignores setMuted.
+        float freezeSend() const { return freezeLevel * sendFeedback; }
+
         // Once per block. Only changes numbers.
         void set (const EmitterSettings& s)
         {
             emitter.set (s);
 
             // Grains overlap fill-factor times on average and are
-            // uncorrelated, so their sum grows with its square root. The
-            // square root of 2 undoes the equal-power pan's 3 dB at the centre.
-            // A full cloud drops new grains, so no more than its capacity
-            // overlap.
+            // uncorrelated, so their sum grows with its square root. A
+            // centred grain reads each side at full level, so a centred
+            // grain of a mono source is as loud as the source. A full cloud
+            // drops new grains, so no more than its capacity overlap.
             const auto fill = std::min (s.density.value * s.duration.value, static_cast<double> (cloudCapacity));
-            cloudGain = static_cast<float> (std::numbers::sqrt2 / std::sqrt (std::max (1.0, fill)));
+            cloudGain = static_cast<float> (1.0 / std::sqrt (std::max (1.0, fill)));
 
             // A pass through the cloud keeps the envelope's RMS of the
-            // signal, and the mono sum of a grain panned at angle a keeps
-            // (cos a + sin a) / sqrt 2 of it; over a uniform pan spray p its
-            // mean power is (1 + sinc (p pi / 2)) / 2. Feedback is scaled up
-            // by both, so that the mean gain per pass is the same whatever
-            // the shape and spray: largestFeedbackGain at Feedback 1. Above 1
-            // the soft limit holds the level. A few random grains a pass make
-            // the typical level fall even where the mean holds, so 1 per pass
+            // signal, and the pan's crossfeed adds to it. Feedback is scaled
+            // by both, so the mean gain per pass is the same whatever the
+            // shape and spray: largestFeedbackGain at Feedback 1. Above 1 the
+            // soft limit holds the level. A few random grains a pass make the
+            // typical level fall even where the mean holds, so 1 per pass
             // isn't enough to sustain (docs/grains.md, "Feedback").
-            const auto half = static_cast<double> (std::clamp (s.panSpray, 0.0f, 1.0f)) * std::numbers::pi / 2.0;
-            const auto panPower = half > 1.0e-6 ? 0.5 * (1.0 + std::sin (half) / half) : 1.0;
-            const auto keeps = envelopeRms[static_cast<std::size_t> (s.shape)] * std::sqrt (panPower);
+            const auto keeps = envelopeRms[static_cast<std::size_t> (s.shape)] * std::sqrt (panPowerPerPass (s.panSpray));
             feedbackScale = static_cast<float> (static_cast<double> (desc.largestFeedbackGain) / std::max (keeps, 0.05));
+        }
+
+        // The power a pass around the loop keeps, from the pan alone. A pan
+        // with gains s and k (Grains.h) turns the two sides' total power P
+        // and their correlation C into P + 2 s C and k C + s k P / 2. Over a
+        // uniform spray the means of s, k and s k make that a 2 x 2 matrix.
+        // Its larger eigenvalue is the gain the loop settles to, whether the
+        // source was mono or wide.
+        static double panPowerPerPass (float panSpray)
+        {
+            const auto h = static_cast<double> (std::clamp (panSpray, 0.0f, 1.0f)) * std::numbers::pi / 2.0;
+            if (h < 1.0e-6)
+                return 1.0;
+            const auto s = (1.0 - std::cos (h)) / h;
+            const auto k = std::sin (h) / h;
+            const auto sk = std::sin (h) * std::sin (h) / (2.0 * h);
+            return 0.5 * (1.0 + k + std::sqrt ((1.0 - k) * (1.0 - k) + 4.0 * s * sk));
         }
 
         // One sample of a mono input. amount is Grain amount, 0..1; the
@@ -178,11 +237,9 @@ namespace liv::dsp
             return 0.5f * (left + right);
         }
 
-        // One sample of a stereo input (docs/gerzon.md, "Stereo input"). The
-        // history records the mono sum; each channel gets the cloud's own
-        // side, with its pan spray. A DC blocker per channel: as the blocker
-        // is linear, the average of the two is the blocked average, so the
-        // mono modes hear what they heard before.
+        // One sample of a stereo input (docs/gerzon.md, "Stereo input";
+        // docs/grain-wash.md, "Stereo history"). The history records each
+        // side; each channel gets the cloud's own side.
         void processStereo (float inLeft, float inRight, float amount, float& outLeft, float& outRight)
         {
             float wetLeft = 0.0f, wetRight = 0.0f;
@@ -199,14 +256,18 @@ namespace liv::dsp
         }
 
         // One sample of the cloud alone, for a caller that blends it itself
-        // (docs/grains.md, "Signal flow"). The history records the source's
-        // mono sum, plus the limited feedback while on; while off no grain
-        // is born, the live ones finish, and only the source is recorded.
+        // (docs/grains.md, "Signal flow"). Each side of the history records
+        // its side of the source, plus the limited feedback while on; while
+        // off no grain is born, the live ones finish, and only the source is
+        // recorded.
         void processCloud (float sourceLeft, float sourceRight, bool on, float& cloudLeft, float& cloudRight)
         {
             // Whether this sample is recorded decides how far the head moves,
             // which the grains' reads must follow.
             recordLevel = frozen || muted ? std::max (0.0f, recordLevel - recordFade) : std::min (1.0f, recordLevel + recordFade);
+            freezeLevel = approach (freezeLevel, frozen ? 1.0f : 0.0f, recordFade);
+            sendFeedback = approach (sendFeedback, feedback, controlStep);
+            diffusion = approach (diffusion, wantedDiffusion, controlStep);
             const auto records = ! (frozen && recordLevel <= 0.0f);
             const auto headStep = records ? 1.0 : 0.0;
             emitter.setHeadStep (headStep);
@@ -221,35 +282,75 @@ namespace liv::dsp
             // Read, then write: the feedback is this sample's cloud, which
             // read the history at least the interpolator's minimum delay back.
             float left = 0.0f, right = 0.0f;
-            cloud.process (history, left, right, headStep);
-            cloudLeft = cloudGain * dcBlocker.process (left);
-            cloudRight = cloudGain * dcBlockerRight.process (right);
+            cloud.process (history, historyRight, left, right, headStep);
+            cloudLeft = diffuse (diffuserLeft, cloudGain * dcBlocker.process (left));
+            cloudRight = diffuse (diffuserRight, cloudGain * dcBlockerRight.process (right));
 
             if (! records)
                 return;
 
-            auto record = 0.5f * (sourceLeft + sourceRight);
+            auto recordLeft = sourceLeft, recordRight = sourceRight;
             if (on && feedback > 0.0f)
-                record += limiter.process (feedback * feedbackScale * 0.5f * (cloudLeft + cloudRight));
-            history.write (recordLevel * record);
+            {
+                auto backLeft = feedback * feedbackScale * filtered (toneLeft, cloudLeft);
+                auto backRight = feedback * feedbackScale * filtered (toneRight, cloudRight);
+                limiter.processStereo (backLeft, backRight);
+                recordLeft += backLeft;
+                recordRight += backRight;
+            }
+            history.write (recordLevel * recordLeft);
+            historyRight.write (recordLevel * recordRight);
         }
 
         std::size_t liveGrains() const { return cloud.liveCount(); }
-        const DelayLine& historyLine() const { return history; }
+        // 0 the left side, 1 the right.
+        const DelayLine& historyLine (int side = 0) const { return side == 0 ? history : historyRight; }
         std::uint64_t droppedGrains() const { return cloud.dropped(); }
         std::uint64_t refusedGrains() const { return emitter.refused(); }
 
         const GranulatorDescription& description() const { return desc; }
 
     private:
+        using Diffuser = std::array<Allpass<>, 4>;
+
+        static float approach (float from, float to, float step)
+        {
+            return from < to ? std::min (to, from + step) : std::max (to, from - step);
+        }
+
+        // The allpasses run even at Diffusion 0, so turning it up doesn't
+        // start from silence; at 0 the signal itself is untouched.
+        float diffuse (Diffuser& stages, float x) const
+        {
+            auto y = x;
+            for (auto& stage : stages)
+                y = stage.process (y);
+            return diffusion > 0.0f ? x + diffusion * (y - x) : x;
+        }
+
+        // At the top of Tone the feedback is the cloud's own samples:
+        // state + (x - state) would round.
+        static float filtered (OnePoleLowpass& tone, float x)
+        {
+            const auto y = tone.process (x);
+            return tone.coefficient() >= 1.0f ? x : y;
+        }
+
         GranulatorDescription desc;
-        DelayLine history;
+        DelayLine history;          // the left side
+        DelayLine historyRight;
         Emitter<> emitter;
         Cloud<cloudCapacity> cloud;
         DcBlocker dcBlocker;        // the left channel
         DcBlocker dcBlockerRight;
         float cloudGain = 1.0f;
         SoftLimiter limiter;        // on the feedback
+        Diffuser diffuserLeft, diffuserRight;
+        OnePoleLowpass toneLeft, toneRight;     // in the feedback only
+        float diffusion = 0.0f, wantedDiffusion = 0.0f;
+        float controlStep = 1.0f / 960.0f;      // a control's move a sample: 20 ms end to end
+        float freezeLevel = 0.0f;               // 0 recording .. 1 frozen, over 10 ms
+        float sendFeedback = 0.0f;              // Feedback, ramped for the Freeze send
         float feedback = 0.0f;
         float feedbackScale = 1.0f; // makes Feedback the gain per pass
         bool frozen = false;

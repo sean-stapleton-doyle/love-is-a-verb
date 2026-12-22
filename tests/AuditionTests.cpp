@@ -850,7 +850,7 @@ public:
             mode->setValueNotifyingHost (before);
         }
 
-        beginTest ("Two renders with the grains on, feedback and reverse are sample-identical");
+        beginTest ("Two renders with the grains on, feedback, reverse, Tone and Diffusion are sample-identical");
         {
             // The emitter's seed is fixed, and a render's copy starts from it
             // (docs/grains.md, "Processor").
@@ -867,6 +867,8 @@ public:
                 setTo (params::grainOrder, static_cast<float> (params::GrainOrder::post)),
                 setTo (params::grainFeedback, 0.5f),
                 setTo (params::grainReverse, 0.4f),
+                setTo (params::grainTone, 3000.0f),
+                setTo (params::grainDiffusion, 0.7f),
             };
 
             std::array<juce::AudioBuffer<float>, 2> renders;
@@ -904,7 +906,7 @@ public:
                     ++count;
                     expect (parameters != nullptr && parameters->hasProperty (ranged->getParameterID()), ranged->getParameterID());
                 }
-            expectEquals (count, 40);
+            expectEquals (count, 42);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decayTime")), 1.5, 1.0e-6);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("predelay")), 20.0, 1.0e-6);
         }

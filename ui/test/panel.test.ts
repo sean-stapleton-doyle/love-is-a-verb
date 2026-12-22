@@ -1,21 +1,13 @@
-// The panel's plain functions: the zoom to fit, and the Grains summary.
+// The panel's plain functions: the zoom to fit, and how times read.
 
 import { describe, expect, test } from 'vitest'
-import { design, fitZoom, grainsSummary, milliseconds } from '../src/panel'
+import { design, fitZoom, milliseconds } from '../src/panel'
 
 describe('fitZoom', () => {
   test('keeps the proportions: the tighter side decides', () => {
-    expect(fitZoom(2080, 1080, design.width, design.height)).toBe(2)
-    expect(fitZoom(520, 540, design.width, design.height)).toBe(0.5)
-    expect(fitZoom(1040, 680, design.width, design.height + design.player)).toBe(1)
-  })
-})
-
-describe('grainsSummary', () => {
-  test('reads off while the grains are off, else the order, Amount, Density and Duration', () => {
-    expect(grainsSummary(false, 'Post', 0.5, 12, 300)).toBe('off')
-    expect(grainsSummary(true, 'Post', 0.5, 12, 300)).toBe('Post · 50 % · 12 /s · 300 ms')
-    expect(grainsSummary(true, 'Pre', 0, 12, 2000)).toBe('Pre · 0 % · 12 /s · 2.00 s')
+    expect(fitZoom(2080, 1512, design.width, design.height)).toBe(2)
+    expect(fitZoom(520, 756, design.width, design.height)).toBe(0.5)
+    expect(fitZoom(1040, 896, design.width, design.height + design.player)).toBe(1)
   })
 })
 

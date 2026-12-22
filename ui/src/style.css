@@ -1,6 +1,6 @@
 /* The neobrutalist panel (docs/ui.md): bright grounds, off-white cards, ink
-   outlines and hard shadows. The panel is laid out at 1040 x 540 design
-   pixels; panel.ts zooms .scaler to fit the window. */
+   outlines and hard shadows. The panel is laid out at 1040 x 756 design
+   pixels; panel.ts scales .scaler to fit the window. */
 
 :root {
   color-scheme: light;
@@ -14,13 +14,15 @@
   color: var(--ink);
 }
 
-/* Each mode's ground and colours: --c0 the Decay knob, --c1 to --c4 the
-   groups in order, --c4 also the Mix card. */
+/* Each mode's ground and colours: --c0 the big knob, --c1 to --c4 the
+   groups in order, --c4 also Mix and Predelay. */
 [data-mode='plate'] { --ground: #ffd84d; --c0: #ff6b9a; --c1: #3ddc97; --c2: #5ea8ff; --c3: #b98aff; --c4: #ff9147; }
 [data-mode='moorer'] { --ground: #7fe3b8; --c0: #ff9147; --c1: #ffd84d; --c2: #ff6b9a; --c3: #5ea8ff; --c4: #b98aff; }
 [data-mode='fdn'] { --ground: #8fb8ff; --c0: #ffd84d; --c1: #3ddc97; --c2: #ff6b9a; --c3: #ff9147; --c4: #b98aff; }
 [data-mode='gerzon'] { --ground: #ff9e8f; --c0: #5ea8ff; --c1: #ffd84d; --c2: #3ddc97; --c3: #b98aff; --c4: #ff9147; }
 [data-mode='tape-echo'] { --ground: #c9b3ff; --c0: #ff9147; --c1: #ffd84d; --c2: #3ddc97; --c3: #ff6b9a; --c4: #5ea8ff; }
+[data-mode='spectral'] { --ground: #ffa6dc; --c0: #b98aff; --c1: #ffd84d; --c2: #3ddc97; --c3: #5ea8ff; --c4: #ff9147; }
+[data-mode='resonator'] { --ground: #c6ec6a; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #b98aff; --c4: #ff9147; }
 
 html,
 body {
@@ -35,23 +37,21 @@ body {
 }
 
 .stage {
-  min-height: 100%;
+  height: 100%;
+  overflow: hidden;
   background: var(--ground);
 }
 
 .scaler {
   width: 1040px;
-  margin: 0 auto;
+  transform-origin: 0 0;
 }
 
 .panel {
-  box-sizing: border-box;
   width: 1040px;
-  height: 540px;
-  padding: 20px 24px;
+  height: 756px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
 }
 
 .spacer {
@@ -79,86 +79,170 @@ body {
   white-space: nowrap;
 }
 
-/* The header: title, the mode's name as a sticker, its description. */
+/* The header: title, Mix, meter, Bypass. */
 .head {
-  height: 56px;
+  height: 68px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 24px;
+  --knob: var(--c4);
 }
 
 h1 {
   margin: 0;
-  font-size: 36px;
+  font-size: 34px;
   font-weight: 900;
   letter-spacing: -0.02em;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.mode-name {
-  padding: 4px 12px;
-  border: var(--outline);
-  border-radius: 8px;
-  background: var(--c0);
-  color: var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
-  font-size: 18px;
-  transform: rotate(-3deg);
+/* The two bands, in the order the sound flows, and the strip between them. */
+.band {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.band-head {
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+h2 {
+  margin: 0 4px 0 0;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+
+h3 {
+  margin: 0;
+}
+
+/* The grains' band has its own colours, on ink, and the mode's ground as shadow. */
+.grains {
+  height: 320px;
+  padding: 14px 24px 20px;
+  gap: 12px;
+  background: var(--ink);
+  --shadow: 5px 5px 0 var(--ground);
+  --c1: #ffd84d;
+  --c2: #5ea8ff;
+  --c3: #b98aff;
+  --c4: #3ddc97;
+  --c0: #ff6b9a;
+}
+
+.grains .band-head {
+  color: var(--card);
+}
+
+/* Off, the grains' cards lie flat and grey, but still read and turn. */
+.grains.off .card {
+  box-shadow: none;
+}
+
+.grains.off .group {
+  --knob: #c9c6bc;
+}
+
+/* The tempo sets it: Density under a Timing, Time under a Sync. */
+.control.by-tempo {
+  --knob: #c9c6bc;
+}
+
+.control.by-tempo output {
+  opacity: 0.55;
+}
+
+.grains .band-head .button {
+  height: 34px;
+}
+
+.reverb {
+  height: 316px;
+  padding: 12px 24px 20px;
+  gap: 10px;
+}
+
+.reverb-body {
+  flex-grow: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.strip {
+  height: 52px;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  border-block: var(--outline);
+  background: var(--card);
+}
+
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.strip .button {
+  height: 34px;
+}
+
+.flow {
+  font-size: 13px;
+  font-weight: 700;
 }
 
 .blurb {
   margin: 0;
-  width: 400px;
-  font-size: 12px;
-  line-height: 1.45;
+  font-size: 13px;
   text-align: right;
 }
 
-/* The main row: Mix card, Decay and its graph, the groups. */
-.body {
-  flex-grow: 1;
-  min-height: 0;
-  display: flex;
-  gap: 20px;
-}
-
-.mix-card {
-  width: 122px;
-  flex-shrink: 0;
-  padding: 12px 6px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  --knob: var(--c4);
-}
-
-.mix-card .knobs {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-evenly;
-  height: 100%;
-}
-
 .hero {
-  width: 252px;
+  width: 170px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 6px;
+  justify-content: center;
   --knob: var(--c0);
 }
 
-.hero-name {
+.name.hero-name {
   font-size: 16px;
   font-weight: 900;
+}
+
+/* The graph, its caption, and Predelay under them. */
+.screen {
+  width: 252px;
+  flex-shrink: 0;
+  margin: 0 28px 0 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  --knob: var(--c4);
 }
 
 .groups {
   flex-grow: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   gap: 14px;
 }
@@ -166,15 +250,11 @@ h1 {
 .group {
   flex: 1 1 0;
   min-width: 0;
-  padding: 12px 8px;
+  padding: 10px 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-}
-
-.group.wide {
-  flex-grow: 2.6;
+  gap: 8px;
 }
 
 .group .knobs {
@@ -183,23 +263,23 @@ h1 {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: space-evenly;
-  row-gap: 10px;
+  row-gap: 6px;
 }
 
-/* A group of three knobs in one column (the tape echo's Levels): smaller
-   knobs, closer together, so the third stays inside the card. */
-.group.three .knobs {
-  row-gap: 2px;
+/* A card of three or four controls has two columns. */
+.group.two {
+  flex-grow: 2;
 }
 
-.group.three .knob {
-  --size: 52px;
-  --disc: 34px;
+.group.two .knobs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* The second column is wider, for the Timing menu's "Asynchronous". */
-.group.wide .knobs {
-  grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr);
+/* The reverb's cards can be narrow: "Reflections" has to fit in a fifth of the row. */
+.mode-groups .sticker {
+  padding: 3px 7px;
+  font-size: 11px;
+  letter-spacing: 0.03em;
 }
 
 .g1 { --knob: var(--c1); }
@@ -222,10 +302,35 @@ h1 {
   gap: 2px;
 }
 
+/* A knob with its name and value beside it: Mix and Predelay. */
+.control.beside {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 10px;
+  row-gap: 0;
+  justify-items: start;
+}
+
+.beside .knob {
+  grid-row: span 2;
+  --size: 50px;
+  --disc: 33px;
+}
+
+.beside .name {
+  align-self: end;
+}
+
+.beside output {
+  align-self: start;
+  min-width: 56px;
+}
+
 .name {
   font-size: 12px;
+  line-height: 14px;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -234,15 +339,20 @@ output {
   font-family: 'Space Mono', ui-monospace, monospace;
   font-weight: 700;
   font-size: 13px;
+  line-height: 16px;
   white-space: nowrap;
+}
+
+.group output {
+  margin-top: -5px;
 }
 
 /* A knob: --value (0..1) fills the ring and turns the pointer through 270
    degrees from -135. The disc's shadow is a hard ink offset. */
 .knob {
   --value: 0.5;
-  --size: 80px;
-  --disc: 50px;
+  --size: 54px;
+  --disc: 36px;
   --ring: 5px;
   --pointer: 5px;
   position: relative;
@@ -294,8 +404,8 @@ output {
 }
 
 .knob.big {
-  --size: 180px;
-  --disc: 124px;
+  --size: 170px;
+  --disc: 118px;
   --ring: 9px;
   --pointer: 7px;
 }
@@ -305,12 +415,19 @@ output {
   box-shadow: 6px 6px 0 var(--ink);
 }
 
+/* The value sits in the middle, so the pointer is a short tick at the rim. */
+.knob.big .disc::after {
+  height: 14%;
+  transform-origin: 50% 300%;
+}
+
 .knob.big output {
   position: absolute;
   left: 0;
   right: 0;
-  top: 64%;
+  top: calc(50% - 8px);
   text-align: center;
+  margin: 0;
   font-size: 17px;
 }
 
@@ -319,7 +436,7 @@ output {
   outline-offset: 2px;
 }
 
-/* The graph under Decay, and its caption. */
+/* The graph and its caption. */
 .graph {
   margin: 0;
   width: 252px;
@@ -354,38 +471,21 @@ output {
   text-align: center;
 }
 
-/* The meter: --level (0..1) sets each bar's height on a -60..0 dB scale. */
+/* The meter: --level (0..1) sets each bar's length on a -60..0 dB scale. */
 .meter {
   display: flex;
-  gap: 3px;
-  height: 200px;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .bar {
   --level: 0;
   box-sizing: border-box;
-  width: 7px;
+  width: 110px;
+  height: 10px;
   border: 2px solid var(--ink);
-  border-radius: 3px;
-  background: linear-gradient(to top, var(--ink) calc(var(--level) * 100%), transparent 0);
-}
-
-/* The bottom bar: Mode, Grains, Bypass. */
-.foot {
-  height: 48px;
-  flex-shrink: 0;
-  box-sizing: border-box;
-  padding-top: 6px;
-  border-top: var(--outline);
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.foot-label {
-  font-size: 14px;
-  font-weight: 900;
-  text-transform: uppercase;
+  border-radius: 4px;
+  background: linear-gradient(to right, var(--ink) calc(var(--level) * 100%), var(--card) 0);
 }
 
 select,
@@ -415,41 +515,35 @@ select {
 
 .group select {
   height: 36px;
-  max-width: calc(100% - 8px);
-  margin-top: 30px;
-  padding: 0 20px 0 6px;
-  background-position: right 6px center;
+  max-width: 100%;
+  margin-top: 9px;
+  padding: 0 18px 0 6px;
+  background-position: right 5px center;
   background-color: var(--knob);
   font-size: 12px;
   font-weight: 700;
   text-transform: none;
 }
 
-#mode {
-  margin-right: 10px;
-}
-
-/* A toggle inside a group (the grains' Freeze): sized like a group's menu. */
-.group .button {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 12px;
-}
-
-.grains-summary {
-  font-family: 'Space Mono', ui-monospace, monospace;
-  font-weight: 700;
-  font-size: 13px;
-}
-
 /* A pressed button turns ink and drops into its shadow. */
 .button[aria-pressed='true'],
-.button[aria-expanded='true'],
 .play[aria-pressed='true'] {
   background: var(--ink);
   color: var(--card);
   box-shadow: none;
   transform: translate(3px, 3px);
+}
+
+/* On the ink band a pressed button lights up instead. */
+.grains .button[aria-pressed='true'] {
+  background: #ffd84d;
+  color: var(--ink);
+  transform: none;
+}
+
+.grains .button:focus-visible,
+.grains .group select:focus-visible {
+  outline-color: #5ea8ff;
 }
 
 select:focus-visible,

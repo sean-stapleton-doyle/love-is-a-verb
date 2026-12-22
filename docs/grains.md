@@ -16,15 +16,15 @@ Today the grains always feed the mode, are heard only through it, reach back at 
 - **Freeze**: stops recording into the history, so the grains keep playing what was there.
 - New defaults that sound like a granular delay when you switch the grains on.
 - The class and its description renamed from pre-diffuser to granulator, since it no longer always comes first.
-- The page: the On switch and the Order select in the bottom bar; Feedback, Reverse and Freeze in the Grains view.
+- The page: On, Order, Feedback, Reverse and Freeze.
 
 ### Out of scope for now
 
-- Tempo sync of density or position.
-- A graph for the Grains view.
+- Tempo sync of position. Grains on the beat came later: [clouds-rings-beads.md](clouds-rings-beads.md), "Timing".
+- A graph for the grains.
 - Making Bypass more visible on the page (offered separately).
 
-A stereo history, a tone control on the feedback, a diffuser and a send into the mode while frozen came next: [grain-wash.md](grain-wash.md) describes them, and replaces what this document says about a mono history and mono feedback.
+A stereo history, a tone control on the feedback, a diffuser and a send into the mode while frozen came next: [grain-wash.md](grain-wash.md) describes them, and replaces what this document says about a mono history and mono feedback. [clouds-rings-beads.md](clouds-rings-beads.md) then replaced the Envelope menu with Shape, made Width follow the density, added note lengths to Timing and gave the grains a second engine, Taps.
 
 ## Glossary
 
@@ -95,8 +95,8 @@ Changing Order fades the grains' share to 0 over 20 ms, switches, then fades it 
 | Position spray | `grainPositionSpray` | 0 to 2 s (was 1 s), skewed, centre 200 ms | 20 ms | 300 ms | ms, s |
 | Pitch | `grainPitch` | −12 to +12 st | 0 | 0 | st |
 | Pitch spray | `grainPitchSpray` | 0 to 12 st | 0 | 0 | st |
-| Envelope | `grainEnvelope` | Gaussian, Tukey, expodec, rexpodec | Tukey | Gaussian | select |
-| Pan spray | `grainPanSpray` | 0 to 1 | 0.5 | 0.7 | % |
+| Shape | `grainShape` | 0 to 1: square, decay, bell, reverse ([clouds-rings-beads.md](clouds-rings-beads.md), "Shape") | — | 0.5 | name or % |
+| Width (first Pan spray) | `grainPanSpray` | 0 to 1 | 0.5 | 0.7 | % |
 | Feedback | `grainFeedback` (new) | 0 to 1 | — | 0.3 | % |
 | Reverse | `grainReverse` (new) | 0 to 1 | — | 0.25 | % |
 | Freeze | `grainFreeze` (new) | off, on | — | off | toggle |
@@ -147,16 +147,7 @@ The tail is the mode's tail plus the granulator's, when On is on:
 
 ## The page
 
-- **Bottom bar**: Mode, the Grains button, then an **On** toggle and the **Order** select, then the summary, then Bypass. The summary reads "off" when On is off; otherwise the order and three values, for example "Post · 50 % · 12 /s · 300 ms".
-- **Grains view**: five groups.
-  - Cloud: Amount, Density, Duration, Timing.
-  - Source: Position, Spray, Freeze.
-  - Pitch: Pitch, Spray, Reverse.
-  - Shape: Envelope, Pan spray.
-  - Feedback: Feedback.
-  The cards share the width; any card with three controls uses the compact knobs (`.group.three`), as the tape echo's Levels card does.
-- Duration, Position and Spray show seconds from 1 s up ("1.20 s"), milliseconds below.
-- The new toggles use the pressed style in [ui.md](ui.md).
+The grains have a band of their own above the reverb: [ui.md](ui.md), "Grains", lists its cards.
 
 ## Tests
 
@@ -186,7 +177,7 @@ The tail is the mode's tail plus the granulator's, when On is on:
 
 `bindings`: 40 parameters; `grainOrder` has three choices.
 
-Page: the On toggle sets `aria-pressed` and the summary reads "off" when it's off; the Order select lists Pre, Post, Parallel; the Grains view has five groups with the new controls; Duration shows "1.20 s" at 1200 ms.
+Page: see [ui.md](ui.md), "Tests".
 
 ## Changes to other docs
 

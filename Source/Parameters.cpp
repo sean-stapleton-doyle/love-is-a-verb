@@ -46,7 +46,7 @@ namespace params
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo" }, static_cast<int> (Mode::plate)));
+            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator" }, static_cast<int> (Mode::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -67,15 +67,13 @@ namespace params
         layout.add (makeFloat (grainDensity, "Grain density", ranges::grainDensityHz, skewed (ranges::grainDensityHz, 0.1f, 30.0f), "Hz", 1));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { grainTiming, version }, "Grain timing",
-            juce::StringArray { "Synchronous", "Asynchronous" }, static_cast<int> (Timing::asynchronous)));
+            juce::StringArray { "Random", "Even", "1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32" }, static_cast<int> (Timing::random)));
         layout.add (makeFloat (grainPosition, "Grain position", ranges::grainPositionMs, skewed (ranges::grainPositionMs, 0.1f, 500.0f), "ms", 1));
         layout.add (makeFloat (grainPositionSpray, "Grain position spray", ranges::grainPositionSprayMs, skewed (ranges::grainPositionSprayMs, 0.1f, 200.0f), "ms", 1));
         layout.add (makeFloat (grainPitch, "Grain pitch", ranges::grainPitch, linear (ranges::grainPitch, 0.01f), "st", 2));
         layout.add (makeFloat (grainPitchSpray, "Grain pitch spray", ranges::grainPitchSpray, linear (ranges::grainPitchSpray, 0.01f), "st", 2));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { grainEnvelope, version }, "Grain envelope",
-            juce::StringArray { "Gaussian", "Tukey", "Expodec", "Rexpodec" }, static_cast<int> (Envelope::gaussian)));
-        layout.add (makeFloat (grainPanSpray, "Grain pan spray", ranges::grainPanSpray, linear (ranges::grainPanSpray, 0.001f), "", 3));
+        layout.add (makeFloat (grainShape, "Grain shape", ranges::grainShape, linear (ranges::grainShape, 0.001f), "", 3));
+        layout.add (makeFloat (grainPanSpray, "Grain width", ranges::grainPanSpray, linear (ranges::grainPanSpray, 0.001f), "", 3));
 
         // The grains' switch, order, feedback, reverse and freeze (docs/grains.md).
         layout.add (std::make_unique<juce::AudioParameterBool> (
@@ -89,6 +87,27 @@ namespace params
             juce::ParameterID { grainFreeze, version }, "Grain freeze", false));
         layout.add (makeFloat (grainTone, "Grain tone", ranges::grainToneHz, skewed (ranges::grainToneHz, 1.0f, 5000.0f), "Hz", 0));
         layout.add (makeFloat (grainDiffusion, "Grain diffusion", ranges::grainDiffusion, linear (ranges::grainDiffusion, 0.001f), "", 3));
+
+        // The taps (docs/clouds-rings-beads.md, "Taps").
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { grainEngine, version }, "Grain engine",
+            juce::StringArray { "Cloud", "Taps" }, static_cast<int> (GrainEngine::cloud)));
+        layout.add (makeFloat (tapTime, "Tap time", ranges::tapTimeMs, skewed (ranges::tapTimeMs, 0.1f, 300.0f), "ms", 1));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { tapSync, version }, "Tap sync",
+            juce::StringArray { "Free", "1/2", "1/4D", "1/4", "1/4T", "1/8D", "1/8", "1/8T", "1/16" }, static_cast<int> (TapSync::eighthDotted)));
+        layout.add (makeFloat (tapCount, "Taps", ranges::tapCount, linear (ranges::tapCount, 1.0f), "", 0));
+        layout.add (makeFloat (tapFilter, "Tap filter", ranges::tapFilter, linear (ranges::tapFilter, 0.001f), "", 3));
+
+        // The spectral and resonator modes (docs/clouds-rings-beads.md).
+        layout.add (makeFloat (spectralWarp, "Spectral warp", ranges::spectralWarp, linear (ranges::spectralWarp, 0.001f), "", 3));
+        layout.add (makeFloat (spectralShift, "Spectral shift", ranges::spectralShift, linear (ranges::spectralShift, 0.01f), "st", 2));
+        layout.add (makeFloat (spectralPhase, "Spectral phase", ranges::spectralPhase, linear (ranges::spectralPhase, 0.001f), "", 3));
+        layout.add (makeFloat (spectralRefresh, "Spectral refresh", ranges::spectralRefresh, linear (ranges::spectralRefresh, 0.001f), "", 3));
+        layout.add (makeFloat (resonatorPitch, "Resonator pitch", ranges::resonatorPitch, linear (ranges::resonatorPitch, 0.01f), "", 2));
+        layout.add (makeFloat (resonatorStructure, "Resonator structure", ranges::resonatorStructure, linear (ranges::resonatorStructure, 0.001f), "", 3));
+        layout.add (makeFloat (resonatorBrightness, "Resonator brightness", ranges::resonatorBrightness, linear (ranges::resonatorBrightness, 0.001f), "", 3));
+        layout.add (makeFloat (resonatorPosition, "Resonator position", ranges::resonatorPosition, linear (ranges::resonatorPosition, 0.001f), "", 3));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

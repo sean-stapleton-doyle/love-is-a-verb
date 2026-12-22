@@ -9,6 +9,8 @@
 //   <input type="range" data-param="gain">    a plain slider
 //   <button data-param="bypass">              a toggle (aria-pressed)
 //   <select data-param="channels">            a choice (options are filled in)
+//   <div data-param="order">                  a choice as buttons, one for each
+//     <button data-choice="0">                 index shown (aria-pressed)
 //
 // An element with data-param-value="<id>" shows the parameter's value as text.
 //
@@ -195,12 +197,23 @@ function bindToggle(element: HTMLElement, info: ParameterInfo): void {
 }
 
 function bindChoice(element: HTMLElement, info: ParameterInfo): void {
+  const state = getComboBoxState(info.id)
+
   if (!(element instanceof HTMLSelectElement)) {
-    console.warn(`data-param="${info.id}" is a choice: bind it to a <select>`)
+    const buttons = [...element.querySelectorAll<HTMLElement>('[data-choice]')]
+    if (buttons.length === 0) console.warn(`data-param="${info.id}" is a choice: bind it to a <select> or to buttons`)
+    const showButtons = () => {
+      const index = String(state.getChoiceIndex())
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.choice === index))
+    }
+    state.valueChangedEvent.addListener(showButtons)
+    state.propertiesChangedEvent.addListener(showButtons)
+    showButtons()
+    for (const button of buttons)
+      button.addEventListener('click', () => { state.setChoiceIndex(Number(button.dataset.choice)) })
     return
   }
 
-  const state = getComboBoxState(info.id)
   element.replaceChildren(
     ...(info.choices ?? []).map((choice, index) => {
       const option = document.createElement('option')

@@ -1,5 +1,6 @@
 #include "Harness.h"
 #include "../Source/modes/Granulators.h"
+#include "../Source/modes/Spectrals.h"
 #include "../Source/modes/TapeEchoes.h"
 
 #include <array>
@@ -550,7 +551,7 @@ public:
             }
         }
 
-        beginTest ("switching between any two modes while noise plays makes no step larger than either mode's own");
+        beginTest ("switching between any two modes while noise plays makes no step larger than the two modes' own");
         {
             // Renders `blocks` blocks of the same noise; switches to `nextMode` at block `switchAt`.
             const auto run = [] (int startMode, int nextMode, int switchAt, int blocks)
@@ -588,8 +589,9 @@ public:
 
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
-            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho };
-            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo" };
+            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho,
+                                    params::Mode::spectral, params::Mode::resonator };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator" };
 
             std::array<float, modes.size()> alone {};
             for (std::size_t m = 0; m < modes.size(); ++m)
@@ -600,10 +602,12 @@ public:
                 {
                     if (a == b)
                         continue;
-                    const auto own = std::max (alone[a], alone[b]);
+                    // An equal-power fade of two sounds without clicks steps by at
+                    // most the root of the sum of their squares.
+                    const auto own = std::hypot (alone[a], alone[b]);
                     const auto atSwitch = largestStep (run (static_cast<int> (modes[a]), static_cast<int> (modes[b]), switchAt, blocks), from, to);
                     logMessage (names[static_cast<int> (a)] + " to " + names[static_cast<int> (b)] + ": largest step at the switch "
-                                + juce::String (atSwitch, 4) + ", the modes' own " + juce::String (own, 4));
+                                + juce::String (atSwitch, 4) + ", at most " + juce::String (own, 4));
                     expectLessOrEqual (atSwitch, own);
                 }
         }
@@ -668,6 +672,155 @@ public:
                                        "the tape echo's repeats and springs");
             h.set (params::intensity, 1.0f);
             expect (std::isinf (h.processor.getTailLengthSeconds()), "infinite when the loop sustains itself");
+
+            // Spectral: a frame late, and longer the less is refreshed.
+            h.set (params::mode, static_cast<float> (params::Mode::spectral));
+            h.set (params::decayTime, 3.0f);
+            h.set (params::spectralRefresh, 0.5f);
+            const auto frame = static_cast<double> (liv::dsp::spectralFrame (liv::modes::spectralCloud, test::sampleRate)) / test::sampleRate;
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 6.0 + 0.1 + frame, 1.0e-2);
+            h.set (params::spectralRefresh, 0.0f);
+            expect (std::isinf (h.processor.getTailLengthSeconds()), "held, it never ends");
+            h.set (params::mode, static_cast<float> (params::Mode::resonator));
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 3.1, 1.0e-3);
+
+            // The taps: as far back as the last one.
+            h.set (params::grainOn, 1.0f);
+            h.set (params::grainEngine, static_cast<float> (params::GrainEngine::taps));
+            h.set (params::tapSync, static_cast<float> (params::TapSync::free));
+            h.set (params::tapTime, 500.0f);
+            h.set (params::tapCount, 4.0f);
+            h.set (params::grainFeedback, 0.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 3.1 + 2.0, 1.0e-2);
+        }
+
+        beginTest ("two renders of each new mode and engine are the same, and sound");
+        for (const auto& [mode, engine, timing] : { std::tuple { params::Mode::spectral, -1, params::Timing::random },
+                                                    { params::Mode::resonator, -1, params::Timing::random },
+                                                    { params::Mode::plate, 0, params::Timing::eighth },
+                                                    { params::Mode::plate, 1, params::Timing::random } })
+        {
+            const auto render = [&]
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::grainOn, engine >= 0 ? 1.0f : 0.0f);
+                h.set (params::grainAmount, 1.0f);
+                h.set (params::grainEngine, static_cast<float> (std::max (engine, 0)));
+                h.set (params::grainTiming, static_cast<float> (timing));
+                h.set (params::spectralWarp, 0.3f);
+                h.set (params::spectralRefresh, 0.7f);
+                h.set (params::grainPitch, 5.0f);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                return noise (h, 200, 11).second;
+            };
+            const auto first = render(), second = render();
+            auto same = true;
+            for (int c = 0; c < 2; ++c)
+                for (int n = 0; n < first.getNumSamples(); ++n)
+                    same = same && std::equal_to<float>() (first.getSample (c, n), second.getSample (c, n));
+            expect (same);
+            expectGreaterThan (first.getRMSLevel (0, first.getNumSamples() / 2, first.getNumSamples() / 2), 0.01f);
+        }
+
+        beginTest ("the wet Spectral sound is a frame late, and the dry isn't");
+        {
+            Harness h;
+            h.set (params::mode, static_cast<float> (params::Mode::spectral));
+            h.set (params::mix, 0.5f);
+            h.set (params::spectralPhase, 0.0f);
+            h.processor.prepareToPlay (test::sampleRate, blockSize);
+            const auto out = impulse (h, 60);
+            const auto frame = static_cast<int> (liv::dsp::spectralFrame (liv::modes::spectralCloud, test::sampleRate));
+            expectGreaterThan (out.getSample (0, 0), 0.3f);
+            expectLessThan (out.getMagnitude (0, 1, blockSize), 1.0e-6f);
+            auto loudest = 1;
+            for (int n = 1; n < out.getNumSamples(); ++n)
+                if (std::abs (out.getSample (0, n)) > std::abs (out.getSample (0, loudest)))
+                    loudest = n;
+            expectEquals (loudest, frame);
+        }
+
+        beginTest ("the host's tempo and position reach the taps and the grains");
+        {
+            struct Host : juce::AudioPlayHead
+            {
+                juce::Optional<PositionInfo> getPosition() const override
+                {
+                    PositionInfo p;
+                    p.setBpm (90.0);
+                    p.setPpqPosition (quarters);
+                    p.setIsPlaying (true);
+                    return p;
+                }
+                double quarters = 0.0;
+            };
+
+            // A quarter at 90 is two thirds of a second: one tap there, and grains each time.
+            for (const auto engine : { params::GrainEngine::taps, params::GrainEngine::cloud })
+            {
+                Host host;
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::mix, 1.0f);
+                h.set (params::grainOn, 1.0f);
+                h.set (params::grainAmount, 1.0f);
+                h.set (params::grainOrder, static_cast<float> (params::GrainOrder::parallel));
+                h.set (params::grainEngine, static_cast<float> (engine));
+                h.set (params::grainFeedback, 0.0f);
+                h.set (params::grainDiffusion, 0.0f);
+                h.set (params::grainPanSpray, 0.0f);
+                h.set (params::tapSync, static_cast<float> (params::TapSync::quarter));
+                h.set (params::tapCount, 1.0f);
+                h.set (params::grainTiming, static_cast<float> (params::Timing::quarter));
+                h.set (params::grainShape, 0.0f);
+                h.set (params::grainDuration, 100.0f);
+                h.set (params::grainReverse, 0.0f);
+                h.set (params::grainPosition, 0.0f);
+                h.set (params::grainPositionSpray, 0.0f);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+
+                const auto beat = juce::roundToInt (test::sampleRate * 60.0 / 90.0);
+                juce::AudioBuffer<float> buffer (2, blockSize);
+                juce::MidiBuffer midi;
+                std::vector<float> out;
+                for (int b = 0; b * blockSize < 3 * beat; ++b)
+                {
+                    host.quarters = b * blockSize * 1.5 / test::sampleRate;
+                    for (int n = 0; n < blockSize; ++n)
+                    {
+                        // Taps: an impulse. Cloud: a tone, cut into a grain a beat.
+                        const auto t = b * blockSize + n;
+                        const auto x = engine == params::GrainEngine::taps ? (t == 0 ? 1.0f : 0.0f) : 0.5f * static_cast<float> (std::sin (0.06 * t));
+                        buffer.setSample (0, n, x);
+                        buffer.setSample (1, n, x);
+                    }
+                    h.processor.processBlock (buffer, midi);
+                    out.insert (out.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + blockSize);
+                }
+                const auto peak = [&out] (int from, int to)
+                {
+                    auto p = 0.0f;
+                    for (auto i = from; i < to; ++i)
+                        p = std::max (p, std::abs (out[static_cast<std::size_t> (i)]));
+                    return p;
+                };
+                if (engine == params::GrainEngine::taps)
+                {
+                    expectGreaterThan (std::abs (out[static_cast<std::size_t> (beat)]), 0.5f);
+                    expectLessThan (peak (1, beat - 10), 1.0e-3f);
+                }
+                else
+                {
+                    for (const auto start : { beat, 2 * beat })
+                    {
+                        expectGreaterThan (peak (start + 100, start + 4000), 0.2f);
+                        expectLessThan (peak (start - 4000, start - 4), 0.02f);
+                    }
+                }
+                h.processor.setPlayHead (nullptr);
+            }
         }
 
         beginTest ("the tape echo sounds, and Repeat rate sets its delay");
@@ -755,7 +908,7 @@ public:
             a.set (params::decayTime, 8.0f);
             a.set (params::damping, 5000.0f);
             a.set (params::bypass, 1.0f);
-            a.set (params::grainEnvelope, static_cast<float> (params::Envelope::rexpodec));
+            a.set (params::grainShape, 0.8f);
             a.set (params::grainPitch, -5.0f);
             a.set (params::mode, static_cast<float> (params::Mode::moorer));
             a.set (params::early, 0.25f);
@@ -779,6 +932,24 @@ public:
             a.set (params::grainFreeze, 1.0f);
             a.set (params::grainTone, 2500.0f);
             a.set (params::grainDiffusion, 0.8f);
+            const std::vector<std::pair<const char*, float>> cloudsRingsBeads {
+                { params::grainEngine, 1.0f },
+                { params::tapTime, 700.0f },
+                { params::tapSync, 2.0f },
+                { params::tapCount, 6.0f },
+                { params::tapFilter, -0.4f },
+                { params::grainTiming, 7.0f },
+                { params::spectralWarp, 0.3f },
+                { params::spectralShift, -7.0f },
+                { params::spectralPhase, 0.9f },
+                { params::spectralRefresh, 0.2f },
+                { params::resonatorPitch, 61.25f },
+                { params::resonatorStructure, 0.6f },
+                { params::resonatorBrightness, 0.8f },
+                { params::resonatorPosition, 0.1f },
+            };
+            for (const auto& [id, value] : cloudsRingsBeads)
+                a.set (id, value);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
@@ -788,7 +959,7 @@ public:
             expectWithinAbsoluteError (state.getRawParameterValue (params::decayTime)->load(), 8.0f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::damping)->load(), 5000.0f, 1.0f);
             expectEquals (state.getRawParameterValue (params::bypass)->load(), 1.0f);
-            expectEquals (state.getRawParameterValue (params::grainEnvelope)->load(), static_cast<float> (params::Envelope::rexpodec));
+            expectEquals (state.getRawParameterValue (params::grainShape)->load(), 0.8f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainPitch)->load(), -5.0f, 1.0e-3f);
             expectEquals (state.getRawParameterValue (params::mode)->load(), static_cast<float> (params::Mode::moorer));
             expectWithinAbsoluteError (state.getRawParameterValue (params::early)->load(), 0.25f, 1.0e-3f);
@@ -812,6 +983,8 @@ public:
             expectEquals (state.getRawParameterValue (params::grainFreeze)->load(), 1.0f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainTone)->load(), 2500.0f, 1.0f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainDiffusion)->load(), 0.8f, 1.0e-3f);
+            for (const auto& [id, value] : cloudsRingsBeads)
+                expectWithinAbsoluteError (state.getRawParameterValue (id)->load(), value, 2.0e-3f * std::max (1.0f, std::abs (value)), id);
         }
     }
 };

@@ -2,8 +2,8 @@
 
 #include "Concepts.h"
 #include "DelayLine.h"
-#include "Envelopes.h"
 #include "Grains.h"
+#include "MultitapDelay.h"
 #include "Saturation.h"
 #include "Stages.h"
 #include "Units.h"
@@ -16,10 +16,11 @@
 #include <numbers>
 
 // The granulator (docs/domain-model.md, "The granulator"; docs/grains.md;
-// docs/grain-wash.md):
+// docs/grain-wash.md; docs/clouds-rings-beads.md):
 //
 //   source L, R + limited feedback -> History, one delay line a side
-//   History -> Cloud (grains) -> DC blocker -> diffuser -> the cloud
+//   History -> the engine, Cloud (grains) or Taps -> DC blocker -> diffuser
+//           -> the cloud
 //   the cloud -> Tone (low-pass) -> soft limit -> the feedback
 //   the cloud, blended with the source by Grain amount
 //
@@ -31,11 +32,13 @@ namespace liv::dsp
     // 40, so 128 leaves room for the bursts of asynchronous timing.
     inline constexpr std::size_t cloudCapacity = 128;
 
+    // What reads the history.
+    enum class Engine { cloud, taps };
+
     struct GranulatorDescription
     {
         units::Seconds history;    // how much input the grains can reach back into
         units::Hertz dcCutoff;     // the DC blocker after the cloud
-        EnvelopeShapes envelopes;  // the settings of each envelope shape
         float largestFeedbackGain = 1.5f;   // the gain per pass at Feedback 1
         float feedbackKnee = 0.5f;          // the soft limit on the feedback: where it starts to bend
         float feedbackCeiling = 1.0f;       // and the level it never passes
@@ -72,14 +75,9 @@ namespace liv::dsp
         const auto furthest = reach + lim.longestDuration.value * std::max (1.0 - lowestRate, 1.0 - (-1.0));
         const auto fastest = lim.longestDuration.value * (highestRate - 1.0);
 
-        const auto& e = d.envelopes;
         return d.history.value >= furthest
             && d.history.value >= fastest
             && d.dcCutoff.value > 0.0 && d.dcCutoff.value <= 100.0
-            && e.gaussian.width > 0.0f && e.gaussian.width <= 0.5f
-            && e.tukey.taper > 0.0f && e.tukey.taper <= 1.0f
-            && e.expodec.attack > 0.0f && e.expodec.attack < 0.5f
-            && e.expodec.rate > 0.0f
             && d.largestFeedbackGain > 0.0f
             && d.feedbackKnee > 0.0f && d.feedbackKnee < d.feedbackCeiling
             && d.feedbackRelease.value > 0.0
@@ -92,23 +90,12 @@ namespace liv::dsp
     {
     public:
         explicit Granulator (const GranulatorDescription& d)
-            : desc (d), cloud (d.envelopes), dcBlocker (d.dcCutoff), dcBlockerRight (d.dcCutoff)
+            : desc (d), dcBlocker (d.dcCutoff), dcBlockerRight (d.dcCutoff)
         {
             for (std::size_t i = 0; i < diffuserLeft.size(); ++i)
             {
                 diffuserLeft[i] = Allpass<> { { d.diffusionLeft[i], d.diffusionCoefficient } };
                 diffuserRight[i] = Allpass<> { { d.diffusionRight[i], d.diffusionCoefficient } };
-            }
-
-            // Each envelope's RMS: the share of a grain's power a pass keeps.
-            for (std::size_t i = 0; i < envelopeShapeCount; ++i)
-            {
-                const auto table = tableFor (static_cast<EnvelopeShape> (i), d.envelopes);
-                constexpr int points = 1024;
-                auto sum = 0.0;
-                for (int k = 0; k <= points; ++k)
-                    sum += std::pow (static_cast<double> (table.at (static_cast<float> (k) / points)), 2.0);
-                envelopeRms[i] = std::sqrt (sum / (points + 1));
             }
         }
 
@@ -118,6 +105,7 @@ namespace liv::dsp
             history.prepare (units::toSamples (desc.history, units::Hertz { c.sampleRate }));
             historyRight.prepare (units::toSamples (desc.history, units::Hertz { c.sampleRate }));
             emitter.prepare (c, history.capacity());
+            taps.prepare (c, history.capacity());
             dcBlocker.prepare (c);
             dcBlockerRight.prepare (c);
             limiter.prepare (c.sampleRate, desc.feedbackRelease.value);
@@ -138,6 +126,8 @@ namespace liv::dsp
             historyRight.reset();
             emitter.reset (seed);
             cloud.reset();
+            taps.reset();
+            tapsLevel = 0.0f;
             dcBlocker.reset();
             dcBlockerRight.reset();
             limiter.reset();
@@ -187,6 +177,20 @@ namespace liv::dsp
         // (docs/grain-wash.md, "Freeze send"). It ignores setMuted.
         float freezeSend() const { return freezeLevel * sendFeedback; }
 
+        // The host's tempo and position; before set, once per block.
+        void setTransport (const Transport& t) { emitter.setTransport (t); }
+
+        // What reads the history (docs/clouds-rings-beads.md, "Taps"). The
+        // taps fade in and out over 20 ms; a cloud that is left gives no new
+        // grains and its live ones finish.
+        void setEngine (Engine e) { engine = e; }
+
+        void setTaps (const TapSettings& s)
+        {
+            taps.set (s);
+            tapsFeedbackScale = static_cast<float> (static_cast<double> (desc.largestFeedbackGain) / std::max (taps.gainPerPass(), 0.05));
+        }
+
         // Once per block. Only changes numbers.
         void set (const EmitterSettings& s)
         {
@@ -197,7 +201,7 @@ namespace liv::dsp
             // centred grain reads each side at full level, so a centred
             // grain of a mono source is as loud as the source. A full cloud
             // drops new grains, so no more than its capacity overlap.
-            const auto fill = std::min (s.density.value * s.duration.value, static_cast<double> (cloudCapacity));
+            const auto fill = std::min (emitter.fill(), static_cast<double> (cloudCapacity));
             cloudGain = static_cast<float> (1.0 / std::sqrt (std::max (1.0, fill)));
 
             // A pass through the cloud keeps the envelope's RMS of the
@@ -207,7 +211,7 @@ namespace liv::dsp
             // soft limit holds the level. A few random grains a pass make the
             // typical level fall even where the mean holds, so 1 per pass
             // isn't enough to sustain (docs/grains.md, "Feedback").
-            const auto keeps = envelopeRms[static_cast<std::size_t> (s.shape)] * std::sqrt (panPowerPerPass (s.panSpray));
+            const auto keeps = emitter.grainEnvelope().rms() * std::sqrt (panPowerPerPass (emitter.panSpray()));
             feedbackScale = static_cast<float> (static_cast<double> (desc.largestFeedbackGain) / std::max (keeps, 0.05));
         }
 
@@ -272,19 +276,38 @@ namespace liv::dsp
             const auto headStep = records ? 1.0 : 0.0;
             emitter.setHeadStep (headStep);
 
-            if (on)
+            if (on && engine == Engine::cloud)
             {
                 GrainSpec spec;
                 if (emitter.next (spec))
                     cloud.spawn (spec);
+            }
+            else
+            {
+                emitter.rest();
             }
 
             // Read, then write: the feedback is this sample's cloud, which
             // read the history at least the interpolator's minimum delay back.
             float left = 0.0f, right = 0.0f;
             cloud.process (history, historyRight, left, right, headStep);
-            cloudLeft = diffuse (diffuserLeft, cloudGain * dcBlocker.process (left));
-            cloudRight = diffuse (diffuserRight, cloudGain * dcBlockerRight.process (right));
+            left *= cloudGain;
+            right *= cloudGain;
+
+            const auto wantsTaps = on && engine == Engine::taps;
+            if (wantsTaps && tapsLevel <= 0.0f)
+                taps.reset();
+            tapsLevel = approach (tapsLevel, wantsTaps ? 1.0f : 0.0f, controlStep);
+            if (tapsLevel > 0.0f)
+            {
+                float tapLeft = 0.0f, tapRight = 0.0f;
+                taps.process (history, historyRight, tapLeft, tapRight, headStep);
+                left += tapsLevel * tapLeft;
+                right += tapsLevel * tapRight;
+            }
+
+            cloudLeft = diffuse (diffuserLeft, dcBlocker.process (left));
+            cloudRight = diffuse (diffuserRight, dcBlockerRight.process (right));
 
             if (! records)
                 return;
@@ -292,8 +315,9 @@ namespace liv::dsp
             auto recordLeft = sourceLeft, recordRight = sourceRight;
             if (on && feedback > 0.0f)
             {
-                auto backLeft = feedback * feedbackScale * filtered (toneLeft, cloudLeft);
-                auto backRight = feedback * feedbackScale * filtered (toneRight, cloudRight);
+                const auto gain = feedback * (feedbackScale + tapsLevel * (tapsFeedbackScale - feedbackScale));
+                auto backLeft = gain * filtered (toneLeft, cloudLeft);
+                auto backRight = gain * filtered (toneRight, cloudRight);
                 limiter.processStereo (backLeft, backRight);
                 recordLeft += backLeft;
                 recordRight += backRight;
@@ -341,6 +365,10 @@ namespace liv::dsp
         DelayLine historyRight;
         Emitter<> emitter;
         Cloud<cloudCapacity> cloud;
+        Engine engine = Engine::cloud;
+        MultitapDelay taps;
+        float tapsLevel = 0.0f;     // fades the taps in and out
+        float tapsFeedbackScale = 1.0f;
         DcBlocker dcBlocker;        // the left channel
         DcBlocker dcBlockerRight;
         float cloudGain = 1.0f;
@@ -357,6 +385,5 @@ namespace liv::dsp
         bool muted = false;
         float recordLevel = 1.0f;   // fades the recording in and out around Freeze
         float recordFade = 1.0f / 480.0f;
-        std::array<double, envelopeShapeCount> envelopeRms {};
     };
 }

@@ -24,11 +24,19 @@ public:
     void resized() override;
 
     static constexpr int defaultWidth = 1040;
-    static constexpr int defaultHeight = 540;
+    static constexpr int defaultHeight = 756;
 
     // The page's design size (docs/ui.md, "The window"); the Standalone app's
     // window is taller by the test player card.
     static constexpr int auditionHeight = 140;
+
+    // The scale the editor opens at: the largest, up to 1, whose height fits
+    // 85% of the screen's usable height (0: unknown). The page zooms to fit.
+    static constexpr double openingScale (int height, int usableHeight)
+    {
+        const auto fits = 0.85 * usableHeight / height;
+        return usableHeight <= 0 || fits > 1.0 ? 1.0 : fits < 0.5 ? 0.5 : fits;
+    }
 
 private:
     // Sends the output peaks to the page's meter, about 30 times a second,

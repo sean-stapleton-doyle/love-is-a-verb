@@ -3,6 +3,7 @@
 // getParameterInfo must describe it. A parameter added to Parameters.cpp is
 // covered without touching this file.
 
+#include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
 #include "../Source/Parameters.h"
 #include "../Source/editor/WebBindings.h"
@@ -19,6 +20,13 @@ namespace
         return nullptr;
     }
 }
+
+// The editor opens at full size where it fits 85% of the screen, else smaller
+// (docs/ui.md, "The window").
+static_assert (PluginEditor::openingScale (896, 1200) >= 1.0);
+static_assert (PluginEditor::openingScale (896, 875) > 0.829 && PluginEditor::openingScale (896, 875) < 0.831);
+static_assert (PluginEditor::openingScale (896, 300) <= 0.5);
+static_assert (PluginEditor::openingScale (896, 0) >= 1.0);
 
 class BindingTests : public juce::UnitTest
 {
@@ -56,7 +64,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 42);
+            expectEquals (total, 55);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,7 +79,7 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 42);
+            expectEquals (info.size(), 55);
 
             if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {
@@ -91,8 +99,8 @@ public:
                 expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
                 expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
                 const auto* choices = (*mode)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 5, "mode has five choices");
-                if (choices != nullptr && choices->size() == 5)
+                expect (choices != nullptr && choices->size() == 7, "mode has seven choices");
+                if (choices != nullptr && choices->size() == 7)
                     expectEquals ((*choices)[4].toString(), juce::String ("Tape echo"));
             }
             else
@@ -145,21 +153,21 @@ public:
                 expect (false, "damping is missing");
             }
 
-            if (const auto* envelope = findParameter (info, params::grainEnvelope); envelope != nullptr)
+            if (const auto* timing = findParameter (info, params::grainTiming); timing != nullptr)
             {
-                expectEquals ((*envelope)["kind"].toString(), juce::String ("choice"));
-                const auto* choices = (*envelope)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 4, "grainEnvelope has four choices");
+                expectEquals ((*timing)["kind"].toString(), juce::String ("choice"));
+                const auto* choices = (*timing)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == 10, "grainTiming has ten choices");
 
-                if (choices != nullptr && choices->size() == 4)
+                if (choices != nullptr && choices->size() == 10)
                 {
-                    expectEquals ((*choices)[0].toString(), juce::String ("Gaussian"));
-                    expectEquals ((*choices)[3].toString(), juce::String ("Rexpodec"));
+                    expectEquals ((*choices)[0].toString(), juce::String ("Random"));
+                    expectEquals ((*choices)[9].toString(), juce::String ("1/32"));
                 }
             }
             else
             {
-                expect (false, "grainEnvelope is missing");
+                expect (false, "grainTiming is missing");
             }
 
             if (const auto* bypass = findParameter (info, params::bypass); bypass != nullptr)

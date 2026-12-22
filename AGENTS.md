@@ -40,12 +40,12 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator and its grains, the mode crossfade |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator, its grains and its taps, the host's transport, the FFT, the spectral mode, the resonator, the mode crossfade |
 | `Source/modes/` | Mode descriptions: data only, checked at compile time |
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `panel.ts` (zoom to fit, the Grains view), `plot.ts` (the graph and caption), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/fonts-OFL.txt` | The licences of the bundled fonts, Archivo and Space Mono |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
@@ -93,3 +93,4 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/tape-echo.md`: the tape echo mode: its transport, tape curve, loop and springs
 - `docs/grains.md`: the granulator: On, Order (Pre, Post, Parallel), feedback, reverse and freeze
 - `docs/grain-wash.md`: the grains' stereo history, feedback Tone, Diffusion and Freeze send
+- `docs/clouds-rings-beads.md`: the spectral and resonator modes, and the grains' Shape, Width, Timing and Taps

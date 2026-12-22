@@ -196,7 +196,31 @@ The template's own code is under the MIT licence (see `LICENSE`).
 The page bundles two fonts, Archivo and Space Mono, under the SIL Open
 Font License 1.1 (see `ui/fonts-OFL.txt`).
 
-JUCE is not. A plugin built with JUCE must follow either the AGPLv3 or a
+The grain envelope, the taps, the spectral mode and the resonator follow Mutable
+Instruments' Beads, Clouds and Rings, whose code is under the MIT licence. The
+comments in `Source/dsp/` say which file each comes from. Its notice:
+
+> Copyright 2014, 2015 and 2017 Emilie Gillet.
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy
+> of this software and associated documentation files (the "Software"), to deal
+> in the Software without restriction, including without limitation the rights
+> to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+> copies of the Software, and to permit persons to whom the Software is
+> furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in
+> all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+> IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+> FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+> LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+> THE SOFTWARE.
+
+JUCE isn't under the MIT licence. A plugin built with JUCE must follow either the AGPLv3 or a
 commercial JUCE licence. Read [JUCE's licence page](https://juce.com/legal/juce-8-licence/)
 before you release a plugin. The files in `ui/src/juce/` are part of JUCE
 and keep JUCE's licence.

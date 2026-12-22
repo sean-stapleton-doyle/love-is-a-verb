@@ -2,12 +2,13 @@
 // "The graph and caption").
 
 import { describe, expect, test } from 'vitest'
-import { caption, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, type PlotValues } from '../src/plot'
+import { caption, echoTrain, gerzonFloor, headDelay, plot, tapeGainPerPass, yOf, noteName, partials, warped, type PlotValues } from '../src/plot'
 
 const defaults: PlotValues = {
   predelay: 0, decayTime: 2, damping: 18000, dampingMax: 20000, modulationDepth: 0.5, modulationRate: 1,
   early: 1, size: 1, spread: 0.5, balance: 1,
   heads: 0, repeatRate: 0.5, intensity: 0.3, echoLevel: 0.5, springLevel: 0.3, bass: 0, treble: 0,
+  warp: 0, shift: 0, refresh: 1, pitch: 48, structure: 0.28, brightness: 0.5, position: 0.3,
 }
 
 /** The last point of a path, as numbers. */
@@ -139,5 +140,40 @@ describe('caption', () => {
   test('Gerzon names the floor when Decay is under it', () => {
     expect(caption('gerzon', { ...defaults, balance: 0, decayTime: 2 })).toBe('Below this Balance’s floor: the tail is 3.79 s')
     expect(caption('gerzon', { ...defaults, balance: 0, decayTime: 5 })).toBe('Fixed start, then the late tail · dial: Spread')
+  })
+})
+
+describe('the spectral mode', () => {
+  test('24 bars, fewer when Shift moves some past the top', () => {
+    expect(count(plot('spectral', defaults).cells)).toBe(24)
+    expect(count(plot('spectral', { ...defaults, shift: 12 }).cells)).toBeLessThan(14)
+  })
+
+  test('Warp keeps the ends in place, and Shift 12 doubles', () => {
+    expect(warped(1, 0.7, 0)).toBeCloseTo(1, 9)
+    expect(warped(0.1, 1, 0)).toBeGreaterThan(0.1)
+    expect(warped(0.1, 0, 12)).toBeCloseTo(0.2, 9)
+  })
+
+  test('the tail is longer the less is refreshed, and never ends at 0', () => {
+    expect(plot('spectral', { ...defaults, refresh: 0.5 }).end).toBeCloseTo(4096 / 48000 + 4, 9)
+    expect(plot('spectral', { ...defaults, refresh: 0 }).end).toBe(Infinity)
+  })
+})
+
+describe('the resonator', () => {
+  test('a stem for each partial below 20 kHz, at whole multiples at Structure 0.28', () => {
+    const found = partials(defaults)
+    expect(count(plot('resonator', defaults).stems)).toBe(64)
+    found.forEach(({ frequency }, i) => { expect(frequency / (found[0]?.frequency ?? 1)).toBeCloseTo(i + 1, 6) })
+    expect(partials({ ...defaults, pitch: 96 })).toHaveLength(9)
+  })
+
+  test('Position takes partials away', () => {
+    expect(partials({ ...defaults, position: 0.5 })[0]?.level).toBeCloseTo(0, 9)
+  })
+
+  test('notes read by name and cents', () => {
+    expect([24, 48, 60, 69, 96, 61.5, 59.999].map(noteName)).toEqual(['C1', 'C3', 'C4', 'A4', 'C7', 'D4 −50', 'C4'])
   })
 })

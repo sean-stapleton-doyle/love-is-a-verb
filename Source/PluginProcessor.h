@@ -11,6 +11,8 @@
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
 #include "dsp/Granulator.h"
+#include "dsp/Resonator.h"
+#include "dsp/Spectral.h"
 #include "dsp/TapeEcho.h"
 
 //==============================================================================
@@ -89,10 +91,15 @@ private:
     liv::dsp::PlateSettings targetSettings() const;
     liv::dsp::MoorerSettings targetMoorerSettings() const;
     liv::dsp::TapeEchoSettings targetTapeSettings() const;
+    liv::dsp::SpectralSettings spectralSettings() const;
+    liv::dsp::ResonatorSettings resonatorSettings() const;
     int wantedMode() const;
     void resetMode (int mode);
     liv::dsp::WetParts processMode (int mode, float left, float right);
     liv::dsp::EmitterSettings grainSettings() const;
+    liv::dsp::TapSettings tapSettings() const;
+    double tapSeconds() const;
+    void readTransport();
 
     juce::AudioProcessorValueTreeState state;
 
@@ -131,7 +138,7 @@ private:
         std::atomic<float>& grainPositionSpray;
         std::atomic<float>& grainPitch;
         std::atomic<float>& grainPitchSpray;
-        std::atomic<float>& grainEnvelope;
+        std::atomic<float>& grainShape;
         std::atomic<float>& grainPanSpray;
         std::atomic<float>& grainOn;
         std::atomic<float>& grainOrder;
@@ -140,6 +147,19 @@ private:
         std::atomic<float>& grainFreeze;
         std::atomic<float>& grainTone;
         std::atomic<float>& grainDiffusion;
+        std::atomic<float>& grainEngine;
+        std::atomic<float>& tapTime;
+        std::atomic<float>& tapSync;
+        std::atomic<float>& tapCount;
+        std::atomic<float>& tapFilter;
+        std::atomic<float>& spectralWarp;
+        std::atomic<float>& spectralShift;
+        std::atomic<float>& spectralPhase;
+        std::atomic<float>& spectralRefresh;
+        std::atomic<float>& resonatorPitch;
+        std::atomic<float>& resonatorStructure;
+        std::atomic<float>& resonatorBrightness;
+        std::atomic<float>& resonatorPosition;
     };
 
     ParameterValues values;
@@ -155,6 +175,8 @@ private:
     liv::dsp::FdnReverb fdn;
     liv::dsp::GerzonNetwork gerzon;
     liv::dsp::TapeEcho tapeEcho;
+    liv::dsp::SpectralReverb spectral;
+    liv::dsp::Resonator resonator;
     liv::dsp::ModeCrossfade modes;
 
     // Settings move towards their targets once per block (50 ms time
@@ -177,6 +199,14 @@ private:
     float orderGain = 1.0f;
     float orderFade = 1.0f / 960.0f;
     float smoothedFeedback = 0.0f;
+
+    // The taps (docs/clouds-rings-beads.md, "Taps"), and the host's tempo and
+    // position, read once a block. The tempo stays at the last one given. The
+    // tail length, which the host may ask for on another thread, reads the
+    // copy in lastTempo.
+    float smoothedTapFilter = 0.0f;
+    liv::dsp::Transport transport;
+    std::atomic<double> lastTempo { liv::dsp::Transport {}.tempo };
 
     // The last sample's cloud. In Post the cloud is made after the mode, so
     // the Freeze send takes this one (docs/grain-wash.md, "Freeze send").

@@ -6,6 +6,8 @@
 #include "modes/Moorers.h"
 #include "modes/Plates.h"
 #include "modes/Granulators.h"
+#include "modes/Resonators.h"
+#include "modes/Spectrals.h"
 #include "modes/TapeEchoes.h"
 
 #include <limits>
@@ -24,6 +26,8 @@ namespace
     constexpr int fdnMode = static_cast<int> (params::Mode::fdn);
     constexpr int gerzonMode = static_cast<int> (params::Mode::gerzon);
     constexpr int tapeEchoMode = static_cast<int> (params::Mode::tapeEcho);
+    constexpr int spectralMode = static_cast<int> (params::Mode::spectral);
+    constexpr int resonatorMode = static_cast<int> (params::Mode::resonator);
     static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
 
     // Each instance's flutter, noise and springs from a seed of its own, so
@@ -68,12 +72,9 @@ namespace
         return s;
     }
 
-    static_assert (static_cast<int> (params::Timing::synchronous) == static_cast<int> (liv::dsp::Timing::synchronous));
-    static_assert (static_cast<int> (params::Timing::asynchronous) == static_cast<int> (liv::dsp::Timing::asynchronous));
-    static_assert (static_cast<int> (params::Envelope::gaussian) == static_cast<int> (liv::dsp::EnvelopeShape::gaussian));
-    static_assert (static_cast<int> (params::Envelope::tukey) == static_cast<int> (liv::dsp::EnvelopeShape::tukey));
-    static_assert (static_cast<int> (params::Envelope::expodec) == static_cast<int> (liv::dsp::EnvelopeShape::expodec));
-    static_assert (static_cast<int> (params::Envelope::rexpodec) == static_cast<int> (liv::dsp::EnvelopeShape::rexpodec));
+    static_assert (static_cast<int> (params::Timing::thirtySecond) == static_cast<int> (liv::dsp::Timing::thirtySecond));
+    static_assert (static_cast<int> (params::TapSync::sixteenth) == static_cast<int> (liv::dsp::TapSync::sixteenth));
+    static_assert (static_cast<int> (params::GrainEngine::taps) == static_cast<int> (liv::dsp::Engine::taps));
 
     template <typename Enum>
     Enum choiceOf (const std::atomic<float>& value, Enum last)
@@ -125,7 +126,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainPositionSpray),
                valueOf (state, params::grainPitch),
                valueOf (state, params::grainPitchSpray),
-               valueOf (state, params::grainEnvelope),
+               valueOf (state, params::grainShape),
                valueOf (state, params::grainPanSpray),
                valueOf (state, params::grainOn),
                valueOf (state, params::grainOrder),
@@ -133,14 +134,29 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainReverse),
                valueOf (state, params::grainFreeze),
                valueOf (state, params::grainTone),
-               valueOf (state, params::grainDiffusion) },
+               valueOf (state, params::grainDiffusion),
+               valueOf (state, params::grainEngine),
+               valueOf (state, params::tapTime),
+               valueOf (state, params::tapSync),
+               valueOf (state, params::tapCount),
+               valueOf (state, params::tapFilter),
+               valueOf (state, params::spectralWarp),
+               valueOf (state, params::spectralShift),
+               valueOf (state, params::spectralPhase),
+               valueOf (state, params::spectralRefresh),
+               valueOf (state, params::resonatorPitch),
+               valueOf (state, params::resonatorStructure),
+               valueOf (state, params::resonatorBrightness),
+               valueOf (state, params::resonatorPosition) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
       moorer (liv::modes::moorerHall),
       fdn (liv::modes::fdnHall),
       gerzon (liv::modes::gerzonStereo),
-      tapeEcho (liv::modes::tapeEcho, tapeSeed)
+      tapeEcho (liv::modes::tapeEcho, tapeSeed),
+      spectral (liv::modes::spectralCloud),
+      resonator (liv::modes::resonatorBank)
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -192,9 +208,39 @@ liv::dsp::TapeEchoSettings PluginProcessor::targetTapeSettings() const
     return s;
 }
 
+// The two modes' own settings, straight from the parameters, and the shared
+// ones smoothed: spectral frames overlap, and the resonator's bank moves with
+// a 50 ms time constant of its own.
+liv::dsp::SpectralSettings PluginProcessor::spectralSettings() const
+{
+    liv::dsp::SpectralSettings s;
+    s.predelay = smoothed.predelay;
+    s.decayTime = smoothed.decayTime;
+    s.damping = smoothed.damping;
+    s.warp = values.spectralWarp.load();
+    s.shift = values.spectralShift.load();
+    s.phase = values.spectralPhase.load();
+    s.refresh = values.spectralRefresh.load();
+    s.width = smoothedMoorer.width;
+    return s;
+}
+
+liv::dsp::ResonatorSettings PluginProcessor::resonatorSettings() const
+{
+    liv::dsp::ResonatorSettings s;
+    s.predelay = smoothed.predelay;
+    s.decayTime = liv::units::Seconds { values.decayTime.load() };
+    s.pitch = values.resonatorPitch.load();
+    s.structure = values.resonatorStructure.load();
+    s.brightness = values.resonatorBrightness.load();
+    s.position = values.resonatorPosition.load();
+    s.width = values.width.load();
+    return s;
+}
+
 int PluginProcessor::wantedMode() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::tapeEcho));
+    return static_cast<int> (choiceOf (values.mode, params::Mode::resonator));
 }
 
 void PluginProcessor::resetMode (int mode)
@@ -207,6 +253,10 @@ void PluginProcessor::resetMode (int mode)
         gerzon.reset();
     else if (mode == tapeEchoMode)
         tapeEcho.reset();
+    else if (mode == spectralMode)
+        spectral.reset();
+    else if (mode == resonatorMode)
+        resonator.reset();
     else
         plate.reset();
 }
@@ -215,10 +265,14 @@ liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float rig
 {
     if (mode == gerzonMode)
         return gerzon.processParts (left, right);
+    if (mode == spectralMode)
+        return spectral.processParts (left, right);
 
     const auto mono = 0.5f * (left + right);
     if (mode == tapeEchoMode)
         return tapeEcho.processParts (mono);
+    if (mode == resonatorMode)
+        return resonator.processParts (mono);
     if (mode == moorerMode)
         return moorer.processParts (mono);
     if (mode == fdnMode)
@@ -235,15 +289,52 @@ liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
     liv::dsp::EmitterSettings s;
     s.duration = liv::units::Seconds { values.grainDuration.load() / 1000.0 };
     s.density = liv::units::Hertz { values.grainDensity.load() };
-    s.timing = choiceOf (values.grainTiming, liv::dsp::Timing::asynchronous);
+    s.timing = choiceOf (values.grainTiming, liv::dsp::Timing::thirtySecond);
     s.position = liv::units::Seconds { values.grainPosition.load() / 1000.0 };
     s.positionSpray = liv::units::Seconds { values.grainPositionSpray.load() / 1000.0 };
     s.pitch = values.grainPitch.load();
     s.pitchSpray = values.grainPitchSpray.load();
-    s.shape = choiceOf (values.grainEnvelope, liv::dsp::EnvelopeShape::rexpodec);
-    s.panSpray = values.grainPanSpray.load();
+    s.shape = values.grainShape.load();
+    s.width = values.grainPanSpray.load();
     s.reverse = values.grainReverse.load();
     return s;
+}
+
+// The time between taps: Time, or Sync's note length at the last tempo.
+double PluginProcessor::tapSeconds() const
+{
+    const auto note = liv::dsp::noteOf (choiceOf (values.tapSync, liv::dsp::TapSync::sixteenth));
+    return note > 0.0 ? note * 60.0 / lastTempo.load() : values.tapTime.load() / 1000.0;
+}
+
+liv::dsp::TapSettings PluginProcessor::tapSettings() const
+{
+    liv::dsp::TapSettings s;
+    s.time = liv::units::Seconds { tapSeconds() };
+    s.count = juce::roundToInt (values.tapCount.load());
+    s.pitch = values.grainPitch.load();
+    s.filter = values.tapFilter.load();
+    s.width = values.grainPanSpray.load();
+    return s;
+}
+
+// The host's tempo and position at the start of a block. A host that gives no
+// position counts as stopped.
+void PluginProcessor::readTransport()
+{
+    transport.playing = false;
+    if (auto* host = getPlayHead())
+        if (const auto position = host->getPosition())
+        {
+            if (const auto tempo = position->getBpm(); tempo.hasValue() && *tempo > 0.0)
+                transport.tempo = juce::jlimit (20.0, 999.0, *tempo);
+            if (const auto quarters = position->getPpqPosition(); quarters.hasValue())
+            {
+                transport.position = *quarters;
+                transport.playing = position->getIsPlaying();
+            }
+        }
+    lastTempo.store (transport.tempo);
 }
 
 // Grain amount while the grains are on, else 0 (docs/grains.md, "On and off").
@@ -260,8 +351,13 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
     granulator.setTone (liv::units::Hertz { values.grainTone.load() });
     granulator.setDiffusion (values.grainDiffusion.load());
+    granulator.setEngine (choiceOf (values.grainEngine, liv::dsp::Engine::taps));
     granulator.prepare ({ sampleRate, samplesPerBlock });
+    readTransport();
+    granulator.setTransport (transport);
     granulator.set (grainSettings());
+    smoothedTapFilter = values.tapFilter.load();
+    granulator.setTaps (tapSettings());
     cloudLeft = cloudRight = 0.0f;
     plate.prepare ({ sampleRate, samplesPerBlock });
     moorer.prepare ({ sampleRate, samplesPerBlock });
@@ -280,6 +376,11 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     smoothedSpread = values.spread.load();
     smoothedBalance = values.balance.load();
     gerzon.set (gerzonSettingsFrom (smoothed, smoothedMoorer, smoothedSpread, smoothedBalance));
+
+    spectral.set (spectralSettings());
+    spectral.prepare ({ sampleRate, samplesPerBlock });
+    resonator.set (resonatorSettings());
+    resonator.prepare ({ sampleRate, samplesPerBlock });
 
     modes.prepare (sampleRate);
     modes.jumpTo (wantedMode());
@@ -316,12 +417,27 @@ double PluginProcessor::getTailLengthSeconds() const
     const auto wanted = liv::units::Seconds { values.decayTime.load() };
     const auto mode = wantedMode();
     // Gerzon's late tail can't fall below its Balance's floor.
-    const auto decayTime = mode == moorerMode ? wanted + liv::modes::moorerHall.early.back().time * size
+    auto decayTime = mode == moorerMode ? wanted + liv::modes::moorerHall.early.back().time * size
                          : mode == fdnMode    ? wanted + liv::modes::fdnHall.early.back().time * size
                          : mode == gerzonMode ? liv::dsp::gerzonDecayFor (liv::modes::gerzonStereo.decay, wanted, values.balance.load(), size).late
                          : mode == tapeEchoMode ? liv::dsp::tapeEchoTail (liv::modes::tapeEcho, targetTapeSettings())
                                               : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
                                                                               liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
+
+    // The spectral mode falls more slowly the fewer bins it refreshes, holds
+    // for ever at none, and starts a frame late. The resonator's fundamental
+    // falls in Decay.
+    if (mode == spectralMode)
+    {
+        const auto refresh = static_cast<double> (values.spectralRefresh.load());
+        const auto rate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
+        decayTime = refresh > 0.0 ? liv::units::Seconds { wanted.value / refresh + static_cast<double> (liv::dsp::spectralFrame (liv::modes::spectralCloud, rate)) / rate }
+                                  : liv::units::Seconds { std::numeric_limits<double>::infinity() };
+    }
+    else if (mode == resonatorMode)
+    {
+        decayTime = wanted;
+    }
 
     const auto modeTail = decayTime.value + values.predelay.load() / 1000.0;
     if (grainShare() <= 0.0f)
@@ -331,7 +447,10 @@ double PluginProcessor::getTailLengthSeconds() const
     // as far back as the reach and last its duration; with feedback, each
     // pass keeps 1.5 x Feedback, so the tail lasts as many reaches as it
     // takes to fall 60 dB. Frozen, or at a gain of 1 or more, it never ends.
-    const auto reach = (values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()) / 1000.0;
+    // The taps reach as far as the last one.
+    const auto reach = choiceOf (values.grainEngine, liv::dsp::Engine::taps) == liv::dsp::Engine::taps
+        ? values.tapCount.load() * tapSeconds()
+        : (values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()) / 1000.0;
     const auto perPass = static_cast<double> (liv::modes::granulator.largestFeedbackGain * values.grainFeedback.load());
     const auto grainTail = values.grainFreeze.load() >= 0.5f || perPass >= 1.0 ? std::numeric_limits<double>::infinity()
                          : perPass > 1.0e-3 ? std::min (60.0, reach * std::max (1.0, 3.0 / -std::log10 (perPass)))
@@ -369,6 +488,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             fdn.reset();
             gerzon.reset();
             tapeEcho.reset();
+            spectral.reset();
+            resonator.reset();
         }
         wasBypassed = true;
         modes.jumpTo (wantedMode());
@@ -424,6 +545,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedTape.tapeDriveDb = toward (smoothedTape.tapeDriveDb, tapeTarget.tapeDriveDb);
         smoothedTape.wowFlutter = toward (smoothedTape.wowFlutter, tapeTarget.wowFlutter);
         tapeEcho.set (smoothedTape);
+        spectral.set (spectralSettings());
+        resonator.set (resonatorSettings());
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
@@ -431,7 +554,17 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
         mix.setTargetValue (values.mix.load());
         grainAmount.setTargetValue (grainShare());
+        readTransport();
+        granulator.setTransport (transport);
+        granulator.setEngine (choiceOf (values.grainEngine, liv::dsp::Engine::taps));
         granulator.set (grainSettings());
+        // The filter ends exactly on its value, as 0 switches it off.
+        auto taps = tapSettings();
+        smoothedTapFilter = toward (smoothedTapFilter, taps.filter);
+        if (std::abs (smoothedTapFilter - taps.filter) < 1.0e-3f)
+            smoothedTapFilter = taps.filter;
+        taps.filter = smoothedTapFilter;
+        granulator.setTaps (taps);
         smoothedFeedback = toward (smoothedFeedback, values.grainFeedback.load());
         granulator.setFeedback (smoothedFeedback);
         granulator.setFreeze (values.grainFreeze.load() >= 0.5f);

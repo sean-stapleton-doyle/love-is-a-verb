@@ -45,7 +45,7 @@ history_R ← src_R + SoftLimit (f · feedbackScale · Tone (c_R))
 - **Tone** is a one-pole low-pass on each side, in the feedback path only: the cloud that is heard isn't filtered, the repeats are.
 - **SoftLimit** is linked: one level follower on the louder side, one gain for both, so the image doesn't move when it limits.
 
-Grain amount, On, Order and the fades in [grains.md](grains.md) are unchanged.
+Grain amount, On, Order and the fades in [grains.md](grains.md) are unchanged. The Taps engine takes the place of the grains in this flow: [clouds-rings-beads.md](clouds-rings-beads.md), "Taps".
 
 ## Tone
 
@@ -103,7 +103,7 @@ That gives 42 parameters. The new IDs become fixed once the plugin is released.
 ## The page
 
 - Feedback card: Feedback and Tone.
-- Shape card: Envelope, Pan spray and Diffusion. With three controls it uses the compact knobs (`.group.three`).
+- Shape card (now as [ui.md](ui.md) gives it): Envelope, Pan spray and Diffusion. With three controls it uses the compact knobs (`.group.three`).
 - Tone shows "6.0 kHz"; below 1 kHz it would show Hz, though the range starts at 1 kHz.
 
 ## Tests

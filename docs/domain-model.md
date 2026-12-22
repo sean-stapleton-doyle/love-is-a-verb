@@ -84,11 +84,11 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Source position | Where in the history the grain starts reading | seconds behind the write position | offset, position |
 | Playback rate | How fast the grain reads, as a ratio; 1 is the original pitch | ratio | pitch, transposition |
 | Envelope | The amplitude shape over a grain's duration | — | window, grain envelope |
-| Envelope shape | Gaussian, Tukey (with a taper fraction), expodec or rexpodec | — | Hann, trapezoid |
+| Shape | One number for the envelope: 0 a square, 1/3 a decay, 0.5 a bell, 1 a decay played backwards | 0 to 1 | Tukey, expodec, Hann, rexpodec |
 | Pan | A grain's stereo position | −1 to 1 | spatial position |
 | Emitter | Decides when grains are born and draws their parameters | — | scheduler, grain generator |
-| Synchronous | Grains born at regular intervals | — | stream |
-| Asynchronous | Grains born at random intervals with a given mean | — | cloud scattering |
+| Timing | When grains are born: Random or Even, Density times a second, or on each multiple of a note length | — | asynchronous, synchronous; stream |
+| Transport | The host's tempo and position in quarter notes, and whether it plays | — | playhead |
 | Density | Mean grains born per second | hertz | grain rate |
 | Spray | Random spread of a parameter around its set value | same unit as the parameter | jitter, deviation, scatter |
 | Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
@@ -102,6 +102,21 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Tone | The cutoff of the low-pass in the grains' feedback path | Hz | feedback filter, damping |
 | Diffusion (grains) | How much of the cloud passes through the allpass diffuser | 0 to 1 | texture, smear |
 | Freeze send | While frozen, the share of the cloud sent into the mode as well | 0 to 1 | — |
+
+### Spectral, resonator and taps
+
+From [clouds-rings-beads.md](clouds-rings-beads.md).
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| Frame | One windowed stretch of input, transformed at once | samples | window, block |
+| Hop | The distance between two frames, a quarter of a frame | samples | step |
+| Smear | How long a bin's magnitude takes to fall 60 dB (Decay, in the spectral mode) | s | spectral blur |
+| Warp | How far the spectrum is bent, keeping its two ends in place | −1 to 1 | — |
+| Refresh | The share of bins that hear the input in each frame; at 0 the spectrum is held | 0 to 1 | — |
+| Partial | One band-pass filter of the resonator | — | mode; we keep Mode for the reverb's |
+| Structure | How the partials are spaced: squeezed, harmonic or stretched | 0 to 1 | stiffness, inharmonicity |
+| Note length | A time as a fraction of a bar in the host's tempo | — | division |
 
 ### Tape echo
 
@@ -227,7 +242,7 @@ There is no implicit conversion between these types. A description stores `Secon
 These apply to everything a processor does after `prepare`:
 
 1. No allocation, no locks, no waits, no exceptions on the audio thread. Buffers are sized in `prepare` for the longest time the description and the parameter ranges allow.
-2. No virtual calls per sample. Runtime choice (which mode, which envelope shape) happens at most once per block, through `std::variant` or a switch.
+2. No virtual calls per sample. Runtime choice (which mode, which engine) happens at most once per block, through `std::variant` or a switch.
 3. The cloud has a fixed capacity. When it is full, a new grain is dropped and a counter records it; the oldest grain is never cut off, because that clicks.
 4. Randomness comes from a small seeded generator owned by the processor, so a render with a given seed is repeatable in tests.
 5. Parameter changes are smoothed per block before they reach a loop, to avoid zipper noise in decay and damping.
@@ -296,7 +311,7 @@ The plugin is not released, so the template's example parameters `gain` and `cha
 
 ### Signal flow
 
-The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze; [grain-wash.md](grain-wash.md) gives the stereo history, Tone, Diffusion and the Freeze send. In Pre, the order this section first described:
+The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze; [grain-wash.md](grain-wash.md) gives the stereo history, Tone, Diffusion and the Freeze send; [clouds-rings-beads.md](clouds-rings-beads.md) gives Shape, Width, Timing and the Taps engine, a multitap delay that reads the history in place of the cloud. In Pre, the order this section first described:
 
 ```
 input L, R → History (a delay line a side)
@@ -322,18 +337,23 @@ The mono modes take the average of the cloud's left and right outputs; Gerzon's 
 | Grain amount | 0 to 1 | 0.5 |
 | Grain duration | 5 ms to 2 s | 300 ms |
 | Density | 1 to 200 grains/s | 12 |
-| Timing | synchronous or asynchronous | asynchronous |
+| Engine | Cloud, Taps | Cloud |
+| Timing | Random, Even, or a note length from 1/2 to 1/32 | Random |
 | Position | 0 to 6 s behind the input | 400 ms |
 | Position spray | 0 to 2 s | 300 ms |
 | Pitch | −12 to +12 semitones | 0 |
 | Pitch spray | 0 to 12 semitones | 0 |
 | Reverse | 0 to 1 | 0.25 |
-| Envelope shape | Gaussian, Tukey, expodec, rexpodec | Gaussian |
-| Pan spray | 0 to 1 | 0.7 |
+| Shape | 0 to 1 | 0.5 |
+| Width | 0 to 1 | 0.7 |
 | Grain feedback | 0 to 1 | 0.3 |
 | Grain tone | 1 to 20 kHz | 6 kHz |
 | Grain diffusion | 0 to 1 | 0.5 |
 | Freeze | off, on | off |
+| Tap time | 20 to 1500 ms | 300 ms |
+| Tap sync | Free, or a note length from 1/2 to 1/16 | 1/8D |
+| Taps | 1 to 8 | 3 |
+| Tap filter | −1 low-pass to 1 high-pass | 0 |
 
 The cloud's capacity is fixed at 128 grains. Above that fill factor, a new grain is dropped, and the cloud's gain stops falling with the fill factor, so a full cloud keeps its level ([grains.md](grains.md), "Longer grains and reach").
 
@@ -360,7 +380,7 @@ A new test category, `dsp`, runs without a host. Each type has a property test:
 | Plate | no NaN or denormal, and no output growth, across the full parameter range |
 | Emitter | over at least 10 s and 10,000 grains the mean density is within 5% of the set density; no grain violates the read invariants |
 | Cloud | never exceeds capacity; reports drops |
-| Envelopes | zero at both ends; Gaussian and Tukey are symmetric |
+| Envelope | zero at both ends for every Shape; the bell is symmetric |
 | Granulator | Grain amount 0, or Grains On off, is bit-identical to the plate alone; the three orders and the rest in [grains.md](grains.md), "Tests" |
 
 The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests". The FDN's are in [fdn.md](fdn.md), "Tests". Gerzon's network's are in [gerzon.md](gerzon.md), "Tests".
@@ -373,6 +393,7 @@ To show the model is not plate-specific, these must be expressible without chang
 - An FDN: loops of one delay and an absorption filter each, coupled by a feedback matrix. Built with 16 lines and a Hadamard matrix: see [fdn.md](fdn.md).
 - Gerzon's two-stage network: two units of delays and a matrix, each in a feedback modification, in series inside a third. Built in its two-channel form: see [gerzon.md](gerzon.md).
 - A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth mode, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
+- A phase vocoder and a bank of resonators: the sixth and seventh modes, `SpectralReverb` and `Resonator`, each a description and a processor with the same functions as the others. They have no loops or tanks, so they too are outside those types: see [clouds-rings-beads.md](clouds-rings-beads.md).
 
 ## Done means
 

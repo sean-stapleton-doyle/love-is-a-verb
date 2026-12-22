@@ -3,7 +3,9 @@
 #include "Concepts.h"
 #include "DelayLine.h"
 #include "Envelopes.h"
+#include "Pan.h"
 #include "Random.h"
+#include "Transport.h"
 #include "Units.h"
 
 #include <algorithm>
@@ -12,7 +14,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 
 // Grains, the emitter that births them and the cloud that holds them
 // (docs/domain-model.md, "Granular" and "The granulator").
@@ -30,7 +31,7 @@ namespace liv::dsp
         int length = 2;         // duration in samples, at least 2
         double rate = 1.0;      // playback rate; 1 is the original pitch
         float pan = 0.0f;       // -1 left .. 1 right
-        EnvelopeShape shape = EnvelopeShape::tukey;
+        GrainEnvelope envelope {};
     };
 
     // The read invariants. A grain born p samples behind the write head and
@@ -52,26 +53,14 @@ namespace liv::dsp
     class Grain
     {
     public:
-        void start (const GrainSpec& spec, const EnvelopeTable& table)
+        void start (const GrainSpec& spec)
         {
             delay = spec.position;
             rate = spec.rate;
             length = spec.length;
             age = 0;
-            envelope = &table;
-
-            // The pan of a stereo source (docs/grain-wash.md, "Stereo
-            // history"): centred, each side reads its own channel; panned
-            // towards a side, that side takes s of the other channel and the
-            // other side keeps k of its own, with s = sin (|p| pi/2) and
-            // k = cos (|p| pi/2). That keeps the power of uncorrelated sides.
-            const auto p = std::clamp (spec.pan, -1.0f, 1.0f);
-            const auto half = std::abs (p) * 0.5f * std::numbers::pi_v<float>;
-            const auto s = std::sin (half), k = std::max (0.0f, std::cos (half));   // cos rounds below 0 at a hard pan
-            if (p <= 0.0f)
-                gains = { 1.0f, s, 0.0f, k };
-            else
-                gains = { k, 0.0f, s, 1.0f };
+            envelope = spec.envelope;
+            gains = panGains (spec.pan);
         }
 
         bool finished() const { return age >= length; }
@@ -88,7 +77,7 @@ namespace liv::dsp
         {
             // The first and last samples land on the envelope's zeros.
             const auto phase = static_cast<float> (age) / static_cast<float> (length - 1);
-            const auto e = envelope->at (phase);
+            const auto e = envelope.at (phase);
             const auto x = e * historyLeft.read<I> (delay);
             const auto y = e * historyRight.read<I> (delay);
             left += gains.leftFromLeft * x + gains.leftFromRight * y;
@@ -109,29 +98,31 @@ namespace liv::dsp
         double rate = 1.0;
         int length = 0;
         int age = 0;
-        const EnvelopeTable* envelope = nullptr;
-        struct Gains
-        {
-            float leftFromLeft = 0.0f, leftFromRight = 0.0f;
-            float rightFromLeft = 0.0f, rightFromRight = 0.0f;
-        } gains;
+        GrainEnvelope envelope;
+        PanGains gains;
     };
-
-    enum class Timing { synchronous, asynchronous };
 
     struct EmitterSettings
     {
         units::Seconds duration { 0.04 };
         units::Hertz density { 50.0 };
-        Timing timing = Timing::asynchronous;
+        Timing timing = Timing::random;
         units::Seconds position { 0.05 };
         units::Seconds positionSpray { 0.02 };
         float pitch = 0.0f;       // semitones
         float pitchSpray = 0.0f;  // semitones
-        EnvelopeShape shape = EnvelopeShape::tukey;
-        float panSpray = 0.5f;    // 0 .. 1
+        float shape = 0.5f;       // 0 square .. 1/3 decay .. 1/2 bell .. 1 reverse
+        float width = 0.5f;       // 0 .. 1, see panSprayFor
         float reverse = 0.0f;     // the chance, 0 .. 1, that a grain reads backwards
     };
+
+    // How far grains are panned at a Width: sparse grains stay near the
+    // centre and a dense cloud spreads (docs/clouds-rings-beads.md, "Width").
+    // fill is how many grains overlap on average.
+    inline float panSprayFor (float width, double fill)
+    {
+        return width * static_cast<float> (0.25 + 0.75 * std::clamp (fill / 4.0, 0.0, 1.0));
+    }
 
     // Decides when grains are born and draws each one's parameters. Spray is
     // a uniform spread of ± the spray around the set value. A drawn position
@@ -145,6 +136,9 @@ namespace liv::dsp
         {
             sampleRate = context.sampleRate;
             capacity = historyCapacity.value;
+            beatStep = Transport {}.quartersPerSecond() / sampleRate;
+            envelopeLength = 0;
+            set (settings);
             reset();
         }
 
@@ -153,9 +147,53 @@ namespace liv::dsp
             random.reseed (seed);
             countdown = 0.0;
             refusals = 0;
+            lastOnset = onsetBefore (beat);
         }
 
-        void set (const EmitterSettings& s) { settings = s; }
+        void set (const EmitterSettings& s)
+        {
+            const auto noteChanged = s.timing != settings.timing;
+            const auto length = lengthOf (s);
+            if (length != envelopeLength || std::abs (s.shape - settings.shape) > 0.0f)
+                envelope = GrainEnvelope { s.shape, length, sampleRate };
+            envelopeLength = length;
+            settings = s;
+            if (noteChanged)
+                lastOnset = onsetBefore (beat);
+        }
+
+        // The host's tempo and position, for the note lengths
+        // (docs/clouds-rings-beads.md, "Timing"). Once a block, before its
+        // first sample. While the host plays, the beat follows its position,
+        // so grains land on the grid after a jump; while it is stopped the
+        // beat runs on at the last tempo.
+        void setTransport (const Transport& t)
+        {
+            beatStep = t.quartersPerSecond() / sampleRate;
+            if (t.playing)
+            {
+                // Two samples of slack: rounding isn't a jump.
+                const auto jumped = ! wasPlaying || std::abs (t.position - beat) > 2.0 * beatStep;
+                beat = t.position;
+                if (jumped)
+                    lastOnset = onsetBefore (beat);
+            }
+            wasPlaying = t.playing;
+        }
+
+        // Grains a second: Density, or what the note length makes it.
+        double density() const
+        {
+            const auto note = noteOf (settings.timing);
+            return note > 0.0 ? beatStep * sampleRate / note : settings.density.value;
+        }
+
+        // How many grains overlap on average.
+        double fill() const { return density() * settings.duration.value; }
+
+        float panSpray() const { return panSprayFor (settings.width, fill()); }
+
+        const GrainEnvelope& grainEnvelope() const { return envelope; }
 
         // How far the write head moves a sample: 1, or 0 while the history
         // is frozen. Grains are drawn to read inside the history for it.
@@ -165,6 +203,10 @@ namespace liv::dsp
         // sample, with its parameters in spec.
         bool next (GrainSpec& spec)
         {
+            if (noteOf (settings.timing) > 0.0)
+                return advanceBeat() && draw (spec);
+
+            beat += beatStep;
             countdown -= 1.0;
             if (countdown > 0.0)
                 return false;
@@ -173,18 +215,53 @@ namespace liv::dsp
             return draw (spec);
         }
 
+        // In place of next while no grain may be born: keeps the beat.
+        void rest()
+        {
+            if (noteOf (settings.timing) > 0.0)
+                advanceBeat();
+            else
+                beat += beatStep;
+        }
+
         std::uint64_t refused() const { return refusals; }
 
     private:
+        // The number of the last onset before a beat, so that one exactly on
+        // it is still to come. The millionth absorbs rounding: at any tempo
+        // it is under a tenth of a sample.
+        std::int64_t onsetBefore (double at) const
+        {
+            const auto note = noteOf (settings.timing);
+            return note > 0.0 ? static_cast<std::int64_t> (std::ceil (at / note - 1.0e-6)) - 1 : 0;
+        }
+
+        // Moves on a sample. True when this one is at, or the first after, a
+        // multiple of the note length.
+        bool advanceBeat()
+        {
+            const auto onset = static_cast<std::int64_t> (std::floor (beat / noteOf (settings.timing) + 1.0e-6));
+            beat += beatStep;
+            if (onset <= lastOnset)
+                return false;
+            lastOnset = onset;
+            return true;
+        }
+
+        int lengthOf (const EmitterSettings& s) const
+        {
+            return std::max (2, static_cast<int> (std::lround (s.duration.value * sampleRate)));
+        }
+
         double interval()
         {
             const auto mean = sampleRate / std::max (settings.density.value, 1.0e-3);
-            return settings.timing == Timing::synchronous ? mean : random.exponential (mean);
+            return settings.timing == Timing::even ? mean : random.exponential (mean);
         }
 
         bool draw (GrainSpec& spec)
         {
-            const auto length = std::max (2, static_cast<int> (std::lround (settings.duration.value * sampleRate)));
+            const auto length = envelopeLength;
             const auto semitones = static_cast<double> (settings.pitch) + static_cast<double> (settings.pitchSpray) * random.bipolar();
             auto rate = std::exp2 (semitones / 12.0);
 
@@ -205,7 +282,7 @@ namespace liv::dsp
             const auto highest = capacity - std::max (0.0, travel) - margin;
 
             const auto wanted = (settings.position.value + settings.positionSpray.value * random.bipolar()) * sampleRate;
-            const auto pan = static_cast<float> (static_cast<double> (settings.panSpray) * random.bipolar());
+            const auto pan = static_cast<float> (static_cast<double> (panSpray()) * random.bipolar());
 
             if (lowest > highest)
             {
@@ -217,7 +294,7 @@ namespace liv::dsp
             spec.length = length;
             spec.rate = rate;
             spec.pan = pan;
-            spec.shape = settings.shape;
+            spec.envelope = envelope;
             assert (readsInside<I> (spec, capacity, headStep));
             return true;
         }
@@ -228,6 +305,12 @@ namespace liv::dsp
         double sampleRate = 48000.0;
         double capacity = 0.0;
         double countdown = 0.0;
+        double beat = 0.0;          // in quarter notes
+        double beatStep = 2.0 / 48000.0;
+        std::int64_t lastOnset = 0;
+        bool wasPlaying = false;
+        GrainEnvelope envelope;     // for the settings' Shape and Duration
+        int envelopeLength = 0;
         std::uint64_t refusals = 0;
     };
 
@@ -240,13 +323,6 @@ namespace liv::dsp
     {
     public:
         static constexpr std::size_t capacity = Capacity;
-
-        // Builds the envelope tables: not on the audio thread.
-        explicit Cloud (const EnvelopeShapes& shapes = {})
-        {
-            for (std::size_t i = 0; i < envelopeShapeCount; ++i)
-                tables[i] = tableFor (static_cast<EnvelopeShape> (i), shapes);
-        }
 
         void reset()
         {
@@ -262,7 +338,7 @@ namespace liv::dsp
                 return false;
             }
 
-            grains[live++].start (spec, tables[static_cast<std::size_t> (spec.shape)]);
+            grains[live++].start (spec);
             return true;
         }
 
@@ -296,7 +372,6 @@ namespace liv::dsp
 
     private:
         std::array<Grain, Capacity> grains {};
-        std::array<EnvelopeTable, envelopeShapeCount> tables {};
         std::size_t live = 0;
         std::uint64_t drops = 0;
     };

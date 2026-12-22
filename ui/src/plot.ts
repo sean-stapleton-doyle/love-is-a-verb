@@ -30,6 +30,15 @@ export interface PlotValues {
   /** Decibels. */
   bass: number
   treble: number
+  /** The spectral mode's: Warp, Shift in semitones, and Refresh. */
+  warp: number
+  shift: number
+  refresh: number
+  /** The resonator's: a MIDI note number, and the rest 0 to 1. */
+  pitch: number
+  structure: number
+  brightness: number
+  position: number
 }
 
 /** SVG path data for each part of the graph; an empty string draws nothing. */
@@ -50,6 +59,7 @@ export interface PlotPaths {
 export const plotParameters = [
   'predelay', 'decayTime', 'damping', 'modulationDepth', 'modulationRate', 'early', 'size', 'spread', 'balance',
   'repeatRate', 'intensity', 'echoLevel', 'springLevel', 'bass', 'treble',
+  'spectralWarp', 'spectralShift', 'spectralRefresh', 'resonatorPitch', 'resonatorStructure', 'resonatorBrightness', 'resonatorPosition',
 ] as const
 
 // The tape echo, as in tapeEcho (Source/modes/TapeEchoes.h) and headChoices
@@ -161,6 +171,49 @@ export function gerzonEarly(balance: number, size: number): number {
   return t * size
 }
 
+/** The spectral mode's bars, and how late its sound comes: a frame of 4096 samples at 48 kHz. */
+const spectralBars = 24
+const spectralLatency = 4096 / 48000
+
+/** Where a frequency goes, both as shares of half the sample rate (docs/clouds-rings-beads.md, "Spectral mode"). */
+export function warped(u: number, warp: number, shift: number): number {
+  return 2 ** (shift / 12) * u ** (2 ** (-warp / 2))
+}
+
+/** How much each gap between the resonator's partials grows by: stiffnessFor in Source/dsp/Resonator.h. */
+export function stiffness(structure: number): number {
+  const g = Math.min(1, Math.max(0, structure))
+  if (g < 0.25) return -(0.25 - g) * 0.25
+  if (g < 0.3) return 0
+  if (g < 0.9) return 0.01 * 10 ** (((g - 0.3) / 0.6) * 2.005) - 0.01
+  return 1.5 - 0.5 * Math.cos(((g - 0.9) / 0.1) ** 2 * Math.PI)
+}
+
+/** The resonator's partials below 20 kHz: each one's frequency, and its strength from Position and Brightness. */
+export function partials(v: PlotValues): { frequency: number; level: number }[] {
+  const f0 = 440 * 2 ** ((v.pitch - 69) / 12)
+  let gap = stiffness(v.structure)
+  let stretch = 1
+  const found: { frequency: number; level: number }[] = []
+  for (let i = 1; i <= 64; i++) {
+    const frequency = i * f0 * stretch
+    if (frequency < 20000)
+      found.push({ frequency, level: Math.abs(Math.cos(Math.PI * i * v.position)) * (0.85 + 0.15 * v.brightness) ** (i - 1) })
+    stretch += gap
+    gap *= gap < 0 ? 0.93 : 0.98
+  }
+  return found
+}
+
+/** A MIDI note number as a name and cents: 48 is "C3", 48.2 "C3 +20". */
+export function noteName(value: number): string {
+  const cents = Math.round(value * 100)
+  const note = Math.round(cents / 100)
+  const off = cents - note * 100
+  const name = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'][((note % 12) + 12) % 12] ?? ''
+  return `${name}${String(Math.floor(note / 12) - 1)}${off === 0 ? '' : ` ${off > 0 ? '+' : '−'}${String(Math.abs(off))}`}`
+}
+
 function dampingOn(v: PlotValues): boolean {
   return v.damping < v.dampingMax * 0.9995
 }
@@ -268,6 +321,31 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     const [, heads] = tapeHeads(v)
     const longest = Math.max(...heads.map((head) => headDelay(head, v.repeatRate)))
     p.end = g >= 1 ? Infinity : pd + longest * Math.max(1, g > 1e-6 ? 3 / -Math.log10(g) : 1)
+  } else if (mode === 'spectral') {
+    // A falling spectrum of bars, each moved to where Warp and Shift take it.
+    const width = (right - left) / spectralBars
+    const bars: string[] = []
+    for (let i = 0; i < spectralBars; i++) {
+      const u = warped((i + 0.5) / spectralBars, v.warp, v.shift)
+      const x = left + u * (right - left) - width / 2
+      const height = (1 - (0.85 * i) / (spectralBars - 1)) * (bottom - top)
+      if (x + width - 3 <= right) bars.push(`M${fixed(Math.max(left, x))} ${String(bottom)} v${fixed(-height)} h${fixed(width - 3)} v${fixed(height)} Z`)
+    }
+    p.cells = bars.join(' ')
+    p.grid = gridLines(left, right)
+    p.end = v.refresh > 0 ? pd + spectralLatency + t / v.refresh : Infinity
+  } else if (mode === 'resonator') {
+    // Each partial at its frequency, 20 Hz to 20 kHz, evenly by octave.
+    p.stems = partials(v)
+      .map(({ frequency, level }) => {
+        const x = left + (Math.log(frequency / 20) / Math.log(1000)) * (right - left)
+        return `M${fixed(x)} ${String(bottom)} V${fixed(bottom - Math.max(0.02, level) * (bottom - top))}`
+      })
+      .join(' ')
+    p.grid = [100, 1000, 10000]
+      .map((f) => `M${fixed(left + (Math.log(f / 20) / Math.log(1000)) * (right - left))} ${String(top)} V${String(bottom)}`)
+      .join(' ')
+    p.end = pd + t
   } else {
     // The plate: its decay, with a wobble for the tank's modulation that fades with the tail.
     const wobble = (time: number) =>
@@ -301,6 +379,12 @@ export function caption(mode: string, v: PlotValues): string {
     if (g < 1e-3) return `Heads ${name} · one repeat each`
     return `Heads ${name} · each repeat −${(-20 * Math.log10(g)).toFixed(1)} dB`
   }
+  if (mode === 'spectral')
+    return v.refresh > 0 ? 'Every bin fades on its own · 85 ms behind' : 'Held: nothing new gets in'
+  if (mode === 'resonator') {
+    const count = partials(v).length
+    return `${String(count)} partial${count === 1 ? '' : 's'} on ${noteName(v.pitch)}`
+  }
   return 'The wobble is the tank’s modulation'
 }
 
@@ -320,6 +404,9 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
       size: value('size'), spread: value('spread'), balance: value('balance'),
       heads: heads.getChoiceIndex(), repeatRate: value('repeatRate'), intensity: value('intensity'),
       echoLevel: value('echoLevel'), springLevel: value('springLevel'), bass: value('bass'), treble: value('treble'),
+      warp: value('spectralWarp'), shift: value('spectralShift'), refresh: value('spectralRefresh'),
+      pitch: value('resonatorPitch'), structure: value('resonatorStructure'),
+      brightness: value('resonatorBrightness'), position: value('resonatorPosition'),
     }
   }
 

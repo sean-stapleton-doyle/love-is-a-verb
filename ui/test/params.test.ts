@@ -47,20 +47,83 @@ describe('initial values', () => {
     }
   })
 
-  test('the envelope menu has the shapes, with Gaussian chosen', () => {
-    const select = query('select[data-param="grainEnvelope"]') as HTMLSelectElement
-    expect([...select.options].map((option) => option.text)).toEqual(['Gaussian', 'Tukey', 'Expodec', 'Rexpodec'])
-    expect(select.value).toBe('0')
+  test('Shape names the four envelopes it passes, and reads in percent between them', () => {
+    const at = (value: number) => {
+      fire('__juce__slidergrainShape', { eventType: 'valueChanged', value })
+      return query('output[data-param-value="grainShape"]').textContent
+    }
+    expect([0, 0.02, 0.1, 0.33, 0.42, 0.51, 0.7, 0.985, 1].map(at))
+      .toEqual(['Square', 'Square', '10 %', 'Decay', '42 %', 'Bell', '70 %', 'Reverse', 'Reverse'])
+    expect(at(0.5)).toBe('Bell')
   })
 
-  test('the Order menu has Pre, Post and Parallel, with Pre chosen', () => {
-    const select = query('select[data-param="grainOrder"]') as HTMLSelectElement
-    expect([...select.options].map((option) => option.text)).toEqual(['Pre', 'Post', 'Parallel'])
-    expect(select.value).toBe('0')
+  test('the engine buttons change the cards; Feedback stays', () => {
+    query('[data-param="grainEngine"] [data-choice="1"]').click()
+    expect(sentTo('__juce__comboBoxgrainEngine')).toContainEqual({ eventType: 'valueChanged', value: 1 })
+    fire('__juce__comboBoxgrainEngine', { eventType: 'valueChanged', value: 1 }) // the plugin's echo
+    expect(shownGroups('#grains')).toEqual([
+      ['Taps', ['Amount', 'Time', 'Taps', 'Sync']],
+      ['Voice', ['Pitch', 'Filter']],
+      ['Space', ['Width', 'Diffusion']],
+      ['Feedback', ['Feedback', 'Tone']],
+    ])
+    expect(query('[data-param="grainEngine"] [data-choice="1"]').getAttribute('aria-pressed')).toBe('true')
+    fire('__juce__comboBoxgrainEngine', { eventType: 'valueChanged', value: 0 })
+    expect(shownGroups('#grains')).toHaveLength(5)
   })
 
-  test('the timing menu starts on Asynchronous', () => {
-    expect((query('select[data-param="grainTiming"]') as HTMLSelectElement).value).toBe('1')
+  test('Density greys under a note length, and Time under a Sync', () => {
+    const grey = (id: string) => query(`.knob[data-param="${id}"]`).closest('.control')?.classList.contains('by-tempo')
+    expect(grey('grainDensity')).toBe(false)
+    fire('__juce__comboBoxgrainTiming', { eventType: 'valueChanged', value: 1 / 9 })
+    expect(grey('grainDensity')).toBe(false)
+    fire('__juce__comboBoxgrainTiming', { eventType: 'valueChanged', value: 5 / 9 })
+    expect(grey('grainDensity')).toBe(true)
+    fire('__juce__comboBoxgrainTiming', { eventType: 'valueChanged', value: 0 })
+    expect(grey('grainDensity')).toBe(false)
+    expect(grey('tapTime')).toBe(true) // 1/8D
+    fire('__juce__comboBoxtapSync', { eventType: 'valueChanged', value: 0 })
+    expect(grey('tapTime')).toBe(false)
+    fire('__juce__comboBoxtapSync', { eventType: 'valueChanged', value: 5 / 8 })
+  })
+
+  test('the taps\' values and the two modes\' read in their units', () => {
+    const at = (id: string, value: number) => {
+      fire(`__juce__slider${id}`, { eventType: 'valueChanged', value })
+      return query(`output[data-param-value="${id}"]`).textContent
+    }
+    expect(at('tapTime', 1500)).toBe('1.50 s')
+    expect(at('tapCount', 3)).toBe('3')
+    expect(at('tapFilter', -0.46)).toBe('LP 2.4 kHz')
+    expect(at('tapFilter', 0.49)).toBe('HP 299 Hz')
+    expect(at('tapFilter', 0)).toBe('off')
+    expect(at('spectralWarp', -0.25)).toBe('−25 %')
+    expect(at('spectralWarp', 0)).toBe('0 %')
+    expect(at('spectralShift', 7)).toBe('+7.00 st')
+    expect(at('spectralShift', 0)).toBe('0.00 st')
+    expect(at('spectralRefresh', 0)).toBe('held')
+    expect(at('spectralRefresh', 1)).toBe('100 %')
+    expect(at('resonatorPitch', 48.2)).toBe('C3 +20')
+    expect(at('resonatorPitch', 68.75)).toBe('A4 −25')
+    expect(at('resonatorPitch', 48)).toBe('C3')
+  })
+
+  test('the Order buttons show Pre pressed, and each sends its index', () => {
+    const pressed = () => [...document.querySelectorAll('[data-param="grainOrder"] button')].map((b) => b.getAttribute('aria-pressed'))
+    expect(pressed()).toEqual(['true', 'false', 'false'])
+    query('[data-param="grainOrder"] [data-choice="2"]').click()
+    expect(sentTo('__juce__comboBoxgrainOrder')).toContainEqual({ eventType: 'valueChanged', value: 1 })
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 1 }) // the plugin's echo
+    expect(pressed()).toEqual(['false', 'false', 'true'])
+    expect(query('#flow').textContent).toBe('Both hear the input')
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
+    expect(query('#flow').textContent).toBe('The reverb hears the grains')
+  })
+
+  test('the timing menu starts on Random and has the note lengths', () => {
+    const select = query('select[data-param="grainTiming"]') as HTMLSelectElement
+    expect(select.value).toBe('0')
+    expect(select.options).toHaveLength(10)
   })
 
   test('grain values read in their units', () => {
@@ -74,11 +137,11 @@ describe('initial values', () => {
     expect(query('output[data-param-value="grainDiffusion"]').textContent).toBe('50 %')
   })
 
-  test('Tone sits in the Feedback card and Diffusion in the compact Shape card', () => {
+  test('Tone sits in the Feedback card and Diffusion in the Shape card', () => {
     const card = (id: string) => query(`.knob[data-param="${id}"]`).closest('.group')
     expect(card('grainTone')).toBe(card('grainFeedback'))
     expect(card('grainDiffusion')).toBe(card('grainPanSpray'))
-    expect(card('grainDiffusion')?.classList.contains('three')).toBe(true)
+    expect(card('grainDiffusion')?.classList.contains('two')).toBe(true)
   })
 
   test('grain times from 1 s read in seconds', () => {
@@ -126,12 +189,12 @@ describe('the page sends changes', () => {
     expect(sentTo('__juce__sliderdecayTime')).toContainEqual({ eventType: 'valueChanged', value: 2 })
   })
 
-  test('choosing Expodec sends its normalised index', () => {
-    const select = query('select[data-param="grainEnvelope"]') as HTMLSelectElement
-    select.value = '2'
+  test('choosing 1/8 sends its normalised index', () => {
+    const select = query('select[data-param="grainTiming"]') as HTMLSelectElement
+    select.value = '5'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxgrainEnvelope')).toContainEqual({ eventType: 'valueChanged', value: 2 / 3 })
-    fire('__juce__comboBoxgrainEnvelope', { eventType: 'valueChanged', value: 0 })
+    expect(sentTo('__juce__comboBoxgrainTiming')).toContainEqual({ eventType: 'valueChanged', value: 5 / 9 })
+    fire('__juce__comboBoxgrainTiming', { eventType: 'valueChanged', value: 0 })
   })
 
   test('a pitch above 0 shows its sign', () => {
@@ -151,13 +214,13 @@ function visible(element: Element): boolean {
   return true
 }
 
-// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/4 and Tape echo 1.
-const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 4 }) }
+// A combo box's value is normalised: index / (choices - 1), so Moorer is 1/6 and Resonator 1.
+const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 6 }) }
 
 /** The shown groups, each with the names on its controls, in page order. */
 function shownGroups(container: string): [string, string[]][] {
   return [...document.querySelectorAll(`${container} .group`)].filter(visible).map((group) => [
-    group.querySelector('h2')?.textContent ?? '',
+    group.querySelector('h3')?.textContent ?? '',
     [...group.querySelectorAll('.control .name')].map((name) => name.textContent),
   ])
 }
@@ -165,7 +228,7 @@ function shownGroups(container: string): [string, string[]][] {
 describe('modes', () => {
   test('the Mode selector lists the modes and shows the plugin\'s', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo'])
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator'])
     expect(select.value).toBe('0')
   })
 
@@ -173,7 +236,7 @@ describe('modes', () => {
     const select = query('select[data-param="mode"]') as HTMLSelectElement
     select.value = '1'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 4 })
+    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 6 })
   })
 
   // docs/ui.md, "Each mode's groups".
@@ -182,8 +245,10 @@ describe('modes', () => {
     ['Moorer', [['Reflections', ['Early']], ['Combs', ['Damping', 'Size']], ['Stereo', ['Width']]]],
     ['FDN', [['Reflections', ['Early']], ['Lines', ['Half decay', 'Size']], ['Motion', ['Rate', 'Depth']], ['Stereo', ['Width']]]],
     ['Gerzon', [['Short unit', ['Spread']], ['Outer loop', ['Balance']], ['Tail', ['Damping', 'Size']], ['Stereo', ['Width']]]],
-    ['Tape echo', [['Heads', ['Heads', 'Intensity']], ['Tape', ['Wow and flutter', 'Tape drive']], ['Tone', ['Bass', 'Treble']],
+    ['Tape echo', [['Heads', ['Heads', 'Intensity']], ['Tape', ['Wow', 'Tape drive']], ['Tone', ['Bass', 'Treble']],
       ['Levels', ['Input', 'Echo', 'Spring']]]],
+    ['Spectral', [['Spectrum', ['Warp', 'Shift']], ['Blur', ['Phase', 'Refresh']], ['Tail', ['Damping', 'Width']]]],
+    ['Resonator', [['Tuning', ['Pitch', 'Structure']], ['Tone', ['Brightness', 'Position']], ['Stereo', ['Width']]]],
   ]
 
   test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
@@ -195,9 +260,9 @@ describe('modes', () => {
     },
   )
 
-  test('the Decay knob is "Late tail" in Gerzon and "Decay" in the others, on screen and to a screen reader', () => {
+  test('the Decay knob is "Late tail" in Gerzon, "Smear" in Spectral and "Decay" in the others, on screen and to a screen reader', () => {
     const hero = () => [...document.querySelectorAll('.hero-name')].filter(visible).map((e) => e.textContent)
-    for (const index of [0, 1, 2]) {
+    for (const index of [0, 1, 2, 6]) {
       showMode(index)
       expect(hero()).toEqual(['Decay'])
       expect(query('.knob.big').getAttribute('aria-label')).toBe('Decay')
@@ -205,6 +270,9 @@ describe('modes', () => {
     showMode(3)
     expect(hero()).toEqual(['Late tail'])
     expect(query('.knob.big').getAttribute('aria-label')).toBe('Late tail')
+    showMode(5)
+    expect(hero()).toEqual(['Smear'])
+    expect(query('.knob.big').getAttribute('aria-label')).toBe('Smear')
     showMode(0)
   })
 
@@ -250,20 +318,23 @@ describe('modes', () => {
     showMode(0)
   })
 
-  test('the header names the mode, and the stage\'s colours follow it', () => {
+  test('the menu names the mode, one line describes it, and the stage\'s colours follow it', () => {
     for (const [index, mode, name] of [
-      [1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [4, 'tape-echo', 'Tape echo'], [0, 'plate', 'Plate'],
+      [1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [4, 'tape-echo', 'Tape echo'],
+      [5, 'spectral', 'Spectral'], [6, 'resonator', 'Resonator'], [0, 'plate', 'Plate'],
     ] as const) {
       showMode(index)
       expect(query('.stage').dataset.mode).toBe(mode)
-      expect([...document.querySelectorAll('.mode-name')].filter(visible).map((e) => e.textContent)).toEqual([name])
+      const menu = query('#mode') as HTMLSelectElement
+      expect(menu.options[Number(menu.value)]?.text).toBe(name)
+      expect([...document.querySelectorAll('.blurb')].filter(visible)).toHaveLength(1)
     }
   })
 
   test('every copy of a knob shows the same value, and each copy sends changes', () => {
     fire('__juce__sliderdamping', { eventType: 'valueChanged', value: 6000 })
     const outputs = [...document.querySelectorAll('output[data-param-value="damping"]')]
-    expect(outputs).toHaveLength(4)
+    expect(outputs).toHaveLength(5)
     for (const output of outputs) expect(output.textContent).toBe('6.0 kHz')
     const knobs = [...document.querySelectorAll<HTMLElement>('.knob[data-param="damping"]')]
     const values = new Set(knobs.map((k) => k.style.getPropertyValue('--value')))
@@ -288,55 +359,56 @@ describe('modes', () => {
   })
 })
 
-describe('the Grains view', () => {
-  const toggle = () => query('#grains-toggle')
+describe('the bands', () => {
+  const bands = () => [...query('.panel').children].map((e) => e.id || e.className)
 
-  test('closed, the summary reads off and the mode\'s groups show', () => {
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
-    expect(toggle().textContent).toBe('Grains')
-    expect(query('#grains-summary').textContent).toBe('off')
-    expect(shownGroups('#grains')).toEqual([])
+  test('the header holds Mix, the meter and Bypass', () => {
+    for (const selector of ['[data-param="mix"]', '#meter-left', '#meter-right', '[data-param="bypass"]'])
+      expect(query(selector).closest('.head'), selector).not.toBeNull()
   })
 
-  test('the button swaps the mode\'s groups for the grain groups, and back', () => {
-    toggle().click()
-    expect(toggle().getAttribute('aria-expanded')).toBe('true')
-    expect(toggle().textContent).toBe('Back to Plate')
-    expect(shownGroups('.mode-groups')).toEqual([])
+  test('the grain cards show beside the reverb\'s, in order', () => {
     expect(shownGroups('#grains')).toEqual([
       ['Cloud', ['Amount', 'Density', 'Duration', 'Timing']],
-      ['Source', ['Position', 'Spray', 'Freeze']],
-      ['Pitch', ['Pitch', 'Spray', 'Reverse']],
-      ['Shape', ['Envelope', 'Pan spray', 'Diffusion']],
+      ['Source', ['Position', 'Spray']],
+      ['Pitch', ['Pitch', 'Spray']],
+      ['Shape', ['Shape', 'Reverse', 'Width', 'Diffusion']],
       ['Feedback', ['Feedback', 'Tone']],
     ])
-    toggle().click()
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
     expect(shownGroups('.mode-groups').map(([title]) => title)).toEqual(['Input', 'Tank', 'Motion'])
   })
 
-  test('changing Mode closes it', () => {
-    toggle().click()
-    showMode(3)
-    expect(toggle().getAttribute('aria-expanded')).toBe('false')
-    expect(shownGroups('#grains')).toEqual([])
-    toggle().click()
-    expect(toggle().textContent).toBe('Back to Gerzon')
-    showMode(0)
+  test('Post moves the reverb above the grains in the document, and keeps the focus', () => {
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    const knob = query('.knob[data-param="grainAmount"]')
+    knob.focus()
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0.5 })
+    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains'])
+    expect(document.activeElement).toBe(knob)
+    expect(query('#flow').textContent).toBe('The grains hear the reverb')
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 1 })
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
+    expect(document.activeElement).toBe(knob)
   })
 
-  test('the summary gives the order, Amount, Density and Duration while the grains are on', () => {
-    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: true })
-    expect(query('#grains-summary').textContent).toBe('Pre · 50 % · 12 /s · 300 ms')
+  test('the bands wait while a pointer is down, so a drag can end', () => {
+    const knob = query('.knob[data-param="mix"]')
+    knob.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0.5 })
-    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0.4 })
-    fire('__juce__slidergrainDuration', { eventType: 'valueChanged', value: 1500 })
-    expect(query('#grains-summary').textContent).toBe('Post · 40 % · 12 /s · 1.50 s')
-    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: false })
-    expect(query('#grains-summary').textContent).toBe('off')
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    knob.dispatchEvent(new Event('pointerup', { bubbles: true }))
+    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains'])
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
-    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0.5 })
-    fire('__juce__slidergrainDuration', { eventType: 'valueChanged', value: 300 })
+  })
+
+  test('the grains\' band is marked off until On', () => {
+    expect(query('#grains').classList.contains('off')).toBe(true)
+    expect(query('#grains-on').textContent).toBe('Off')
+    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: true })
+    expect(query('#grains').classList.contains('off')).toBe(false)
+    expect(query('#grains-on').textContent).toBe('On')
+    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: false })
   })
 })
 
@@ -354,6 +426,17 @@ describe('the graph', () => {
     expect(query('.caption').textContent).toBe('Below this Balance’s floor: the tail is 0.92 s')
     fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 1 })
     fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 3 })
+    showMode(0)
+  })
+
+  test('Spectral says when it is held, and the resonator counts its partials', () => {
+    showMode(5)
+    expect(query('.caption').textContent).toBe('Every bin fades on its own · 85 ms behind')
+    fire('__juce__sliderspectralRefresh', { eventType: 'valueChanged', value: 0 })
+    expect(query('.caption').textContent).toBe('Held: nothing new gets in')
+    fire('__juce__sliderspectralRefresh', { eventType: 'valueChanged', value: 1 })
+    showMode(6)
+    expect(query('.caption').textContent).toBe('64 partials on C3')
     showMode(0)
   })
 

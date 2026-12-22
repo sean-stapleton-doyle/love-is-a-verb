@@ -30,6 +30,16 @@ namespace params
     inline constexpr auto early = "early";                      // 0..1, early reflections' gain
     inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank or taps
 
+    // The spectral and resonator modes (docs/clouds-rings-beads.md).
+    inline constexpr auto spectralWarp = "spectralWarp";                  // -1..1, bends the frequencies
+    inline constexpr auto spectralShift = "spectralShift";                // semitones
+    inline constexpr auto spectralPhase = "spectralPhase";                // 0..1, how random
+    inline constexpr auto spectralRefresh = "spectralRefresh";            // 0 held .. 1
+    inline constexpr auto resonatorPitch = "resonatorPitch";              // a MIDI note number
+    inline constexpr auto resonatorStructure = "resonatorStructure";      // 0 squeezed .. 0.28 harmonic .. 1 stretched
+    inline constexpr auto resonatorBrightness = "resonatorBrightness";    // 0..1
+    inline constexpr auto resonatorPosition = "resonatorPosition";        // 0..1
+
     // The Gerzon mode (docs/gerzon.md).
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
     inline constexpr auto balance = "balance";                  // 0 Gerzon's 36% reverb .. 1 all reverb
@@ -55,8 +65,8 @@ namespace params
     inline constexpr auto grainPositionSpray = "grainPositionSpray";// ms
     inline constexpr auto grainPitch = "grainPitch";                // semitones
     inline constexpr auto grainPitchSpray = "grainPitchSpray";      // semitones
-    inline constexpr auto grainEnvelope = "grainEnvelope";          // choice: Envelope
-    inline constexpr auto grainPanSpray = "grainPanSpray";          // 0..1
+    inline constexpr auto grainShape = "grainShape";                // 0 square .. 1/2 bell .. 1 reverse (docs/clouds-rings-beads.md)
+    inline constexpr auto grainPanSpray = "grainPanSpray";          // 0..1, "Width" on the page
     inline constexpr auto grainOn = "grainOn";                      // the grains on or off (docs/grains.md)
     inline constexpr auto grainOrder = "grainOrder";                // choice: GrainOrder
     inline constexpr auto grainFeedback = "grainFeedback";          // 0..1; the loop sustains above 2/3
@@ -65,13 +75,21 @@ namespace params
     inline constexpr auto grainTone = "grainTone";                  // Hz, the low-pass on the feedback (docs/grain-wash.md)
     inline constexpr auto grainDiffusion = "grainDiffusion";        // 0..1, the cloud through the allpasses
 
+    // The taps, the grains' other engine (docs/clouds-rings-beads.md, "Taps").
+    inline constexpr auto grainEngine = "grainEngine";              // choice: GrainEngine
+    inline constexpr auto tapTime = "tapTime";                      // ms between taps, while tapSync is Free
+    inline constexpr auto tapSync = "tapSync";                      // choice: TapSync
+    inline constexpr auto tapCount = "tapCount";                    // 1..8
+    inline constexpr auto tapFilter = "tapFilter";                  // -1 low-pass .. 0 off .. 1 high-pass
+
     // The order of the choices; the stored value is the index. These match
-    // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
+    // the liv::dsp enums of the same names, which PluginProcessor checks.
     // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho };
+    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator };
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
-    enum class Timing { synchronous, asynchronous };
-    enum class Envelope { gaussian, tukey, expodec, rexpodec };
+    enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
+    enum class GrainEngine { cloud, taps };
+    enum class TapSync { free, half, quarterDotted, quarter, quarterTriplet, eighthDotted, eighth, eighthTriplet, sixteenth };
     enum class GrainOrder { pre, post, parallel };
 
     // The parameter version hint that AU hosts need. Give parameters you add
@@ -118,6 +136,18 @@ namespace params
         inline constexpr Range grainPositionSprayMs { 0.0f, 2000.0f, 300.0f };
         inline constexpr Range grainPitch { -12.0f, 12.0f, 0.0f };
         inline constexpr Range grainPitchSpray { 0.0f, 12.0f, 0.0f };
+        inline constexpr Range spectralWarp { -1.0f, 1.0f, 0.0f };
+        inline constexpr Range spectralShift { -12.0f, 12.0f, 0.0f };
+        inline constexpr Range spectralPhase { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range spectralRefresh { 0.0f, 1.0f, 1.0f };
+        inline constexpr Range resonatorPitch { 24.0f, 96.0f, 48.0f };
+        inline constexpr Range resonatorStructure { 0.0f, 1.0f, 0.28f };
+        inline constexpr Range resonatorBrightness { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range resonatorPosition { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range grainShape { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range tapTimeMs { 20.0f, 1500.0f, 300.0f };
+        inline constexpr Range tapCount { 1.0f, 8.0f, 3.0f };
+        inline constexpr Range tapFilter { -1.0f, 1.0f, 0.0f };
         inline constexpr Range grainPanSpray { 0.0f, 1.0f, 0.7f };
         inline constexpr Range grainFeedback { 0.0f, 1.0f, 0.3f };
         inline constexpr Range grainReverse { 0.0f, 1.0f, 0.25f };

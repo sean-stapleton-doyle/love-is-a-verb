@@ -10,11 +10,24 @@ import { bindMeter } from './meter'
 import { bindModes } from './modes'
 import { bindPanel, milliseconds } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
-import { bindPlot, headDelay } from './plot'
+import { bindPlot, headDelay, noteName } from './plot'
 
 const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
 const decibels: Formatter = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} dB`
 const hertz: Formatter = (value) => (value >= 1000 ? `${(value / 1000).toFixed(1)} kHz` : `${String(Math.round(value))} Hz`)
+
+/** The grain envelope's name at the four shapes that have one, else a percentage (docs/clouds-rings-beads.md, "Grain cards"). */
+export const shapeName: Formatter = (value, info) => {
+  const named = ([[0, 'Square'], [1 / 3, 'Decay'], [0.5, 'Bell'], [1, 'Reverse']] as const)
+    .find(([at]) => Math.abs(value - at) <= 0.0201)
+  return named ? named[1] : percent(value, info)
+}
+
+/** The taps' filter, by its cutoff, as tapLowpassCutoff and tapHighpassCutoff in Source/dsp/MultitapDelay.h. */
+export const filterName: Formatter = (value, info) => {
+  if (Math.abs(value) < 0.0005) return 'off'
+  return value < 0 ? `LP ${hertz(20000 * 0.01 ** -value, info)}` : `HP ${hertz(20 * 250 ** value, info)}`
+}
 
 /** How each parameter's value reads on the page, by parameter ID (see Source/Parameters.h). */
 export const formats: Record<string, Formatter> = {
@@ -40,11 +53,23 @@ export const formats: Record<string, Formatter> = {
   grainPositionSpray: (value) => `±${milliseconds(value)}`,
   grainPitch: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
   grainPitchSpray: (value) => `±${value.toFixed(2)} st`,
+  grainShape: shapeName,
   grainPanSpray: percent,
+  tapTime: milliseconds,
+  tapCount: (value) => String(Math.round(value)),
+  tapFilter: filterName,
   grainFeedback: percent,
   grainReverse: percent,
   grainTone: hertz,
   grainDiffusion: percent,
+  spectralWarp: (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${String(Math.round(Math.abs(value) * 100))} %`,
+  spectralShift: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
+  spectralPhase: percent,
+  spectralRefresh: (value, info) => (value <= 0 ? 'held' : percent(value, info)),
+  resonatorPitch: noteName,
+  resonatorStructure: percent,
+  resonatorBrightness: percent,
+  resonatorPosition: percent,
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
   repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
   intensity: percent,
@@ -80,7 +105,7 @@ async function start(): Promise<void> {
   const redraw = bindPlot(element('.plot'), element('.caption'), () => mode, dampingMax)
   bindModes(document, parameters, 'mode', (shown) => {
     mode = shown
-    panel.modeChanged(shown)
+    panel.modeChanged()
     redraw()
   })
 

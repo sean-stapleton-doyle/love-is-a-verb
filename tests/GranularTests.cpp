@@ -64,56 +64,61 @@ public:
 
     void runTest() override
     {
-        const envelopes::Gaussian gaussian;
-        const envelopes::Tukey tukey;
-        const envelopes::Expodec expodec;
-        const envelopes::Rexpodec rexpodec;
+        // Beads' curve, with the bell moved to the middle
+        // (docs/clouds-rings-beads.md, "Shape").
+        const auto envelope = [] (float shape, double seconds) { return GrainEnvelope { shape, static_cast<int> (seconds * rate), rate }; };
 
-        beginTest ("every shape is zero at both ends");
-        for (const auto shape : { EnvelopeShape::gaussian, EnvelopeShape::tukey, EnvelopeShape::expodec, EnvelopeShape::rexpodec })
-        {
-            const auto table = tableFor (shape);
-            expectEquals (table.at (0.0f), 0.0f);
-            expectEquals (table.at (1.0f), 0.0f);
-        }
-        expectWithinAbsoluteError (gaussian.at (0.0f), 0.0f, 1.0e-6f);
-        expectWithinAbsoluteError (gaussian.at (1.0f), 0.0f, 1.0e-6f);
-        expectEquals (tukey.at (0.0f), 0.0f);
-        expectEquals (tukey.at (1.0f), 0.0f);
-        expectEquals (expodec.at (0.0f), 0.0f);
-        expectEquals (expodec.at (1.0f), 0.0f);
-        expectEquals (rexpodec.at (0.0f), 0.0f);
-        expectEquals (rexpodec.at (1.0f), 0.0f);
-
-        beginTest ("Gaussian and Tukey are symmetric and peak at 1");
-        expectLessThan (worstAsymmetry (gaussian), 1.0e-5f);
-        expectLessThan (worstAsymmetry (tukey), 1.0e-5f);
-        expectWithinAbsoluteError (peak (gaussian), 1.0f, 1.0e-4f);
-        expectWithinAbsoluteError (peak (tukey), 1.0f, 1.0e-6f);
-
-        beginTest ("Tukey is flat in the middle, and a taper of 1 is a Hann window");
-        expectEquals (tukey.at (0.5f), 1.0f);
-        expectEquals (tukey.at (0.3f), 1.0f);
-        const envelopes::Tukey hann { 1.0f };
-        for (const auto p : { 0.1f, 0.25f, 0.4f })
-            expectWithinAbsoluteError (hann.at (p), std::pow (std::sin (std::numbers::pi_v<float> * p), 2.0f), 1.0e-5f);
-
-        beginTest ("expodec falls after its attack, and rexpodec mirrors it");
-        for (int i = 3; i < 100; ++i)
-        {
-            const auto p = static_cast<float> (i) / 100.0f;
-            expect (expodec.at (p) < expodec.at (p - 0.01f), "expodec falls");
-            expectWithinAbsoluteError (rexpodec.at (p), expodec.at (1.0f - p), 1.0e-6f);
-        }
-
-        beginTest ("a table matches its shape");
-        {
-            const EnvelopeTable table { gaussian };
-            for (int i = 0; i <= 997; ++i)
+        beginTest ("every shape starts and ends at 0 and stays between 0 and 1, for grains of 5 ms and 2 s");
+        for (const auto seconds : { 0.005, 0.3, 2.0 })
+            for (int i = 0; i <= 50; ++i)
             {
-                const auto p = static_cast<float> (i) / 997.0f;
-                expectWithinAbsoluteError (table.at (p), gaussian.at (p), 1.0e-4f);
+                const auto e = envelope (static_cast<float> (i) / 50.0f, seconds);
+                expectEquals (e.at (0.0f), 0.0f);
+                expectEquals (e.at (1.0f), 0.0f);
+                auto lowest = 1.0f, highest = 0.0f, step = 0.0f, last = 0.0f;
+                const auto count = static_cast<int> (seconds * rate) - 1;
+                for (int n = 0; n <= count; ++n)
+                {
+                    const auto v = e.at (static_cast<float> (n) / static_cast<float> (count));
+                    lowest = std::min (lowest, v);
+                    highest = std::max (highest, v);
+                    step = std::max (step, std::abs (v - last));
+                    last = v;
+                }
+                expect (lowest >= 0.0f && highest <= 1.0f && highest > 0.95f);
+                expectLessThan (step, 0.07f);   // the fastest attack is 0.5 ms, 24 samples
             }
+
+        beginTest ("0 is a square, 1/3 a decay, 0.5 a symmetric bell, 1 the decay's reverse");
+        {
+            const auto square = envelope (0.0f, 1.0);
+            for (const auto p : { 0.01f, 0.5f, 0.98f })
+                expectEquals (square.at (p), 1.0f);
+
+            const auto decay = envelope (1.0f / 3.0f, 1.0);
+            for (int i = 1; i < 100; ++i)
+                expect (decay.at (static_cast<float> (i + 1) / 100.0f) < decay.at (static_cast<float> (i) / 100.0f), "it falls");
+            expectWithinAbsoluteError (decay.at (0.5f), 0.0625f, 0.001f);
+
+            const auto bell = envelope (0.5f, 0.3);
+            expectLessThan (worstAsymmetry (bell), 1.0e-5f);
+            expectWithinAbsoluteError (peak (bell), 1.0f, 1.0e-6f);
+            expectWithinAbsoluteError (bell.at (0.25f), 0.5f, 1.0e-5f);
+
+            // It rises all the way to its release, 10 ms before the end.
+            const auto reverse = envelope (1.0f, 1.0);
+            expectWithinAbsoluteError (reverse.at (0.99f), 1.0f, 1.0e-3f);
+            expectWithinAbsoluteError (reverse.at (0.495f), 0.5f, 1.0e-3f);
+        }
+
+        beginTest ("its RMS is that of its samples");
+        for (const auto shape : { 0.0f, 0.2f, 1.0f / 3.0f, 0.5f, 0.8f, 1.0f })
+        {
+            const auto e = envelope (shape, 0.3);
+            auto sum = 0.0;
+            for (int i = 0; i < 10000; ++i)
+                sum += std::pow (static_cast<double> (e.at ((static_cast<float> (i) + 0.5f) / 10000.0f)), 2.0);
+            expectWithinAbsoluteError (e.rms(), std::sqrt (sum / 10000.0), 0.005);
         }
     }
 };
@@ -179,9 +184,9 @@ public:
             for (int i = 0; i < 4000; ++i)
                 history.write (1.0f);
 
-            const auto table = tableFor (EnvelopeShape::tukey);
             Grain grain;
-            grain.start ({ 100.0, 1001, 1.0, 0.0f, EnvelopeShape::tukey }, table);
+            const GrainEnvelope envelope { 0.2f, 1001, rate };
+            grain.start ({ 100.0, 1001, 1.0, 0.0f, envelope });
 
             float worst = 0.0f;
             int samples = 0;
@@ -191,7 +196,7 @@ public:
                 const auto phase = static_cast<float> (samples) / 1000.0f;
                 grain.process<interpolation::Cubic> (history, l, r);
                 // Centred, each side reads its own channel in full.
-                worst = std::max (worst, std::abs (l - table.at (phase)));
+                worst = std::max (worst, std::abs (l - envelope.at (phase)));
                 expectWithinAbsoluteError (l, r, 1.0e-6f);
                 history.write (1.0f);
                 ++samples;
@@ -203,9 +208,8 @@ public:
         beginTest ("a grain at rate 1 delays an impulse by its source position");
         {
             auto history = makeHistory (0.1);
-            const auto table = tableFor (EnvelopeShape::tukey);
             Grain grain;
-            grain.start ({ 300.0, 1000, 1.0, -1.0f, EnvelopeShape::tukey }, table);
+            grain.start ({ 300.0, 1000, 1.0, -1.0f, { 0.0f, 1000, rate } });
 
             int heardAt = -1;
             for (int n = 0; n < 1000; ++n)
@@ -232,11 +236,10 @@ public:
                 phase += 2.0 * std::numbers::pi * 500.0 / rate;
             }
 
-            const auto table = tableFor (EnvelopeShape::tukey);
             Grain grain;
-            const GrainSpec spec { 20000.0, 9600, 2.0, 0.0f, EnvelopeShape::tukey };
+            const GrainSpec spec { 20000.0, 9600, 2.0, 0.0f, { 0.0f, 9600, rate } };
             expect (readsInside<interpolation::Cubic> (spec, history.capacity().value));
-            grain.start (spec, table);
+            grain.start (spec);
 
             int crossings = 0;
             float last = 0.0f;
@@ -244,7 +247,7 @@ public:
             {
                 float l = 0.0f, r = 0.0f;
                 grain.process<interpolation::Cubic> (history, l, r);
-                // Count in the flat middle of the Tukey window only.
+                // Count in the flat middle of the square only.
                 if (n >= 2400 && n < 7200 && ((last < 0.0f) != (l < 0.0f)))
                     ++crossings;
                 last = l;
@@ -267,18 +270,17 @@ public:
                 for (int i = 0; i < 40000; ++i)
                     history.write (value += step);
 
-                const auto table = tableFor (EnvelopeShape::tukey);
                 Grain grain;
                 // Reversed, the read falls 2 x 9600 samples further behind.
-                const GrainSpec spec { 1000.0, 9600, playbackRate, 0.0f, EnvelopeShape::tukey };
-                grain.start (spec, table);
+                const GrainSpec spec { 1000.0, 9600, playbackRate, 0.0f, { 0.0f, 9600, rate } };
+                grain.start (spec);
 
                 auto first = 0.0f, last = 0.0f;
                 for (int n = 0; n < 9600; ++n)
                 {
                     float l = 0.0f, r = 0.0f;
                     grain.process<interpolation::Cubic> (history, l, r);
-                    // Well inside the flat middle of the Tukey window.
+                    // Well inside the flat middle of the square.
                     if (n == 3000)
                         first = l;
                     if (n == 6600)
@@ -290,14 +292,14 @@ public:
 
             expectWithinAbsoluteError (slopeAt (1.0), step, 1.0e-6f);
             expectWithinAbsoluteError (slopeAt (-1.0), -step, 1.0e-6f);
-            expect (readsInside<interpolation::Cubic> (GrainSpec { 1000.0, 9600, -1.0, 0.0f, EnvelopeShape::tukey }, makeHistory (1.0).capacity().value));
+            expect (readsInside<interpolation::Cubic> (GrainSpec { 1000.0, 9600, -1.0, 0.0f, { 0.0f, 9600, rate } }, makeHistory (1.0).capacity().value));
         }
 
         // Asynchronous births are a Poisson process: n grains are counted
         // to within about 1/sqrt(n). Running for at least 10 s and 10,000
         // grains puts 5% at five standard deviations or more.
         beginTest ("over 10 s and 10,000 grains the mean density is within 5% of the setting");
-        for (const auto timing : { Timing::synchronous, Timing::asynchronous })
+        for (const auto timing : { Timing::even, Timing::random })
         {
             for (const auto density : { 5.0, 50.0, 200.0 })
             {
@@ -480,8 +482,8 @@ public:
             auto history = makeHistory (0.1);
             Cloud<8> cloud;
             for (int i = 0; i < 8; ++i)
-                expect (cloud.spawn ({ 10.0, 100 + 10 * i, 1.0, 0.0f, EnvelopeShape::gaussian }));
-            expect (! cloud.spawn ({ 10.0, 100, 1.0, 0.0f, EnvelopeShape::gaussian }));
+                expect (cloud.spawn ({ 10.0, 100 + 10 * i, 1.0, 0.0f, { 0.5f, 100 + 10 * i, rate } }));
+            expect (! cloud.spawn ({ 10.0, 100, 1.0, 0.0f, { 0.0f, 100, rate } }));
             expectEquals (static_cast<int> (cloud.dropped()), 1);
 
             for (int n = 0; n < 100; ++n)
@@ -508,10 +510,10 @@ public:
                 history.write (1.0f);
 
             Cloud<4> cloud;
-            cloud.spawn ({ 50.0, 401, 1.0, -1.0f, EnvelopeShape::tukey });
-            cloud.spawn ({ 50.0, 401, 1.0, 1.0f, EnvelopeShape::tukey });
+            cloud.spawn ({ 50.0, 401, 1.0, -1.0f, { 0.0f, 401, rate } });
+            cloud.spawn ({ 50.0, 401, 1.0, 1.0f, { 0.0f, 401, rate } });
 
-            // Half way through, each Tukey grain is at 1; one is hard left,
+            // Half way through, each grain is at 1; one is hard left,
             // one hard right, and each brings both channels to its side.
             float l = 0.0f, r = 0.0f;
             for (int n = 0; n <= 200; ++n)
@@ -527,7 +529,6 @@ public:
         {
             // The left history holds 1 and the right 0, then the other way
             // round: the four gains of the pan.
-            const auto table = tableFor (EnvelopeShape::tukey);
             for (const auto pan : { -1.0f, -0.4f, 0.0f, 0.7f, 1.0f })
             {
                 auto ones = makeHistory (0.1), zeros = makeHistory (0.1);
@@ -539,7 +540,7 @@ public:
                 const auto middle = [&] (const DelayLine& a, const DelayLine& b)
                 {
                     Grain grain;
-                    grain.start ({ 1000.0, 401, 0.0, pan, EnvelopeShape::tukey }, table);
+                    grain.start ({ 1000.0, 401, 0.0, pan, { 0.0f, 401, rate } });
                     float l = 0.0f, r = 0.0f;
                     for (int n = 0; n <= 200; ++n)
                     {
@@ -595,9 +596,6 @@ public:
             auto shortHistory = liv::modes::granulator;
             shortHistory.history = 11.9_s;
             expect (! isValid (shortHistory));
-            auto badTaper = liv::modes::granulator;
-            badTaper.envelopes.tukey.taper = 0.0f;
-            expect (! isValid (badTaper));
             auto badLimit = liv::modes::granulator;
             badLimit.feedbackKnee = badLimit.feedbackCeiling;
             expect (! isValid (badLimit));
@@ -635,7 +633,7 @@ public:
             mono.prepare (context);
             stereo.prepare (context);
             EmitterSettings s;
-            s.panSpray = 0.0f;
+            s.width = 0.0f;
             mono.set (s);
             stereo.set (s);
 
@@ -671,7 +669,7 @@ public:
             EmitterSettings s;
             s.position = 300_ms;
             s.positionSpray = 0_ms;
-            s.panSpray = 0.0f;
+            s.width = 0.0f;
             pre.set (s);
 
             // A 100 ms burst of 1 kHz, then silence: the grains bring it back 300 ms later.
@@ -698,8 +696,8 @@ public:
             s.density = 12_Hz;
             s.position = 400_ms;
             s.positionSpray = 300_ms;
-            s.shape = EnvelopeShape::gaussian;
-            s.panSpray = 0.7f;
+            s.shape = 0.5f;
+            s.width = 0.7f;
             return s;
         };
 
@@ -790,8 +788,8 @@ public:
                 s.density = 200_Hz;
                 s.position = 300_ms;
                 s.positionSpray = 200_ms;
-                s.shape = EnvelopeShape::gaussian;
-                s.panSpray = spray;
+                s.shape = 0.5f;
+                s.width = spray;
                 g.set (s);
                 g.setFeedback (1.0f / liv::modes::granulator.largestFeedbackGain);
 
@@ -827,7 +825,7 @@ public:
             Granulator g { liv::modes::granulator };
             g.prepare (context);
             auto s = washSettings();
-            s.panSpray = 0.0f;
+            s.width = 0.0f;
             g.set (s);
             g.setFeedback (0.8f);
             Random noise { 4 };
@@ -869,7 +867,7 @@ public:
                 s.density = 100_Hz;
                 s.position = 500_ms;
                 s.positionSpray = 0_ms;
-                s.panSpray = 0.0f;
+                s.width = 0.0f;
                 g->set (s);
                 g->setFeedback (0.6f);
                 if (setsTone)
@@ -924,7 +922,7 @@ public:
                 s.density = 100_Hz;
                 s.position = 200_ms;
                 s.positionSpray = 0_ms;
-                s.panSpray = 0.0f;
+                s.width = 0.0f;
                 g->set (s);
                 Random noise { 14 };
                 std::vector<float> out;
@@ -1054,8 +1052,8 @@ public:
                 s.density = 50_Hz;
                 s.position = 40_ms;
                 s.positionSpray = 30_ms;
-                s.shape = EnvelopeShape::tukey;
-                s.panSpray = 0.0f;
+                s.shape = 0.2f;
+                s.width = 0.0f;
                 g.set (s);
 
                 auto last = 0.0f, largest = 0.0f;
@@ -1094,7 +1092,7 @@ public:
                 s.density = Hertz { density };
                 s.position = 2_s;
                 s.positionSpray = 1_s;
-                s.panSpray = 0.0f;
+                s.width = 0.0f;
                 g.set (s);
 
                 Random noise { 21 };
@@ -1131,13 +1129,13 @@ public:
                 EmitterSettings s;
                 s.duration = Seconds { 0.005 + 1.995 * pick.uniform() };
                 s.density = Hertz { 1.0 + 199.0 * pick.uniform() };
-                s.timing = trial % 2 == 0 ? Timing::asynchronous : Timing::synchronous;
+                s.timing = trial % 2 == 0 ? Timing::random : Timing::even;
                 s.position = Seconds { 6.0 * pick.uniform() };
                 s.positionSpray = Seconds { 2.0 * pick.uniform() };
                 s.pitch = static_cast<float> (12.0 * pick.bipolar());
                 s.pitchSpray = static_cast<float> (12.0 * pick.uniform());
-                s.shape = static_cast<EnvelopeShape> (trial % 4);
-                s.panSpray = static_cast<float> (pick.uniform());
+                s.shape = static_cast<float> (trial % 7) / 6.0f;
+                s.width = static_cast<float> (pick.uniform());
                 s.reverse = static_cast<float> (pick.uniform());
                 pre.set (s);
                 pre.setFeedback (trial % 3 == 0 ? 1.0f : static_cast<float> (pick.uniform()));
@@ -1203,8 +1201,8 @@ public:
             full.positionSpray = 500_ms;
             full.pitchSpray = 3.0f;
             full.reverse = 0.25f;
-            full.shape = EnvelopeShape::gaussian;
-            full.panSpray = 0.7f;
+            full.shape = 0.5f;
+            full.width = 0.7f;
             expectEquals (static_cast<int> (measure (full, 0.6f, "full cloud")), 128);
             measure (washSettings(), 0.3f, "defaults");
         }

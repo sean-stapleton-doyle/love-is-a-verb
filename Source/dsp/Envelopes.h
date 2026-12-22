@@ -3,147 +3,91 @@
 #include "Concepts.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <cstddef>
-#include <numbers>
 
-// Grain envelopes (docs/domain-model.md, "Granular" and "Invariants").
+// The grain envelope (docs/clouds-rings-beads.md, "Shape").
 //
-// Each shape gives an amplitude for a phase through the grain, 0 at its onset
-// and 1 at its end, and is zero at both ends, so a grain starts and stops at
-// silence. Grains don't evaluate these per sample: the cloud reads a table of
-// each shape (EnvelopeTable), built once, so no shape is chosen per sample.
+// One number, Shape, goes from a square through a decay and a bell to a
+// decay played backwards. The curves are those of Mutable Instruments Beads
+// (Copyright 2017 Emilie Gillet, MIT licence; beads/dsp/grain_envelope.h).
+// There the bell sits at two thirds of the knob; here the stretch between
+// decay and bell is squeezed, so that the bell is the middle.
 
 namespace liv::dsp
 {
-    namespace envelopes
-    {
-        // A bell, shifted and rescaled so that it reaches 0 at both ends.
-        // width is the standard deviation as a fraction of the duration.
-        struct Gaussian
-        {
-            float width = 1.0f / 6.0f;
-
-            float at (float phase) const
-            {
-                const auto bell = [this] (float x)
-                {
-                    const auto z = (x - 0.5f) / width;
-                    return std::exp (-0.5f * z * z);
-                };
-                const auto edge = bell (0.0f);
-                return std::max (0.0f, (bell (phase) - edge) / (1.0f - edge));
-            }
-        };
-
-        // Flat in the middle, with raised-cosine ends. taper is the fraction
-        // of the duration spent rising and falling: 1 is a Hann window.
-        struct Tukey
-        {
-            float taper = 0.5f;
-
-            float at (float phase) const
-            {
-                const auto half = 0.5f * std::clamp (taper, 1.0e-3f, 1.0f);
-                const auto edge = std::min (phase, 1.0f - phase);
-
-                if (edge <= 0.0f)
-                    return 0.0f;
-                if (edge >= half)
-                    return 1.0f;
-                return 0.5f * (1.0f - std::cos (std::numbers::pi_v<float> * edge / half));
-            }
-        };
-
-        // A short attack, then an exponential decay to 0: a struck sound.
-        // rate sets how far it falls before the final shift to 0 (5 is about 43 dB).
-        struct Expodec
-        {
-            float attack = 0.02f;
-            float rate = 5.0f;
-
-            float at (float phase) const
-            {
-                if (phase <= 0.0f || phase >= 1.0f)
-                    return 0.0f;
-
-                const auto rise = phase < attack ? 0.5f * (1.0f - std::cos (std::numbers::pi_v<float> * phase / attack)) : 1.0f;
-                const auto floor = std::exp (-rate);
-                const auto fall = (std::exp (-rate * phase) - floor) / (1.0f - floor);
-                return rise * fall;
-            }
-        };
-
-        // Expodec reversed: a swell that cuts off.
-        struct Rexpodec
-        {
-            Expodec forward;
-
-            float at (float phase) const { return forward.at (1.0f - phase); }
-        };
-    }
-
-    static_assert (Envelope<envelopes::Gaussian>);
-    static_assert (Envelope<envelopes::Tukey>);
-    static_assert (Envelope<envelopes::Expodec>);
-    static_assert (Envelope<envelopes::Rexpodec>);
-
-    enum class EnvelopeShape { gaussian, tukey, expodec, rexpodec };
-    inline constexpr std::size_t envelopeShapeCount = 4;
-
-    // An envelope sampled at points + 1 phases and read with linear
-    // interpolation. Building one evaluates the shape; do it outside the
-    // audio thread.
-    class EnvelopeTable
+    class GrainEnvelope
     {
     public:
-        static constexpr std::size_t points = 1024;
+        GrainEnvelope() = default;
 
-        EnvelopeTable() = default;
-
-        template <Envelope E>
-        explicit EnvelopeTable (const E& shape)
+        // For a grain of `length` samples. Only arithmetic, but not free:
+        // the emitter works one out when Shape or Duration changes and
+        // copies it to each grain.
+        GrainEnvelope (float shape, int length, double sampleRate)
         {
-            for (std::size_t i = 0; i <= points; ++i)
-                values[i] = shape.at (static_cast<float> (i) / static_cast<float> (points));
+            const auto x = std::clamp (shape, 0.0f, 1.0f);
+            const auto sustain = std::max (1.0f - 3.0f * x, 0.0f);
 
-            // Exactly zero at the ends, whatever rounding the shape had.
-            values.front() = 0.0f;
-            values.back() = 0.0f;
+            // How far through the grain the peak is, 0 to 1.
+            constexpr auto third = 1.0f / 3.0f;
+            auto peak = x <= third ? 0.0f : x < 0.5f ? 3.0f * (x - third) : x;
+            if (peak < 0.5f)
+                peak = 4.0f * peak * peak * peak;
+
+            // The attack takes at least 0.5 ms (2 ms for the square) and the
+            // release 10 ms, each at most a quarter of the grain: steps this
+            // short would click.
+            const auto samples = static_cast<float> (std::max (length - 1, 1));
+            const auto least = [samples, sampleRate] (float seconds)
+            {
+                return std::min (0.25f, static_cast<float> (seconds * sampleRate) / samples);
+            };
+            auto attack = std::max (peak, least (0.0005f * (1.0f + 3.0f * sustain)));
+            auto release = std::max ((1.0f - peak) * (1.0f - sustain), least (0.010f));
+            if (attack > release)
+                attack = std::min (attack, 1.0f - release);
+            else
+                release = std::min (release, 1.0f - attack);
+
+            attackEnd = attack;
+            releaseStart = 1.0f - release;
+            perAttack = 1.0f / attack;
+            perRelease = 1.0f / release;
+            smoothness = peak < 0.5f ? 2.0f * peak : 2.0f - 2.0f * peak;
         }
 
+        // The amplitude at a phase through the grain, 0 at its onset and 1 at
+        // its end; exactly 0 at both.
         float at (float phase) const
         {
-            const auto position = std::clamp (phase, 0.0f, 1.0f) * static_cast<float> (points);
-            const auto i = std::min (static_cast<std::size_t> (position), points - 1);
-            const auto frac = position - static_cast<float> (i);
-            return values[i] + frac * (values[i + 1] - values[i]);
+            if (phase >= attackEnd && phase <= releaseStart)
+                return 1.0f;
+
+            const auto rising = phase < attackEnd;
+            const auto t = std::clamp (rising ? phase * perAttack : (1.0f - phase) * perRelease, 0.0f, 1.0f);
+            const auto base = rising ? t : (t * t) * (t * t);
+            return base + (t * t * (3.0f - 2.0f * t) - base) * smoothness;
+        }
+
+        // The root of the mean square: the share of a signal's level that a
+        // pass through the envelope keeps.
+        double rms() const
+        {
+            constexpr int points = 64;
+            auto sum = 0.0;
+            for (int i = 0; i < points; ++i)
+            {
+                const auto e = static_cast<double> (at ((static_cast<float> (i) + 0.5f) / points));
+                sum += e * e;
+            }
+            return std::sqrt (sum / points);
         }
 
     private:
-        std::array<float, points + 1> values {};
+        float attackEnd = 0.5f, releaseStart = 0.5f;
+        float perAttack = 2.0f, perRelease = 2.0f;
+        float smoothness = 1.0f;
     };
 
-    static_assert (Envelope<EnvelopeTable>);
-
-    // The settings of each shape, as a description gives them.
-    struct EnvelopeShapes
-    {
-        envelopes::Gaussian gaussian {};
-        envelopes::Tukey tukey {};
-        envelopes::Expodec expodec {};   // rexpodec is expodec reversed
-    };
-
-    inline EnvelopeTable tableFor (EnvelopeShape shape, const EnvelopeShapes& shapes = {})
-    {
-        switch (shape)
-        {
-            case EnvelopeShape::gaussian: return EnvelopeTable { shapes.gaussian };
-            case EnvelopeShape::tukey:    return EnvelopeTable { shapes.tukey };
-            case EnvelopeShape::expodec:  return EnvelopeTable { shapes.expodec };
-            case EnvelopeShape::rexpodec: return EnvelopeTable { envelopes::Rexpodec { shapes.expodec } };
-        }
-        return {};
-    }
+    static_assert (Envelope<GrainEnvelope>);
 }

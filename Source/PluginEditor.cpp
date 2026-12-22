@@ -66,7 +66,10 @@ PluginEditor::PluginEditor (PluginProcessor& p)
     const auto height = defaultHeight + (p.getAudition() != nullptr ? auditionHeight : 0);
     setResizable (true, true);
     setResizeLimits (defaultWidth / 2, height / 2, defaultWidth * 3, height * 3);
-    setSize (defaultWidth, height);
+
+    const auto* screen = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+    const auto scale = openingScale (height, screen != nullptr ? screen->userArea.getHeight() : 0);
+    setSize (juce::roundToInt (defaultWidth * scale), juce::roundToInt (height * scale));
 
     startTimerHz (30);
 }

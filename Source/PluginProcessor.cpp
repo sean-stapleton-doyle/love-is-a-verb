@@ -5,8 +5,10 @@
 #include "modes/Gerzons.h"
 #include "modes/Moorers.h"
 #include "modes/Plates.h"
-#include "modes/PreDiffusers.h"
+#include "modes/Granulators.h"
 #include "modes/TapeEchoes.h"
+
+#include <limits>
 
 namespace
 {
@@ -124,9 +126,14 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainPitch),
                valueOf (state, params::grainPitchSpray),
                valueOf (state, params::grainEnvelope),
-               valueOf (state, params::grainPanSpray) },
+               valueOf (state, params::grainPanSpray),
+               valueOf (state, params::grainOn),
+               valueOf (state, params::grainOrder),
+               valueOf (state, params::grainFeedback),
+               valueOf (state, params::grainReverse),
+               valueOf (state, params::grainFreeze) },
       tapeSeed (nextTapeSeed()),
-      preDiffuser (liv::modes::granularPreDiffuser),
+      granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
       moorer (liv::modes::moorerHall),
       fdn (liv::modes::fdnHall),
@@ -233,13 +240,20 @@ liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
     s.pitchSpray = values.grainPitchSpray.load();
     s.shape = choiceOf (values.grainEnvelope, liv::dsp::EnvelopeShape::rexpodec);
     s.panSpray = values.grainPanSpray.load();
+    s.reverse = values.grainReverse.load();
     return s;
+}
+
+// Grain amount while the grains are on, else 0 (docs/grains.md, "On and off").
+float PluginProcessor::grainShare() const
+{
+    return values.grainOn.load() >= 0.5f ? values.grainAmount.load() : 0.0f;
 }
 
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    preDiffuser.prepare ({ sampleRate, samplesPerBlock });
-    preDiffuser.set (grainSettings());
+    granulator.prepare ({ sampleRate, samplesPerBlock });
+    granulator.set (grainSettings());
     plate.prepare ({ sampleRate, samplesPerBlock });
     moorer.prepare ({ sampleRate, samplesPerBlock });
     fdn.prepare ({ sampleRate, samplesPerBlock });
@@ -267,7 +281,13 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     mix.reset (sampleRate, 0.02);
     mix.setCurrentAndTargetValue (values.mix.load());
     grainAmount.reset (sampleRate, 0.02);
-    grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
+    grainAmount.setCurrentAndTargetValue (grainShare());
+    grainOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
+    orderGain = 1.0f;
+    orderFade = static_cast<float> (1.0 / (0.02 * sampleRate));
+    smoothedFeedback = values.grainFeedback.load();
+    granulator.setFeedback (smoothedFeedback);
+    granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
     wasBypassed = false;
 
     player.prepare (sampleRate);
@@ -297,13 +317,24 @@ double PluginProcessor::getTailLengthSeconds() const
                                               : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
                                                                               liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
 
-    // With grains on, input can reach the plate as late as the furthest
-    // source position plus a grain.
-    const auto grainDelayMs = values.grainAmount.load() > 0.0f
-        ? values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()
-        : 0.0f;
+    const auto modeTail = decayTime.value + values.predelay.load() / 1000.0;
+    if (grainShare() <= 0.0f)
+        return modeTail;
 
-    return decayTime.value + (values.predelay.load() + grainDelayMs) / 1000.0;
+    // The grains' own tail (docs/grains.md, "Tail length"): a grain can start
+    // as far back as the reach and last its duration; with feedback, each
+    // pass keeps 1.5 x Feedback, so the tail lasts as many reaches as it
+    // takes to fall 60 dB. Frozen, or at a gain of 1 or more, it never ends.
+    const auto reach = (values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()) / 1000.0;
+    const auto perPass = static_cast<double> (liv::modes::granulator.largestFeedbackGain * values.grainFeedback.load());
+    const auto grainTail = values.grainFreeze.load() >= 0.5f || perPass >= 1.0 ? std::numeric_limits<double>::infinity()
+                         : perPass > 1.0e-3 ? std::min (60.0, reach * std::max (1.0, 3.0 / -std::log10 (perPass)))
+                                            : static_cast<double> (reach);
+
+    // Pre and Post: one after the other; Parallel: side by side.
+    return choiceOf (values.grainOrder, params::GrainOrder::parallel) == params::GrainOrder::parallel
+        ? std::max (modeTail, grainTail)
+        : modeTail + grainTail;
 }
 
 void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -325,7 +356,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         // un-bypassing doesn't bring back an old tail.
         if (! wasBypassed)
         {
-            preDiffuser.reset();
+            granulator.reset();
             plate.reset();
             moorer.reset();
             fdn.reset();
@@ -335,7 +366,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         wasBypassed = true;
         modes.jumpTo (wantedMode());
         mix.setCurrentAndTargetValue (values.mix.load());
-        grainAmount.setCurrentAndTargetValue (values.grainAmount.load());
+        grainAmount.setCurrentAndTargetValue (grainShare());
+        grainOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
+        orderGain = 1.0f;
     }
     else if (buffer.getNumChannels() >= 2)
     {
@@ -390,18 +423,45 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             resetMode (fadingIn);
 
         mix.setTargetValue (values.mix.load());
-        grainAmount.setTargetValue (values.grainAmount.load());
-        preDiffuser.set (grainSettings());
+        grainAmount.setTargetValue (grainShare());
+        granulator.set (grainSettings());
+        smoothedFeedback = toward (smoothedFeedback, values.grainFeedback.load());
+        granulator.setFeedback (smoothedFeedback);
+        granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
+        const auto wantedOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
 
         auto* left = buffer.getWritePointer (0);
         auto* right = buffer.getWritePointer (1);
 
         for (int i = 0; i < numSamples; ++i)
         {
-            // The pre-diffuser runs once, in stereo; the mono modes take the
-            // average of its outputs (docs/gerzon.md, "Stereo input").
-            float inLeft = 0.0f, inRight = 0.0f;
-            preDiffuser.processStereo (left[i], right[i], grainAmount.getNextValue(), inLeft, inRight);
+            // A new Order waits until the grains' share has faded out. The
+            // history's recording fades out with it and back in after, so
+            // the seam between two sources is silent.
+            granulator.setMuted (wantedOrder != grainOrder);
+            if (wantedOrder != grainOrder)
+            {
+                orderGain = std::max (0.0f, orderGain - orderFade);
+                if (orderGain <= 0.0f)
+                    grainOrder = wantedOrder;
+            }
+            else
+            {
+                orderGain = std::min (1.0f, orderGain + orderFade);
+            }
+            const auto share = grainAmount.getNextValue() * orderGain;
+
+            // The granulator runs once a sample, where Order puts it
+            // (docs/grains.md, "Signal flow"). Pre: in stereo, before the
+            // modes; the mono modes take the average of its outputs
+            // (docs/gerzon.md, "Stereo input").
+            float inLeft = left[i], inRight = right[i];
+            float cloudLeft = 0.0f, cloudRight = 0.0f;
+            if (grainOrder == params::GrainOrder::pre)
+                granulator.processStereo (left[i], right[i], share, inLeft, inRight);
+            else if (grainOrder == params::GrainOrder::parallel)
+                granulator.processCloud (left[i], right[i], share > 0.0f, cloudLeft, cloudRight);
+
             const auto fadingOut = modes.fadingOut();
             const auto active = processMode (modes.active(), inLeft, inRight);
 
@@ -409,6 +469,16 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             const auto old = fadingOut != liv::dsp::ModeCrossfade::none ? processMode (fadingOut, inLeft, inRight) : liv::dsp::WetParts {};
             float wetLeft = 0.0f, wetRight = 0.0f;
             liv::dsp::mixFade (active, old, modes.nextGains(), wetLeft, wetRight);
+
+            // Post: the grains read the modes' output. Post and Parallel
+            // blend the cloud into the wet by the share.
+            if (grainOrder == params::GrainOrder::post)
+                granulator.processCloud (wetLeft, wetRight, share > 0.0f, cloudLeft, cloudRight);
+            if (grainOrder != params::GrainOrder::pre && share > 0.0f)
+            {
+                wetLeft = (1.0f - share) * wetLeft + share * cloudLeft;
+                wetRight = (1.0f - share) * wetRight + share * cloudRight;
+            }
 
             const auto m = mix.getNextValue();
             left[i] = (1.0f - m) * left[i] + m * wetLeft;

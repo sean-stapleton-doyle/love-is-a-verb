@@ -356,7 +356,7 @@
               </div>
             </section>
 
-            <section class="card group g2">
+            <section class="card group g2 three">
               <h2 class="sticker">Source</h2>
               <div class="knobs">
               <div class="control">
@@ -369,10 +369,14 @@
                 <div class="knob" role="slider" data-param="grainPositionSpray" aria-label="Position spray"><span class="disc"></span></div>
                 <output data-param-value="grainPositionSpray"></output>
               </div>
+              <div class="control">
+                <span class="name">Freeze</span>
+                <button type="button" class="button toggle" data-param="grainFreeze" aria-label="Freeze">Hold</button>
+              </div>
               </div>
             </section>
 
-            <section class="card group g3">
+            <section class="card group g3 three">
               <h2 class="sticker">Pitch</h2>
               <div class="knobs">
               <div class="control">
@@ -384,6 +388,11 @@
                 <span class="name">Spray</span>
                 <div class="knob" role="slider" data-param="grainPitchSpray" aria-label="Pitch spray"><span class="disc"></span></div>
                 <output data-param-value="grainPitchSpray"></output>
+              </div>
+              <div class="control">
+                <span class="name">Reverse</span>
+                <div class="knob" role="slider" data-param="grainReverse" aria-label="Grain reverse"><span class="disc"></span></div>
+                <output data-param-value="grainReverse"></output>
               </div>
               </div>
             </section>
@@ -402,6 +411,17 @@
               </div>
               </div>
             </section>
+
+            <section class="card group g5">
+              <h2 class="sticker">Feedback</h2>
+              <div class="knobs">
+              <div class="control">
+                <span class="name">Feedback</span>
+                <div class="knob" role="slider" data-param="grainFeedback" aria-label="Grain feedback"><span class="disc"></span></div>
+                <output data-param-value="grainFeedback"></output>
+              </div>
+              </div>
+            </section>
             </div>
           </div>
 
@@ -409,6 +429,8 @@
             <label class="foot-label" for="mode">Mode</label>
             <select id="mode" data-param="mode"></select>
             <button type="button" class="button" id="grains-toggle" aria-expanded="false" aria-controls="grains">Grains</button>
+            <button type="button" class="button toggle" data-param="grainOn" aria-label="Grains on">On</button>
+            <select id="grainOrder" data-param="grainOrder" aria-label="Grain order"></select>
             <span class="grains-summary" id="grains-summary">off</span>
             <span class="spacer"></span>
             <button type="button" class="button toggle" data-param="bypass">Bypass</button>

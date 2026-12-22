@@ -8,7 +8,7 @@ import './style.css'
 import { bindAudition } from './audition'
 import { bindMeter } from './meter'
 import { bindModes } from './modes'
-import { bindPanel } from './panel'
+import { bindPanel, milliseconds } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
 import { bindPlot, headDelay } from './plot'
 
@@ -34,13 +34,15 @@ export const formats: Record<string, Formatter> = {
   // The share of reverberation in the network's output: 1 - D², D = 0.8 (1 - Balance).
   balance: (value) => `${String(Math.round(100 * (1 - (0.8 * (1 - value)) ** 2)))} % wet`,
   grainAmount: percent,
-  grainDuration: (value) => `${value.toFixed(1)} ms`,
+  grainDuration: milliseconds,
   grainDensity: (value) => `${value.toFixed(1)} /s`,
-  grainPosition: (value) => `${String(Math.round(value))} ms`,
-  grainPositionSpray: (value) => `±${String(Math.round(value))} ms`,
+  grainPosition: milliseconds,
+  grainPositionSpray: (value) => `±${milliseconds(value)}`,
   grainPitch: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
   grainPitchSpray: (value) => `±${value.toFixed(2)} st`,
   grainPanSpray: percent,
+  grainFeedback: percent,
+  grainReverse: percent,
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
   repeatRate: (value) => `${String(Math.round(headDelay(0, value) * 1000))} ms`,
   intensity: percent,

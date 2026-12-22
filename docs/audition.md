@@ -67,7 +67,7 @@ Each is made at the device's sample rate, peaks at −6 dBFS, and starts and end
 - The rate is the device's, or 48 kHz if no device has run yet. The file is a stereo 24-bit WAV.
 - It is saved to `~/Music/Love Is A Verb/Renders/<source>-<date>-<time>.wav`. Beside it, a `.json` file of the same name lists every parameter's ID and value, so a render can be traced to its settings.
 - The panel shows progress, then the file's name and a **Show in Finder** button.
-- A render is deterministic: the same source and settings give the same samples. The grain cloud's random generator starts from its fixed seed in the new processor.
+- A render is deterministic: the same source and settings give the same samples. The granulator's random generator starts from its fixed seed in the new processor, so grains, Reverse and Feedback render the same each time.
 
 ## Design
 

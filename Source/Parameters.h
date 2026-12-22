@@ -46,8 +46,8 @@ namespace params
     inline constexpr auto wowFlutter = "wowFlutter";            // 0..1, scales every speed disturbance
     inline constexpr auto tapeDrive = "tapeDrive";              // dB, into the tape curve
 
-    // The granular pre-diffuser.
-    inline constexpr auto grainAmount = "grainAmount";              // 0 off .. 1 grains only
+    // The granulator.
+    inline constexpr auto grainAmount = "grainAmount";              // 0 none .. 1 grains only, while grainOn
     inline constexpr auto grainDuration = "grainDuration";          // ms
     inline constexpr auto grainDensity = "grainDensity";            // grains per second
     inline constexpr auto grainTiming = "grainTiming";              // choice: Timing
@@ -57,6 +57,11 @@ namespace params
     inline constexpr auto grainPitchSpray = "grainPitchSpray";      // semitones
     inline constexpr auto grainEnvelope = "grainEnvelope";          // choice: Envelope
     inline constexpr auto grainPanSpray = "grainPanSpray";          // 0..1
+    inline constexpr auto grainOn = "grainOn";                      // the grains on or off (docs/grains.md)
+    inline constexpr auto grainOrder = "grainOrder";                // choice: GrainOrder
+    inline constexpr auto grainFeedback = "grainFeedback";          // 0..1; the loop sustains above 2/3
+    inline constexpr auto grainReverse = "grainReverse";            // 0..1, the chance a grain reads backwards
+    inline constexpr auto grainFreeze = "grainFreeze";              // the history stops recording
 
     // The order of the choices; the stored value is the index. These match
     // liv::dsp::Timing and liv::dsp::EnvelopeShape, which PluginProcessor checks.
@@ -65,6 +70,7 @@ namespace params
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { synchronous, asynchronous };
     enum class Envelope { gaussian, tukey, expodec, rexpodec };
+    enum class GrainOrder { pre, post, parallel };
 
     // The parameter version hint that AU hosts need. Give parameters you add
     // later a higher number.
@@ -103,14 +109,16 @@ namespace params
         inline constexpr Range wowFlutter { 0.0f, 1.0f, 0.3f };
         inline constexpr Range tapeDriveDb { -12.0f, 12.0f, 0.0f };
 
-        inline constexpr Range grainAmount { 0.0f, 1.0f, 0.0f };
-        inline constexpr Range grainDurationMs { 5.0f, 200.0f, 40.0f };
-        inline constexpr Range grainDensityHz { 1.0f, 200.0f, 50.0f };
-        inline constexpr Range grainPositionMs { 0.0f, 1000.0f, 50.0f };
-        inline constexpr Range grainPositionSprayMs { 0.0f, 1000.0f, 20.0f };
+        inline constexpr Range grainAmount { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range grainDurationMs { 5.0f, 2000.0f, 300.0f };
+        inline constexpr Range grainDensityHz { 1.0f, 200.0f, 12.0f };
+        inline constexpr Range grainPositionMs { 0.0f, 6000.0f, 400.0f };
+        inline constexpr Range grainPositionSprayMs { 0.0f, 2000.0f, 300.0f };
         inline constexpr Range grainPitch { -12.0f, 12.0f, 0.0f };
         inline constexpr Range grainPitchSpray { 0.0f, 12.0f, 0.0f };
-        inline constexpr Range grainPanSpray { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range grainPanSpray { 0.0f, 1.0f, 0.7f };
+        inline constexpr Range grainFeedback { 0.0f, 1.0f, 0.3f };
+        inline constexpr Range grainReverse { 0.0f, 1.0f, 0.25f };
     }
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

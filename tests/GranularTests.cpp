@@ -2,17 +2,18 @@
 #include "../Source/dsp/Envelopes.h"
 #include "../Source/dsp/Grains.h"
 #include "../Source/dsp/Plate.h"
-#include "../Source/dsp/PreDiffuser.h"
+#include "../Source/dsp/Granulator.h"
 #include "../Source/dsp/Random.h"
 #include "../Source/dsp/Units.h"
 #include "../Source/modes/Plates.h"
-#include "../Source/modes/PreDiffusers.h"
+#include "../Source/modes/Granulators.h"
 
 #include <juce_core/juce_core.h>
 
 #include <cmath>
 #include <cstring>
 #include <numbers>
+#include <vector>
 
 // Tests for grains, envelopes, the emitter and the cloud
 // (docs/domain-model.md, "Tests"). Category "dsp".
@@ -46,8 +47,9 @@ namespace
         return best;
     }
 
-    // A history long enough for every setting the spec allows.
-    DelayLine makeHistory (double seconds = 3.0)
+    // A history long enough for every setting the spec allows: the
+    // granulator's own.
+    DelayLine makeHistory (double seconds = liv::modes::granulator.history.value)
     {
         DelayLine history;
         history.prepare (toSamples (Seconds { seconds }, Hertz { rate }));
@@ -253,6 +255,45 @@ public:
             expectWithinAbsoluteError (crossings, 200, 2);
         }
 
+        beginTest ("a reversed grain reads its source backwards");
+        {
+            // A rising ramp goes into the history, one step a sample. A grain
+            // at rate 1 hears it rise; reversed, at -1, it hears it fall.
+            constexpr float step = 1.0e-4f;
+            const auto slopeAt = [] (double playbackRate)
+            {
+                auto history = makeHistory (1.0);
+                auto value = 0.0f;
+                for (int i = 0; i < 40000; ++i)
+                    history.write (value += step);
+
+                const auto table = tableFor (EnvelopeShape::tukey);
+                Grain grain;
+                // Reversed, the read falls 2 x 9600 samples further behind.
+                const GrainSpec spec { 1000.0, 9600, playbackRate, 0.0f, EnvelopeShape::tukey };
+                grain.start (spec, table);
+
+                auto first = 0.0f, last = 0.0f;
+                for (int n = 0; n < 9600; ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    grain.process<interpolation::Cubic> (history, l, r);
+                    // Well inside the flat middle of the Tukey window. A
+                    // centred grain gives each side 1/sqrt 2 (equal power).
+                    if (n == 3000)
+                        first = l * std::numbers::sqrt2_v<float>;
+                    if (n == 6600)
+                        last = l * std::numbers::sqrt2_v<float>;
+                    history.write (value += step);
+                }
+                return (last - first) / 3600.0f;
+            };
+
+            expectWithinAbsoluteError (slopeAt (1.0), step, 1.0e-6f);
+            expectWithinAbsoluteError (slopeAt (-1.0), -step, 1.0e-6f);
+            expect (readsInside<interpolation::Cubic> (GrainSpec { 1000.0, 9600, -1.0, 0.0f, EnvelopeShape::tukey }, makeHistory (1.0).capacity().value));
+        }
+
         // Asynchronous births are a Poisson process: n grains are counted
         // to within about 1/sqrt(n). Running for at least 10 s and 10,000
         // grains puts 5% at five standard deviations or more.
@@ -291,22 +332,30 @@ public:
                 Emitter<> emitter;
                 emitter.prepare (context, history.capacity());
                 emitter.reset (static_cast<std::uint64_t> (trial + 1));
+                // Every other trial draws for a frozen history, whose head
+                // doesn't move (docs/grains.md, "Freeze").
+                const auto headStep = trial % 2 == 0 ? 1.0 : 0.0;
+                emitter.setHeadStep (headStep);
 
                 // Spread over the spec's ranges, ends included.
                 EmitterSettings s;
-                s.duration = Seconds { 0.005 + 0.195 * pick.uniform() };
+                s.duration = Seconds { 0.005 + 1.995 * pick.uniform() };
                 s.density = Hertz { 200.0 };
-                s.position = Seconds { pick.uniform() };
-                s.positionSpray = Seconds { pick.uniform() };
+                s.position = Seconds { 6.0 * pick.uniform() };
+                s.positionSpray = Seconds { 2.0 * pick.uniform() };
                 s.pitch = static_cast<float> (12.0 * pick.bipolar());
                 s.pitchSpray = static_cast<float> (12.0 * pick.uniform());
-                if (trial < 4)
+                s.reverse = static_cast<float> (pick.uniform());
+                // The ends of the ranges: Duration 2 s, Position 0 and 6 s,
+                // spray 2 s, two octaves up and down, forwards and reversed.
+                if (trial < 8)
                 {
-                    s.position = Seconds { trial % 2 == 0 ? 0.0 : 1.0 };
-                    s.positionSpray = Seconds { 1.0 };
-                    s.pitch = trial < 2 ? 12.0f : -12.0f;
+                    s.reverse = trial < 4 ? 0.0f : 1.0f;
+                    s.position = Seconds { trial % 2 == 0 ? 0.0 : 6.0 };
+                    s.positionSpray = Seconds { 2.0 };
+                    s.pitch = trial % 4 < 2 ? 12.0f : -12.0f;
                     s.pitchSpray = 12.0f;
-                    s.duration = Seconds { 0.2 };
+                    s.duration = Seconds { 2.0 };
                 }
                 emitter.set (s);
 
@@ -315,7 +364,7 @@ public:
                 {
                     if (emitter.next (spec))
                     {
-                        allInside = allInside && readsInside<interpolation::Cubic> (spec, capacity);
+                        allInside = allInside && readsInside<interpolation::Cubic> (spec, capacity, headStep);
                         ++checked;
                     }
                 }
@@ -323,6 +372,34 @@ public:
             }
             expect (allInside, "every grain reads inside the history");
             expectGreaterThan (checked, 1000);
+        }
+
+        beginTest ("Reverse sets the share of grains read backwards");
+        {
+            const auto shareAt = [&context] (float reverse)
+            {
+                Emitter<> emitter;
+                emitter.prepare (context, makeHistory().capacity());
+                EmitterSettings s;
+                s.density = 200_Hz;
+                s.reverse = reverse;
+                emitter.set (s);
+
+                int born = 0, reversed = 0;
+                GrainSpec spec;
+                while (born < 10000)
+                    if (emitter.next (spec))
+                    {
+                        ++born;
+                        if (spec.rate < 0.0)
+                            ++reversed;
+                    }
+                return static_cast<double> (reversed) / born;
+            };
+
+            expectEquals (shareAt (0.0f), 0.0);
+            expectEquals (shareAt (1.0f), 1.0);
+            expectWithinAbsoluteError (shareAt (0.25f), 0.25, 0.02);
         }
 
         beginTest ("position spray spreads around the set position");
@@ -448,10 +525,10 @@ public:
     }
 };
 
-class PreDiffuserTests : public juce::UnitTest
+class GranulatorTests : public juce::UnitTest
 {
 public:
-    PreDiffuserTests() : UnitTest ("Pre-diffuser", "dsp") {}
+    GranulatorTests() : UnitTest ("Granulator", "dsp") {}
 
     void runTest() override
     {
@@ -477,19 +554,23 @@ public:
             expectWithinAbsoluteError (peakOut, 1.0f, 1.0e-3f);
         }
 
-        beginTest ("descriptions are checked: a history too short to reach a full second is refused");
+        beginTest ("descriptions are checked: a history too short for 6 s + 2 s and a reversed 2 s grain is refused");
         {
-            auto shortHistory = liv::modes::granularPreDiffuser;
-            shortHistory.history = 1_s;
+            expect (isValid (liv::modes::granulator));
+            auto shortHistory = liv::modes::granulator;
+            shortHistory.history = 11.9_s;
             expect (! isValid (shortHistory));
-            auto badTaper = liv::modes::granularPreDiffuser;
+            auto badTaper = liv::modes::granulator;
             badTaper.envelopes.tukey.taper = 0.0f;
             expect (! isValid (badTaper));
+            auto badLimit = liv::modes::granulator;
+            badLimit.feedbackKnee = badLimit.feedbackCeiling;
+            expect (! isValid (badLimit));
         }
 
         beginTest ("Grain amount 0 is bit-identical to the plate alone");
         {
-            PreDiffuser pre { liv::modes::granularPreDiffuser };
+            Granulator pre { liv::modes::granulator };
             pre.prepare (context);
             pre.set (EmitterSettings {});
 
@@ -515,7 +596,7 @@ public:
 
         beginTest ("the stereo call's average is the mono call's output, with grains on");
         {
-            PreDiffuser mono { liv::modes::granularPreDiffuser }, stereo { liv::modes::granularPreDiffuser };
+            Granulator mono { liv::modes::granulator }, stereo { liv::modes::granulator };
             mono.prepare (context);
             stereo.prepare (context);
             EmitterSettings s;
@@ -541,7 +622,7 @@ public:
 
         beginTest ("at Grain amount 0 the stereo call passes both channels unchanged");
         {
-            PreDiffuser pre { liv::modes::granularPreDiffuser };
+            Granulator pre { liv::modes::granulator };
             pre.prepare (context);
             pre.set (EmitterSettings {});
             float l = 0.0f, r = 0.0f;
@@ -552,7 +633,7 @@ public:
 
         beginTest ("at Grain amount 1 the grains repeat the input from their source position");
         {
-            PreDiffuser pre { liv::modes::granularPreDiffuser };
+            Granulator pre { liv::modes::granulator };
             pre.prepare (context);
             EmitterSettings s;
             s.position = 300_ms;
@@ -576,6 +657,204 @@ public:
             expectGreaterThan (onTime / (0.06 * rate), 0.05);   // mean power of a sine is 0.5; grains keep a good part
         }
 
+        // The new defaults' cloud (docs/grains.md, "Ranges and defaults").
+        const auto washSettings = []
+        {
+            EmitterSettings s;
+            s.duration = 300_ms;
+            s.density = 12_Hz;
+            s.position = 400_ms;
+            s.positionSpray = 300_ms;
+            s.shape = EnvelopeShape::gaussian;
+            s.panSpray = 0.7f;
+            return s;
+        };
+
+        beginTest ("at Feedback 0, or with the grains off, the history holds only the source");
+        {
+            for (const auto on : { true, false })
+            {
+                Granulator g { liv::modes::granulator };
+                g.prepare (context);
+                g.set (washSettings());
+                g.setFeedback (on ? 0.0f : 1.0f);
+
+                Random noise { 8 };
+                std::vector<float> source;
+                for (int n = 0; n < static_cast<int> (2.0 * rate); ++n)
+                {
+                    const auto l = static_cast<float> (noise.bipolar()), r = static_cast<float> (noise.bipolar());
+                    float cl = 0.0f, cr = 0.0f;
+                    g.processCloud (l, r, on, cl, cr);
+                    source.push_back (0.5f * (l + r));
+                }
+
+                auto largest = 0.0f;
+                for (int k = 1; k <= static_cast<int> (rate); ++k)
+                    largest = std::max (largest, std::abs (g.historyLine().read<interpolation::Linear> (k) - source[source.size() - static_cast<std::size_t> (k)]));
+                expectEquals (largest, 0.0f);
+            }
+        }
+
+        // The cloud's RMS over [from, from + 1) s after a 0.5 s burst, and
+        // the history's peak once the burst has passed.
+        const auto washAfterBurst = [&context, &washSettings] (float feedback, double from)
+        {
+            Granulator g { liv::modes::granulator };
+            g.prepare (context);
+            g.set (washSettings());
+            g.setFeedback (feedback);
+
+            Random noise { 4 };
+            auto sum = 0.0;
+            auto historyPeak = 0.0f;
+            for (int n = 0; n < static_cast<int> ((from + 1.0) * rate); ++n)
+            {
+                const auto x = n < static_cast<int> (0.5 * rate) ? static_cast<float> (0.3 * noise.bipolar()) : 0.0f;
+                float cl = 0.0f, cr = 0.0f;
+                g.processCloud (x, x, true, cl, cr);
+                if (n >= static_cast<int> (0.5 * rate))
+                    historyPeak = std::max (historyPeak, std::abs (g.historyLine().read<interpolation::Linear> (1.0)));
+                if (n >= static_cast<int> (from * rate))
+                    sum += 0.25 * static_cast<double> (cl + cr) * static_cast<double> (cl + cr);
+            }
+            return std::pair { std::sqrt (sum / rate), historyPeak };
+        };
+
+        beginTest ("at Feedback 1 a burst sustains for 10 s, and the soft limit holds the history");
+        {
+            const auto [early, peakEarly] = washAfterBurst (1.0f, 1.0);
+            const auto [late, peakLate] = washAfterBurst (1.0f, 9.0);
+            expectGreaterThan (late, 0.3 * early);
+            expectLessOrEqual (std::max (peakEarly, peakLate), liv::modes::granulator.feedbackCeiling);
+            logMessage ("Feedback 1: RMS " + juce::String (early, 4) + " at 1 s, " + juce::String (late, 4) + " at 9 s; history peak " + juce::String (peakLate, 3));
+        }
+
+        beginTest ("at Feedback 0.5 a burst dies away");
+        {
+            const auto [early, peakEarly] = washAfterBurst (0.5f, 1.0);
+            const auto [late, peakLate] = washAfterBurst (0.5f, 9.0);
+            expectLessThan (late, 0.01 * early);
+        }
+
+        beginTest ("after Freeze the history doesn't change, and the grains still play");
+        {
+            Granulator g { liv::modes::granulator };
+            g.prepare (context);
+            g.set (washSettings());
+
+            Random noise { 6 };
+            const auto run = [&g, &noise] (double seconds, bool withInput)
+            {
+                auto sum = 0.0;
+                const auto count = static_cast<int> (seconds * rate);
+                for (int n = 0; n < count; ++n)
+                {
+                    const auto x = withInput ? static_cast<float> (0.3 * noise.bipolar()) : 0.0f;
+                    float cl = 0.0f, cr = 0.0f;
+                    g.processCloud (x, x, true, cl, cr);
+                    sum += 0.25 * static_cast<double> (cl + cr) * static_cast<double> (cl + cr);
+                }
+                return std::sqrt (sum / count);
+            };
+
+            const auto playing = run (2.0, true);
+            g.setFreeze (true);
+            run (0.02, true);   // past the 10 ms fade
+
+            std::vector<float> held;
+            for (int k = 1; k <= static_cast<int> (rate); ++k)
+                held.push_back (g.historyLine().read<interpolation::Linear> (k));
+
+            const auto frozen = run (3.0, true);
+            auto changed = 0.0f;
+            for (int k = 1; k <= static_cast<int> (rate); ++k)
+                changed = std::max (changed, std::abs (g.historyLine().read<interpolation::Linear> (k) - held[static_cast<std::size_t> (k - 1)]));
+            expectEquals (changed, 0.0f);
+            expectGreaterThan (frozen, 0.3 * playing);
+
+            // Off again: the history records once more.
+            g.setFreeze (false);
+            run (0.5, true);
+            expectGreaterThan (std::abs (g.historyLine().read<interpolation::Linear> (1.0)), 0.0f);
+        }
+
+        beginTest ("freezing and thawing don't click");
+        {
+            // A smooth 200 Hz tone, read close behind the write head, so
+            // grains cross the seam where the head stopped and started.
+            const auto largestStep = [&context] (bool freezes)
+            {
+                Granulator g { liv::modes::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.duration = 80_ms;
+                s.density = 50_Hz;
+                s.position = 40_ms;
+                s.positionSpray = 30_ms;
+                s.shape = EnvelopeShape::tukey;
+                s.panSpray = 0.0f;
+                g.set (s);
+
+                auto last = 0.0f, largest = 0.0f;
+                for (int n = 0; n < static_cast<int> (3.0 * rate); ++n)
+                {
+                    if (freezes && n == static_cast<int> (1.0 * rate))
+                        g.setFreeze (true);
+                    if (freezes && n == static_cast<int> (1.7 * rate))
+                        g.setFreeze (false);
+                    const auto x = static_cast<float> (0.5 * std::sin (2.0 * std::numbers::pi * 200.0 * n / rate + 0.3 * n / rate));
+                    float cl = 0.0f, cr = 0.0f;
+                    g.processCloud (x, x, true, cl, cr);
+                    if (n > static_cast<int> (0.2 * rate))
+                        largest = std::max (largest, std::abs (cl - last));
+                    last = cl;
+                }
+                return largest;
+            };
+
+            const auto plain = largestStep (false);
+            const auto frozen = largestStep (true);
+            expectLessOrEqual (frozen, 1.5f * plain);
+            logMessage ("largest step: " + juce::String (plain, 4) + " playing, " + juce::String (frozen, 4) + " with Freeze on and off");
+        }
+
+        beginTest ("a full cloud keeps its level: the gain counts no more grains than it holds");
+        {
+            // Noise in, grains of 2 s: 32/s fills 64 grains; 200/s would
+            // overlap 400, but the cloud holds 128.
+            const auto levelAt = [this, &context] (double density)
+            {
+                Granulator g { liv::modes::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.duration = 2_s;
+                s.density = Hertz { density };
+                s.position = 2_s;
+                s.positionSpray = 1_s;
+                s.panSpray = 0.0f;
+                g.set (s);
+
+                Random noise { 21 };
+                auto sum = 0.0;
+                const auto from = static_cast<int> (6.0 * rate), to = static_cast<int> (8.0 * rate);
+                for (int n = 0; n < to; ++n)
+                {
+                    const auto y = static_cast<double> (g.process (static_cast<float> (noise.bipolar()), 1.0f));
+                    if (n >= from)
+                        sum += y * y;
+                }
+                expectGreaterThan (static_cast<double> (g.droppedGrains()) + 1.0, density > 100.0 ? 100.0 : 0.0);
+                return std::sqrt (sum / (to - from));
+            };
+
+            const auto half = levelAt (32.0);
+            const auto full = levelAt (200.0);
+            const auto db = 20.0 * std::log10 (full / half);
+            expectWithinAbsoluteError (db, 0.0, 3.0);
+            logMessage ("full cloud against 64 grains: " + juce::String (db, 2) + " dB");
+        }
+
         beginTest ("output stays finite and bounded across the settings");
         {
             Random pick { 11 };
@@ -585,14 +864,14 @@ public:
 
             for (int trial = 0; trial < 24; ++trial)
             {
-                PreDiffuser pre { liv::modes::granularPreDiffuser };
+                Granulator pre { liv::modes::granulator };
                 pre.prepare (context);
                 EmitterSettings s;
-                s.duration = Seconds { 0.005 + 0.195 * pick.uniform() };
+                s.duration = Seconds { 0.005 + 1.995 * pick.uniform() };
                 s.density = Hertz { 1.0 + 199.0 * pick.uniform() };
                 s.timing = trial % 2 == 0 ? Timing::asynchronous : Timing::synchronous;
-                s.position = Seconds { pick.uniform() };
-                s.positionSpray = Seconds { pick.uniform() };
+                s.position = Seconds { 6.0 * pick.uniform() };
+                s.positionSpray = Seconds { 2.0 * pick.uniform() };
                 s.pitch = static_cast<float> (12.0 * pick.bipolar());
                 s.pitchSpray = static_cast<float> (12.0 * pick.uniform());
                 s.shape = static_cast<EnvelopeShape> (trial % 4);
@@ -613,10 +892,58 @@ public:
             expectEquals (static_cast<int> (refusals), 0);
             logMessage ("grains dropped over all settings: " + juce::String (static_cast<juce::int64> (drops)));
         }
+
+        beginTest ("CPU time per second of audio (a measure, not a check)");
+        {
+            // A full cloud, 128 live grains of 2 s, with feedback and reverse:
+            // the most the granulator does. And the new defaults, for
+            // comparison. docs/grains.md, "Measurements", records the Release
+            // figures.
+            const auto measure = [this, &context] (const EmitterSettings& settings, float feedback, const juce::String& name)
+            {
+                Granulator g { liv::modes::granulator };
+                g.prepare (context);
+                g.set (settings);
+                g.setFeedback (feedback);
+                Random noise { 21 };
+                auto sink = 0.0f;
+                const auto run = [&] (int samples)
+                {
+                    for (int n = 0; n < samples; ++n)
+                    {
+                        float l = 0.0f, r = 0.0f;
+                        const auto x = static_cast<float> (0.3 * noise.bipolar());
+                        g.processStereo (x, x, 1.0f, l, r);
+                        sink += l + r;
+                    }
+                };
+                run (static_cast<int> (3.0 * rate));   // fill the cloud
+                const auto live = g.liveGrains();
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                run (static_cast<int> (10.0 * rate));
+                const auto ms = (juce::Time::getMillisecondCounterHiRes() - t0) / 10.0;
+                logMessage ("CPU per second of audio: granulator, " + name + ", " + juce::String (static_cast<int> (live)) + " live grains: "
+                            + juce::String (ms, 2) + " ms (" + juce::String (ms / 10.0, 2) + " % of a core)");
+                expect (std::isfinite (sink));
+                return live;
+            };
+
+            auto full = EmitterSettings {};
+            full.duration = 2000_ms;
+            full.density = 200_Hz;
+            full.position = 1000_ms;
+            full.positionSpray = 500_ms;
+            full.pitchSpray = 3.0f;
+            full.reverse = 0.25f;
+            full.shape = EnvelopeShape::gaussian;
+            full.panSpray = 0.7f;
+            expectEquals (static_cast<int> (measure (full, 0.6f, "full cloud")), 128);
+            measure (washSettings(), 0.3f, "defaults");
+        }
     }
 };
 
 static EnvelopeTests envelopeTests;
-static PreDiffuserTests preDiffuserTests;
+static GranulatorTests granulatorTests;
 static RandomTests randomTests;
 static GrainTests grainTests;

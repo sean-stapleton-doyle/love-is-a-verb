@@ -267,7 +267,7 @@ namespace liv::dsp
             processMono (0.5f * (inLeft + inRight), outLeft, outRight);
         }
 
-        // One sample of an input already summed to mono (the pre-diffuser's
+        // One sample of an input already summed to mono (the granulator's
         // output), returns the wet output only.
         void processMono (float mono, float& outLeft, float& outRight)
         {

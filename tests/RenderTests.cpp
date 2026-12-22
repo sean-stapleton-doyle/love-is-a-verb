@@ -1,5 +1,10 @@
 #include "Harness.h"
+#include "../Source/modes/Granulators.h"
 #include "../Source/modes/TapeEchoes.h"
+
+#include <array>
+#include <functional>
+#include <memory>
 
 // Render tests for the effect kind (PLUGIN_KIND effect), and the checks that
 // hold for every kind. InstrumentTests.cpp and MidiEffectTests.cpp cover the
@@ -40,6 +45,37 @@ public:
                 all.copyFrom (c, b * blockSize, buffer, c, 0, blockSize);
         }
         return all;
+    }
+
+    // Feeds seeded stereo noise for `blocks` blocks; returns the input and
+    // the output.
+    static std::pair<juce::AudioBuffer<float>, juce::AudioBuffer<float>> noise (Harness& h, int blocks, std::uint64_t seed)
+    {
+        juce::AudioBuffer<float> in (2, blocks * blockSize);
+        liv::dsp::Random r { seed };
+        for (int n = 0; n < in.getNumSamples(); ++n)
+        {
+            in.setSample (0, n, static_cast<float> (0.3 * r.bipolar()));
+            in.setSample (1, n, static_cast<float> (0.3 * r.bipolar()));
+        }
+        return { in, through (h, in) };
+    }
+
+    // Runs a whole input through the processor, block by block.
+    static juce::AudioBuffer<float> through (Harness& h, const juce::AudioBuffer<float>& in)
+    {
+        juce::AudioBuffer<float> out (2, in.getNumSamples());
+        juce::AudioBuffer<float> buffer (2, blockSize);
+        juce::MidiBuffer midi;
+        for (int start = 0; start + blockSize <= in.getNumSamples(); start += blockSize)
+        {
+            for (int c = 0; c < 2; ++c)
+                buffer.copyFrom (c, 0, in, c, start, blockSize);
+            h.processor.processBlock (buffer, midi);
+            for (int c = 0; c < 2; ++c)
+                out.copyFrom (c, start, buffer, c, 0, blockSize);
+        }
+        return out;
     }
 
     void runTest() override
@@ -94,11 +130,13 @@ public:
             expectEquals (out.getSample (1, blockSize - 1), -0.25f);
         }
 
-        beginTest ("Grain amount 0 leaves the output as the plate alone makes it");
+        beginTest ("Grain amount 0, with the grains on, leaves the output as the plate alone makes it");
         {
             Harness a, b;
             a.set (params::mix, 1.0f);
             b.set (params::mix, 1.0f);
+            b.set (params::grainOn, 1.0f);
+            b.set (params::grainAmount, 0.0f);
             b.set (params::grainDensity, 200.0f);   // grain settings do nothing while the amount is 0
             b.set (params::grainPitch, 7.0f);
             const auto outA = impulse (a, 20);
@@ -115,6 +153,7 @@ public:
             Harness a, b;
             a.set (params::mix, 1.0f);
             b.set (params::mix, 1.0f);
+            b.set (params::grainOn, 1.0f);
             b.set (params::grainAmount, 1.0f);
             b.set (params::grainPosition, 100.0f);
             const auto outA = impulse (a, 60);
@@ -143,9 +182,236 @@ public:
             expectGreaterThan (shortTail, 1.0);
             expectGreaterThan (longTail, shortTail + 0.1);
 
+            h.set (params::grainOn, 1.0f);
             h.set (params::grainAmount, 0.5f);
+            h.set (params::grainFeedback, 0.0f);
             h.set (params::grainPosition, 500.0f);
             expectGreaterThan (h.processor.getTailLengthSeconds(), longTail + 0.5);
+        }
+
+        beginTest ("the grains' tail: added in Pre and Post, the longer in Parallel, infinite when frozen or sustaining");
+        {
+            Harness h;
+            h.set (params::decayTime, 2.0f);
+            h.set (params::predelay, 0.0f);
+            const auto modeTail = h.processor.getTailLengthSeconds();
+
+            h.set (params::grainOn, 1.0f);
+            h.set (params::grainAmount, 0.5f);
+            h.set (params::grainFeedback, 0.0f);
+            h.set (params::grainPosition, 1000.0f);
+            h.set (params::grainPositionSpray, 500.0f);
+            h.set (params::grainDuration, 500.0f);
+            const auto reach = 2.0;
+
+            for (const auto order : { params::GrainOrder::pre, params::GrainOrder::post })
+            {
+                h.set (params::grainOrder, static_cast<float> (order));
+                expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail + reach, 0.01);
+            }
+            h.set (params::grainOrder, static_cast<float> (params::GrainOrder::parallel));
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), std::max (modeTail, reach), 0.01);
+
+            // Feedback 0.5 keeps 0.75 a pass: 60 dB takes 24 passes.
+            h.set (params::grainOrder, static_cast<float> (params::GrainOrder::pre));
+            h.set (params::grainFeedback, 0.5f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail + reach * 3.0 / -std::log10 (0.75), 0.05);
+
+            h.set (params::grainFeedback, 0.8f);   // 1.2 a pass: it sustains
+            expect (std::isinf (h.processor.getTailLengthSeconds()));
+            h.set (params::grainFeedback, 0.0f);
+            h.set (params::grainFreeze, 1.0f);
+            expect (std::isinf (h.processor.getTailLengthSeconds()));
+
+            h.set (params::grainOn, 0.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail, 1.0e-6);
+        }
+
+        beginTest ("with the grains off, every order gives the same output");
+        {
+            std::array<juce::AudioBuffer<float>, 3> outs;
+            for (int order = 0; order < 3; ++order)
+            {
+                Harness h;
+                h.set (params::mix, 1.0f);
+                h.set (params::grainAmount, 1.0f);
+                h.set (params::grainFeedback, 0.9f);
+                h.set (params::grainOrder, static_cast<float> (order));
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                outs[static_cast<std::size_t> (order)] = noise (h, 40, 12).second;
+            }
+            bool same = true;
+            for (std::size_t k = 1; k < 3; ++k)
+                for (int c = 0; c < 2; ++c)
+                    for (int n = 0; n < outs[0].getNumSamples(); ++n)
+                        same = same && juce::exactlyEqual (outs[0].getSample (c, n), outs[k].getSample (c, n));
+            expect (same);
+        }
+
+        beginTest ("at Amount 1 and Mix 1: Pre feeds the mode the cloud, Post granulates the mode, Parallel is the cloud alone");
+        {
+            // A granulator on its own, with the processor's settings, and a
+            // processor with the grains off standing in for the mode.
+            const auto grainsOn = [] (Harness& h, params::GrainOrder order)
+            {
+                h.set (params::mix, 1.0f);
+                h.set (params::grainOn, 1.0f);
+                h.set (params::grainAmount, 1.0f);
+                h.set (params::grainFeedback, 0.4f);
+                h.set (params::grainReverse, 0.3f);
+                h.set (params::grainOrder, static_cast<float> (order));
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+            };
+            const auto modeAlone = [] (Harness& h)
+            {
+                h.set (params::mix, 1.0f);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+            };
+            const auto standalone = [] (const Harness& settingsFrom)
+            {
+                auto g = std::make_unique<liv::dsp::Granulator> (liv::modes::granulator);
+                g->prepare ({ test::sampleRate, blockSize });
+                g->set (settingsFrom.processor.currentGrainSettings());
+                g->setFeedback (0.4f);
+                return g;
+            };
+            const auto same = [] (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+            {
+                bool equal = true;
+                for (int c = 0; c < 2; ++c)
+                    for (int n = 0; n < a.getNumSamples(); ++n)
+                        equal = equal && juce::exactlyEqual (a.getSample (c, n), b.getSample (c, n));
+                return equal;
+            };
+            constexpr int blocks = 60;
+
+            // Parallel: the cloud of the input.
+            {
+                Harness h;
+                grainsOn (h, params::GrainOrder::parallel);
+                const auto [in, out] = noise (h, blocks, 3);
+                auto g = standalone (h);
+                juce::AudioBuffer<float> expected (2, in.getNumSamples());
+                for (int n = 0; n < in.getNumSamples(); ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    g->processCloud (in.getSample (0, n), in.getSample (1, n), true, l, r);
+                    expected.setSample (0, n, l);
+                    expected.setSample (1, n, r);
+                }
+                expect (same (out, expected), "Parallel");
+                expectGreaterThan (out.getRMSLevel (0, 0, out.getNumSamples()), 1.0e-3f);
+            }
+
+            // Post: the cloud of what the mode alone gives.
+            {
+                Harness h, mode;
+                grainsOn (h, params::GrainOrder::post);
+                modeAlone (mode);
+                const auto [in, out] = noise (h, blocks, 3);
+                const auto wet = noise (mode, blocks, 3).second;
+                auto g = standalone (h);
+                juce::AudioBuffer<float> expected (2, in.getNumSamples());
+                for (int n = 0; n < in.getNumSamples(); ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    g->processCloud (wet.getSample (0, n), wet.getSample (1, n), true, l, r);
+                    expected.setSample (0, n, l);
+                    expected.setSample (1, n, r);
+                }
+                expect (same (out, expected), "Post");
+            }
+
+            // Pre: the mode alone, fed what the granulator makes of the input.
+            {
+                Harness h, mode;
+                grainsOn (h, params::GrainOrder::pre);
+                modeAlone (mode);
+                const auto [in, out] = noise (h, blocks, 3);
+                auto g = standalone (h);
+                juce::AudioBuffer<float> fed (2, in.getNumSamples());
+                for (int n = 0; n < in.getNumSamples(); ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    g->processStereo (in.getSample (0, n), in.getSample (1, n), 1.0f, l, r);
+                    fed.setSample (0, n, l);
+                    fed.setSample (1, n, r);
+                }
+                expect (same (out, through (mode, fed)), "Pre");
+            }
+        }
+
+        beginTest ("switching the grains on and changing Order while a tone plays makes no step larger than the signal's own");
+        {
+            // The largest step within 100 ms of a change, against the
+            // largest over 300 ms before it and once it has settled.
+            const auto largestSteps = [] (Harness& h, const std::function<void()>& change)
+            {
+                const auto total = static_cast<int> (2.0 * test::sampleRate);
+                const auto at = static_cast<int> (1.0 * test::sampleRate);
+                juce::AudioBuffer<float> buffer (2, blockSize);
+                juce::MidiBuffer midi;
+                auto last = 0.0f, nearChange = 0.0f, away = 0.0f;
+                for (int start = 0; start < total; start += blockSize)
+                {
+                    if (start <= at && at < start + blockSize)
+                        change();
+                    for (int i = 0; i < blockSize; ++i)
+                    {
+                        const auto x = static_cast<float> (0.5 * std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * (start + i) / test::sampleRate));
+                        buffer.setSample (0, i, x);
+                        buffer.setSample (1, i, x);
+                    }
+                    h.processor.processBlock (buffer, midi);
+                    for (int i = 0; i < blockSize; ++i)
+                    {
+                        const auto n = start + i;
+                        const auto step = std::abs (buffer.getSample (0, i) - last);
+                        last = buffer.getSample (0, i);
+                        if (n >= at && n < at + static_cast<int> (0.1 * test::sampleRate))
+                            nearChange = std::max (nearChange, step);
+                        else if ((n >= at - static_cast<int> (0.3 * test::sampleRate) && n < at)
+                                 || n >= at + static_cast<int> (0.6 * test::sampleRate))
+                            away = std::max (away, step);
+                    }
+                }
+                return std::pair { nearChange, away };
+            };
+
+            const auto setUp = [] (Harness& h, bool on, params::GrainOrder order)
+            {
+                h.set (params::mix, 1.0f);
+                h.set (params::grainOn, on ? 1.0f : 0.0f);
+                h.set (params::grainAmount, 0.8f);
+                h.set (params::grainPosition, 50.0f);
+                h.set (params::grainPositionSpray, 40.0f);
+                h.set (params::grainDuration, 60.0f);
+                h.set (params::grainDensity, 40.0f);
+                h.set (params::grainOrder, static_cast<float> (order));
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+            };
+
+            for (const auto order : { params::GrainOrder::pre, params::GrainOrder::post, params::GrainOrder::parallel })
+            {
+                Harness h;
+                setUp (h, false, order);
+                const auto [nearChange, away] = largestSteps (h, [&h] { h.set (params::grainOn, 1.0f); });
+                expectLessOrEqual (nearChange, 1.5f * away, "switching on, order " + juce::String (static_cast<int> (order)));
+            }
+
+            const std::array<std::pair<params::GrainOrder, params::GrainOrder>, 3> changes {{
+                { params::GrainOrder::pre, params::GrainOrder::post },
+                { params::GrainOrder::post, params::GrainOrder::parallel },
+                { params::GrainOrder::parallel, params::GrainOrder::pre },
+            }};
+            for (const auto& [from, to] : changes)
+            {
+                Harness h;
+                setUp (h, true, from);
+                const auto target = to;
+                const auto [nearChange, away] = largestSteps (h, [&h, target] { h.set (params::grainOrder, static_cast<float> (target)); });
+                expectLessOrEqual (nearChange, 1.5f * away, "order " + juce::String (static_cast<int> (from)) + " to " + juce::String (static_cast<int> (to)));
+            }
         }
 
         beginTest ("switching between any two modes while noise plays makes no step larger than either mode's own");
@@ -370,6 +636,11 @@ public:
             a.set (params::inputDrive, 12.0f);
             a.set (params::wowFlutter, 0.7f);
             a.set (params::tapeDrive, -3.0f);
+            a.set (params::grainOn, 1.0f);
+            a.set (params::grainOrder, static_cast<float> (params::GrainOrder::parallel));
+            a.set (params::grainFeedback, 0.65f);
+            a.set (params::grainReverse, 0.4f);
+            a.set (params::grainFreeze, 1.0f);
             juce::MemoryBlock saved;
             a.processor.getStateInformation (saved);
 
@@ -396,6 +667,11 @@ public:
             expectWithinAbsoluteError (state.getRawParameterValue (params::inputDrive)->load(), 12.0f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::wowFlutter)->load(), 0.7f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::tapeDrive)->load(), -3.0f, 1.0e-3f);
+            expectEquals (state.getRawParameterValue (params::grainOn)->load(), 1.0f);
+            expectEquals (state.getRawParameterValue (params::grainOrder)->load(), static_cast<float> (params::GrainOrder::parallel));
+            expectWithinAbsoluteError (state.getRawParameterValue (params::grainFeedback)->load(), 0.65f, 1.0e-3f);
+            expectWithinAbsoluteError (state.getRawParameterValue (params::grainReverse)->load(), 0.4f, 1.0e-3f);
+            expectEquals (state.getRawParameterValue (params::grainFreeze)->load(), 1.0f);
         }
     }
 };

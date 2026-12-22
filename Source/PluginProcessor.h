@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "Parameters.h"
 #include "PeakMeter.h"
 #include "audition/Audition.h"
 #include "audition/Player.h"
@@ -9,13 +10,13 @@
 #include "dsp/ModeCrossfade.h"
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
-#include "dsp/PreDiffuser.h"
+#include "dsp/Granulator.h"
 #include "dsp/TapeEcho.h"
 
 //==============================================================================
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
 // "Layers"). It reads the parameters once per block, turns them into
-// settings, runs the pre-diffuser into the active mode (the plate, the
+// settings, runs the granulator into the active mode (the plate, the
 // Moorer reverb, the FDN or Gerzon's network) and mixes it with the dry
 // input. Switching Mode crossfades the old mode and the new
 // (docs/moorer.md, "Switching"). Gerzon's network takes the stereo input;
@@ -70,6 +71,10 @@ public:
 
     juce::AudioProcessorValueTreeState& getState() noexcept { return state; }
     plugin::PeakMeter& getOutputMeter() noexcept { return outputMeter; }
+
+    // The granulator's settings as the parameters give them now; for tests
+    // that build a granulator of their own to compare with.
+    liv::dsp::EmitterSettings currentGrainSettings() const { return grainSettings(); }
 
     // The Standalone app's test player; nullptr in the VST3 and AU.
     plugin::Audition* getAudition() noexcept { return audition.get(); }
@@ -128,6 +133,11 @@ private:
         std::atomic<float>& grainPitchSpray;
         std::atomic<float>& grainEnvelope;
         std::atomic<float>& grainPanSpray;
+        std::atomic<float>& grainOn;
+        std::atomic<float>& grainOrder;
+        std::atomic<float>& grainFeedback;
+        std::atomic<float>& grainReverse;
+        std::atomic<float>& grainFreeze;
     };
 
     ParameterValues values;
@@ -137,7 +147,7 @@ private:
     // (docs/tape-echo.md, "Wow and flutter"; docs/audition.md).
     std::uint64_t tapeSeed;
 
-    liv::dsp::PreDiffuser preDiffuser;
+    liv::dsp::Granulator granulator;
     liv::dsp::Plate plate;
     liv::dsp::MoorerReverb moorer;
     liv::dsp::FdnReverb fdn;
@@ -154,9 +164,18 @@ private:
     bool smoothedValid = false;
     float blockSmoothing = 1.0f;
 
-    // Mix and Grain amount are ramped per sample.
+    // Mix and the grains' share (Grain amount while On, else 0) are ramped
+    // per sample.
     juce::SmoothedValue<float> mix;
     juce::SmoothedValue<float> grainAmount;
+
+    // Order changes fade the grains' share out over 20 ms, switch, and fade
+    // it back in (docs/grains.md, "Order changes").
+    params::GrainOrder grainOrder = params::GrainOrder::pre;
+    float orderGain = 1.0f;
+    float orderFade = 1.0f / 960.0f;
+    float smoothedFeedback = 0.0f;
+    float grainShare() const;
 
     bool wasBypassed = false;
 

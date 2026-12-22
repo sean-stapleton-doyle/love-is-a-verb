@@ -71,7 +71,7 @@ The parameter count goes from 25 to 35. None of the plugin's parameters has been
 ## Signal flow
 
 ```
-in L, R → (pre-diffuser) → mono sum → Predelay → Preamp (Input) = u
+in L, R → (granulator, in Pre) → mono sum → Predelay → Preamp (Input) = u
 u → Spring L, Spring R
 u + feedback + noise → Record band-pass → Tape curve (Tape drive, 2× oversampled)
   → tape (signal and position buffers) → Heads (the chosen ones, summed)

@@ -206,11 +206,13 @@ h1 {
 .g2 { --knob: var(--c2); }
 .g3 { --knob: var(--c3); }
 .g4 { --knob: var(--c4); }
+.g5 { --knob: var(--c0); }
 
 .g1 .sticker { transform: rotate(-2deg); }
 .g2 .sticker { transform: rotate(1.5deg); }
 .g3 .sticker { transform: rotate(-1deg); }
 .g4 .sticker { transform: rotate(2deg); }
+.g5 .sticker { transform: rotate(-1.5deg); }
 
 /* One control: its name, the knob, its value. */
 .control {
@@ -425,6 +427,13 @@ select {
 
 #mode {
   margin-right: 10px;
+}
+
+/* A toggle inside a group (the grains' Freeze): sized like a group's menu. */
+.group .button {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
 }
 
 .grains-summary {

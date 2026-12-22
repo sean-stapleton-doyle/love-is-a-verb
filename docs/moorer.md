@@ -54,7 +54,7 @@ Controls are shared where they mean the same thing in every mode, and belong to 
 | Damping | `damping` | all |
 | Size | `size` | all |
 | Mix | `mix` | all |
-| Grains | `grain*` | all: the pre-diffuser feeds whichever mode runs |
+| Grains | `grain*` | all: the granulator sits before, after or beside whichever mode runs ([grains.md](grains.md)) |
 | Bandwidth | `bandwidth` | Plate |
 | Input diffusion | `inputDiffusion` | Plate |
 | Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate, FDN ([fdn.md](fdn.md)) |
@@ -85,7 +85,7 @@ A control that belongs to another mode keeps its value while hidden.
 ### Signal flow
 
 ```
-input L+R → mono sum → (pre-diffuser) → Predelay
+input L+R → mono sum → (granulator, in Pre) → Predelay
   → Early reflections (19 taps) ─────────────────────────── × Early ──┐
   → Late delay → Comb bank L (6 lowpass combs) → Allpass L ──┐        │
                → Comb bank R (6, delays + spread) → Allpass R ┴ Width ┴→ out L, R

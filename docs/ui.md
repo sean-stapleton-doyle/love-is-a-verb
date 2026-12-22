@@ -8,7 +8,7 @@ algorithm rather than shared across all of them.
 ## Goal
 
 - One fixed-proportion panel, 1040 × 540 design pixels, that scales with the window.
-- The controls every mode shares (Mix, Predelay, Decay, Mode, Grains, Bypass) stay in the same place in every mode.
+- The controls every mode shares (Mix, Predelay, Decay, Mode, Grains, On, Order, Bypass) stay in the same place in every mode.
 - The rest of the panel is the mode's own: its groups, its labels, its colours and a graph of what Decay does in it.
 - No parameter, ID, range or default changes. Only the page, its tests, the window size and the docs change.
 
@@ -34,7 +34,7 @@ Out:
 
 - Ground: one bright flat colour per mode. Cards: off-white `#FFFDF5`. Ink: `#111111` for text, outlines, shadows and pointers.
 - Every card, button and select has a 3 px ink outline, 8 to 12 px corners and a hard ink shadow offset 3 to 5 px down and right, with no blur.
-- A pressed button (Bypass on, Grains open) turns ink with off-white text, loses its shadow and moves 3 px down and right.
+- A pressed button (Bypass on, Grains open, On on, Freeze on) turns ink with off-white text, loses its shadow and moves 3 px down and right.
 - Group names are ink stickers with off-white capitals, each tilted a little (−2°, 1.5°, −1°, 2°). The mode's name is a sticker beside the title.
 - Type: Archivo 900 for the title and the hero label, Archivo 700 in capitals for the labels, Archivo 500 for running text, Space Mono 700 for values.
 - Text is ink on light colours throughout, so every pair passes 4.5:1.
@@ -58,7 +58,7 @@ From top to bottom, inside 20 px by 24 px of padding:
    - **Mix card**, 112 px wide: the Mix and Predelay knobs, and the output meter as two thin ink-outlined bars beside them.
    - **Hero column**, 252 px wide: the Decay knob, 180 px, with its value inside the disc; under it the mode's graph (252 × 100) and a caption of one or two lines.
    - **Groups**: the mode's groups as cards in a row, sharing the width. In the Grains view, the grain groups take their place.
-3. **Bottom bar**, 48 px, under a 3 px ink rule: the Mode select, the Grains button and a summary of the grains, then Bypass on the right.
+3. **Bottom bar**, 48 px, under a 3 px ink rule: the Mode select, the Grains button, the grains' On toggle and Order select, and a summary of the grains, then Bypass on the right.
 
 In the Standalone app the test player is a card under the panel, the full width, in the same style.
 
@@ -81,9 +81,11 @@ In the Standalone app the test player is a card under the panel, the full width,
 
 ### Grains
 
-- The Grains button (`aria-expanded`) swaps the mode's groups for four grain groups: Cloud (Amount, Density, Duration, Timing), Source (Position, Spray), Pitch (Pitch, Spray) and Shape (Envelope, Pan spray). Cloud is two columns wide.
+- The Grains button (`aria-expanded`) swaps the mode's groups for five grain groups: Cloud (Amount, Density, Duration, Timing), Source (Position, Spray, Freeze), Pitch (Pitch, Spray, Reverse), Shape (Envelope, Pan spray) and Feedback (Feedback). Cloud is two columns wide; Source and Pitch use the smaller knobs of a three-control group. Feedback takes the Decay knob's colour.
+- On (`grainOn`) and Order (`grainOrder`: Pre, Post, Parallel) sit in the bottom bar, so you can switch the grains and move them without opening the view ([grains.md](grains.md)).
+- Times from 1 s read in seconds ("1.20 s"); below that in whole milliseconds.
 - The button reads "Grains" when closed and "Back to <mode>" when open. Changing Mode closes it.
-- The summary beside it reads "off" at Amount 0, else Amount, Density and Duration ("40 % · 50 /s · 40 ms").
+- The summary reads "off" while On is off, else the order, Amount, Density and Duration ("Pre · 50 % · 12 /s · 300 ms").
 - Open or closed is the page's own state. It isn't a parameter and isn't saved.
 
 ## Knobs
@@ -130,7 +132,7 @@ Page (Vitest), with the stand-in backend:
 - The tape echo shows Repeat rate in place of Decay, reading head 1's delay (111 ms at 0.5); its graph has one stem per chosen head at Intensity 0, and its caption says when the loop sustains itself.
 - Every copy of a parameter's knob shows the same value text, and moving one moves the others.
 - The panel's `data-mode` follows the Mode parameter.
-- Grains: the button opens the grain groups and hides the mode's, sets `aria-expanded`, reads "Back to <mode>", and closes when Mode changes; the summary reads "off" at Amount 0 and the three values otherwise.
+- Grains: the button opens the grain groups and hides the mode's, sets `aria-expanded`, reads "Back to <mode>", and closes when Mode changes; the summary reads "off" while On is off and the order and three values otherwise; the Order menu lists Pre, Post and Parallel; times from 1 s read in seconds.
 - Bypass shows `aria-pressed`.
 - `plot.ts`, as plain functions of the values:
   - every decay line reaches −60 dB at Predelay + its decay time;

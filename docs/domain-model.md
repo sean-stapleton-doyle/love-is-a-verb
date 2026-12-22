@@ -7,7 +7,7 @@ Dec 20, 2026 · draft for review
 Model the reverb and granular domain in code, in the vocabulary the literature uses, so that each reverb mode is a description written in that vocabulary, not a new piece of hand-written DSP. The first two features built on the model are:
 
 1. **The plate**, after Dattorro's tank ([Reverb_Design_Research.md](Reverb_Design_Research.md), "Griesinger and Dattorro").
-2. **The granular pre-diffuser**: grains read from the input's recent history, fed into the plate's input.
+2. **The granular pre-diffuser**: grains read from the input's recent history, fed into the plate's input. It is now the granulator, which can also sit after or beside the mode: see [grains.md](grains.md).
 
 The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Research.md). This document defines the terms, the types and the rules; it does not repeat the research.
 
@@ -16,7 +16,7 @@ The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Researc
 - The glossary: each term, its meaning, its unit and the names the literature uses for it.
 - The layers of the code and the rule for what may depend on what.
 - The C++ concepts that name each role.
-- The descriptions of the plate and the pre-diffuser.
+- The descriptions of the plate and the granulator.
 - The Moorer reverb and switching between modes, specified in [moorer.md](moorer.md).
 - The FDN reverb, specified in [fdn.md](fdn.md).
 - Gerzon's two-stage network, with stereo input, specified in [gerzon.md](gerzon.md).
@@ -27,7 +27,7 @@ The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Researc
 - Other modes. The model has to allow them, and the [Extension check](#extension-check) shows that it does.
 - Era colour. The model keeps every time in seconds so that a tank can later run at 20 or 32 kHz, but no era profile is built.
 - The page's design beyond a control for each new parameter.
-- Granular synthesis from stored files, time-shrinking and freeze.
+- Granular synthesis from stored files and time-shrinking. (Freeze is now built: see [grains.md](grains.md).)
 
 ## Glossary
 
@@ -80,7 +80,7 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | History | The delay line that holds the recent input for grains to read | seconds | source buffer, grain buffer |
 | Grain | One windowed read from the history: born, read for its duration, then gone | — | particle, splice |
 | Onset | When a grain is born | sample time | start time |
-| Grain duration | How long a grain lasts | seconds (1 ms to 1 s) | grain size, window length |
+| Grain duration | How long a grain lasts | seconds (5 ms to 2 s) | grain size, window length |
 | Source position | Where in the history the grain starts reading | seconds behind the write position | offset, position |
 | Playback rate | How fast the grain reads, as a ratio; 1 is the original pitch | ratio | pitch, transposition |
 | Envelope | The amplitude shape over a grain's duration | — | window, grain envelope |
@@ -93,6 +93,12 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Spray | Random spread of a parameter around its set value | same unit as the parameter | jitter, deviation, scatter |
 | Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
 | Fill factor | density × grain duration: under 0.5 sparse, about 1 covered, over 1 packed | — | — |
+| Granulator | The history, emitter and cloud together, wherever they sit in the chain | — | granular delay, granular processor |
+| Order | Where the granulator sits relative to the mode: Pre, Post or Parallel | — | routing, placement |
+| Grain feedback | How much of the cloud is written back into the history with the source | 0 to 1 | regeneration |
+| Reverse | The chance that a grain reads backwards | 0 to 1 | reverse probability |
+| Freeze | Recording into the history stops; grains read what it holds | — | hold, capture |
+| Reach | The furthest back a grain can start: Position plus its spray | s | — |
 
 ### Tape echo
 
@@ -119,7 +125,7 @@ From [tape-echo.md](tape-echo.md).
 ```
 liv::units        Seconds, Samples, Hertz, Gain, Coefficient, conversions, literals
 liv::dsp          domain types: DelayLine, Tap, Allpass, Loop, Tank, Grain, Cloud, ...
-liv::modes        descriptions: PlateDescription, PreDiffuserDescription, checks
+liv::modes        descriptions: PlateDescription, GranulatorDescription, checks
 Source/ (JUCE)    PluginProcessor and Parameters: the adapter between the host and liv::
 ```
 
@@ -283,17 +289,19 @@ A tap names what it reads, not a buffer: `{ Loop::B, Stage::Delay1, samplesAt (2
 
 The plugin is not released, so the template's example parameters `gain` and `channels` are replaced. `bypass` stays, because it drives the host's own bypass button. Once released, these IDs are fixed (AGENTS.md).
 
-## The granular pre-diffuser
+## The granulator
 
 ### Signal flow
+
+The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze. In Pre, the order this section first described:
 
 ```
 input L+R → mono sum → History (delay line)
 History → Cloud (up to N grains, each a moving read with an envelope and a pan)
-Cloud L+R → mono sum → blended with the dry mono sum by Grain amount → Predelay of the plate
+Cloud L, R → blended with the dry input by Grain amount → the mode
 ```
 
-The cloud's stereo output is kept for a later per-grain send, but in this first version it is summed to mono because the plate's input is mono.
+The mono modes take the average of the cloud's left and right outputs; Gerzon's network takes both ([gerzon.md](gerzon.md)).
 
 ### Invariants
 
@@ -306,18 +314,23 @@ The cloud's stereo output is kept for a later per-grain send, but in this first 
 
 | Parameter | Range | Default |
 | --- | --- | --- |
-| Grain amount | 0 to 1 | 0 (pre-diffuser off) |
-| Grain duration | 5 to 200 ms | 40 ms |
-| Density | 1 to 200 grains/s | 50 |
+| Grains On | off, on | off |
+| Order | Pre, Post, Parallel | Pre |
+| Grain amount | 0 to 1 | 0.5 |
+| Grain duration | 5 ms to 2 s | 300 ms |
+| Density | 1 to 200 grains/s | 12 |
 | Timing | synchronous or asynchronous | asynchronous |
-| Position | 0 to 1 s behind the input | 50 ms |
-| Position spray | 0 to 1 s | 20 ms |
+| Position | 0 to 6 s behind the input | 400 ms |
+| Position spray | 0 to 2 s | 300 ms |
 | Pitch | −12 to +12 semitones | 0 |
 | Pitch spray | 0 to 12 semitones | 0 |
-| Envelope shape | Gaussian, Tukey, expodec, rexpodec | Tukey |
-| Pan spray | 0 to 1 | 0.5 |
+| Reverse | 0 to 1 | 0.25 |
+| Envelope shape | Gaussian, Tukey, expodec, rexpodec | Gaussian |
+| Pan spray | 0 to 1 | 0.7 |
+| Grain feedback | 0 to 1 | 0.3 |
+| Freeze | off, on | off |
 
-The cloud's capacity is fixed at 128 grains, which covers 200 grains/s at 200 ms (fill factor 40) with room to spare. The page can show the fill factor as a derived value.
+The cloud's capacity is fixed at 128 grains. Above that fill factor, a new grain is dropped, and the cloud's gain stops falling with the fill factor, so a full cloud keeps its level ([grains.md](grains.md), "Longer grains and reach").
 
 ## Checks on descriptions
 
@@ -343,7 +356,7 @@ A new test category, `dsp`, runs without a host. Each type has a property test:
 | Emitter | over at least 10 s and 10,000 grains the mean density is within 5% of the set density; no grain violates the read invariants |
 | Cloud | never exceeds capacity; reports drops |
 | Envelopes | zero at both ends; Gaussian and Tukey are symmetric |
-| Pre-diffuser | Grain amount 0 is bit-identical to the plate alone |
+| Granulator | Grain amount 0, or Grains On off, is bit-identical to the plate alone; the three orders and the rest in [grains.md](grains.md), "Tests" |
 
 The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests". The FDN's are in [fdn.md](fdn.md), "Tests". Gerzon's network's are in [gerzon.md](gerzon.md), "Tests".
 
@@ -359,7 +372,7 @@ To show the model is not plate-specific, these must be expressible without chang
 ## Done means
 
 - `docs/domain-model.md` reviewed, and the glossary used unchanged in code, tests and parameter names.
-- The plate and the pre-diffuser built on `liv::dsp`, with the tests in [Tests](#tests) passing.
+- The plate and the granulator built on `liv::dsp`, with the tests in [Tests](#tests) passing.
 - The repo's own checks pass (AGENTS.md "Done means").
 - The plate tuned by ear against the description, with any change from Dattorro's values recorded here.
 

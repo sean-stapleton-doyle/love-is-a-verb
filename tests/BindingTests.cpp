@@ -56,7 +56,7 @@ public:
                 expect (kind == expected, id + " has the wrong kind of relay");
             }
 
-            expectEquals (total, 35);
+            expectEquals (total, 40);
             expectEquals (relays.size(), total);
 
             // The page looks relays up by parameter ID, so IDs must be unique.
@@ -71,7 +71,7 @@ public:
         beginTest ("getParameterInfo describes each parameter");
         {
             const auto info = webview::describeParameters (processor);
-            expectEquals (info.size(), 35);
+            expectEquals (info.size(), 40);
 
             if (const auto* decay = findParameter (info, params::decayTime); decay != nullptr)
             {
@@ -98,6 +98,24 @@ public:
             else
             {
                 expect (false, "mode is missing");
+            }
+
+            // docs/grains.md, "Ranges and defaults".
+            if (const auto* order = findParameter (info, params::grainOrder); order != nullptr)
+            {
+                expectEquals ((*order)["kind"].toString(), juce::String ("choice"));
+                const auto* choices = (*order)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == 3, "grainOrder has three choices");
+                if (choices != nullptr && choices->size() == 3)
+                {
+                    expectEquals ((*choices)[0].toString(), juce::String ("Pre"));
+                    expectEquals ((*choices)[1].toString(), juce::String ("Post"));
+                    expectEquals ((*choices)[2].toString(), juce::String ("Parallel"));
+                }
+            }
+            else
+            {
+                expect (false, "grainOrder is missing");
             }
 
             // docs/tape-echo.md, "The mode parameter".

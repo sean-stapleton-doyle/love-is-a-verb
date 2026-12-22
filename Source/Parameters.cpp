@@ -63,19 +63,30 @@ namespace params
         layout.add (makeFloat (balance, "Balance", ranges::balance, linear (ranges::balance, 0.001f), "", 3));
 
         layout.add (makeFloat (grainAmount, "Grain amount", ranges::grainAmount, linear (ranges::grainAmount, 0.001f), "", 3));
-        layout.add (makeFloat (grainDuration, "Grain duration", ranges::grainDurationMs, skewed (ranges::grainDurationMs, 0.1f, 40.0f), "ms", 1));
+        layout.add (makeFloat (grainDuration, "Grain duration", ranges::grainDurationMs, skewed (ranges::grainDurationMs, 0.1f, 200.0f), "ms", 1));
         layout.add (makeFloat (grainDensity, "Grain density", ranges::grainDensityHz, skewed (ranges::grainDensityHz, 0.1f, 30.0f), "Hz", 1));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { grainTiming, version }, "Grain timing",
             juce::StringArray { "Synchronous", "Asynchronous" }, static_cast<int> (Timing::asynchronous)));
-        layout.add (makeFloat (grainPosition, "Grain position", ranges::grainPositionMs, skewed (ranges::grainPositionMs, 0.1f, 200.0f), "ms", 1));
+        layout.add (makeFloat (grainPosition, "Grain position", ranges::grainPositionMs, skewed (ranges::grainPositionMs, 0.1f, 500.0f), "ms", 1));
         layout.add (makeFloat (grainPositionSpray, "Grain position spray", ranges::grainPositionSprayMs, skewed (ranges::grainPositionSprayMs, 0.1f, 200.0f), "ms", 1));
         layout.add (makeFloat (grainPitch, "Grain pitch", ranges::grainPitch, linear (ranges::grainPitch, 0.01f), "st", 2));
         layout.add (makeFloat (grainPitchSpray, "Grain pitch spray", ranges::grainPitchSpray, linear (ranges::grainPitchSpray, 0.01f), "st", 2));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { grainEnvelope, version }, "Grain envelope",
-            juce::StringArray { "Gaussian", "Tukey", "Expodec", "Rexpodec" }, static_cast<int> (Envelope::tukey)));
+            juce::StringArray { "Gaussian", "Tukey", "Expodec", "Rexpodec" }, static_cast<int> (Envelope::gaussian)));
         layout.add (makeFloat (grainPanSpray, "Grain pan spray", ranges::grainPanSpray, linear (ranges::grainPanSpray, 0.001f), "", 3));
+
+        // The grains' switch, order, feedback, reverse and freeze (docs/grains.md).
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { grainOn, version }, "Grains on", false));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { grainOrder, version }, "Grain order",
+            juce::StringArray { "Pre", "Post", "Parallel" }, static_cast<int> (GrainOrder::pre)));
+        layout.add (makeFloat (grainFeedback, "Grain feedback", ranges::grainFeedback, linear (ranges::grainFeedback, 0.001f), "", 3));
+        layout.add (makeFloat (grainReverse, "Grain reverse", ranges::grainReverse, linear (ranges::grainReverse, 0.001f), "", 3));
+        layout.add (std::make_unique<juce::AudioParameterBool> (
+            juce::ParameterID { grainFreeze, version }, "Grain freeze", false));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

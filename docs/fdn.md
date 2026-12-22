@@ -54,7 +54,7 @@ The parameter count stays 23. Only `mode`'s choices grow.
 ### Signal flow
 
 ```
-input L+R → mono sum → (pre-diffuser) → Predelay
+input L+R → mono sum → (granulator, in Pre) → Predelay
   → Early reflections (19 taps) ──────────────────────────────── × Early ──┐
   → Late delay → × b_i into each of 16 lines                               │
        line i: delay (modulated) → absorption filter_i → s_i               │

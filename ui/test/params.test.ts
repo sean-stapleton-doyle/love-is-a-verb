@@ -47,10 +47,16 @@ describe('initial values', () => {
     }
   })
 
-  test('the envelope menu has the shapes, with Tukey chosen', () => {
+  test('the envelope menu has the shapes, with Gaussian chosen', () => {
     const select = query('select[data-param="grainEnvelope"]') as HTMLSelectElement
     expect([...select.options].map((option) => option.text)).toEqual(['Gaussian', 'Tukey', 'Expodec', 'Rexpodec'])
-    expect(select.value).toBe('1')
+    expect(select.value).toBe('0')
+  })
+
+  test('the Order menu has Pre, Post and Parallel, with Pre chosen', () => {
+    const select = query('select[data-param="grainOrder"]') as HTMLSelectElement
+    expect([...select.options].map((option) => option.text)).toEqual(['Pre', 'Post', 'Parallel'])
+    expect(select.value).toBe('0')
   })
 
   test('the timing menu starts on Asynchronous', () => {
@@ -58,9 +64,28 @@ describe('initial values', () => {
   })
 
   test('grain values read in their units', () => {
-    expect(query('output[data-param-value="grainAmount"]').textContent).toBe('0 %')
-    expect(query('output[data-param-value="grainPositionSpray"]').textContent).toBe('±20 ms')
+    expect(query('output[data-param-value="grainAmount"]').textContent).toBe('50 %')
+    expect(query('output[data-param-value="grainDuration"]').textContent).toBe('300 ms')
+    expect(query('output[data-param-value="grainPositionSpray"]').textContent).toBe('±300 ms')
     expect(query('output[data-param-value="grainPitch"]').textContent).toBe('0.00 st')
+    expect(query('output[data-param-value="grainFeedback"]').textContent).toBe('30 %')
+    expect(query('output[data-param-value="grainReverse"]').textContent).toBe('25 %')
+  })
+
+  test('grain times from 1 s read in seconds', () => {
+    fire('__juce__slidergrainPosition', { eventType: 'valueChanged', value: 1200 })
+    expect(query('output[data-param-value="grainPosition"]').textContent).toBe('1.20 s')
+    fire('__juce__slidergrainPosition', { eventType: 'valueChanged', value: 400 })
+    expect(query('output[data-param-value="grainPosition"]').textContent).toBe('400 ms')
+  })
+
+  test('the grains\' On and Freeze start off, and send a press', () => {
+    const on = query('button[data-param="grainOn"]')
+    expect(on.getAttribute('aria-pressed')).toBe('false')
+    expect(query('button[data-param="grainFreeze"]').getAttribute('aria-pressed')).toBe('false')
+    on.click()
+    expect(sentTo('__juce__togglegrainOn')).toContainEqual({ eventType: 'valueChanged', value: true })
+    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: false })
   })
 
   test('bypass starts off', () => {
@@ -92,11 +117,12 @@ describe('the page sends changes', () => {
     expect(sentTo('__juce__sliderdecayTime')).toContainEqual({ eventType: 'valueChanged', value: 2 })
   })
 
-  test('choosing Gaussian sends its normalised index', () => {
+  test('choosing Expodec sends its normalised index', () => {
     const select = query('select[data-param="grainEnvelope"]') as HTMLSelectElement
-    select.value = '0'
+    select.value = '2'
     select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxgrainEnvelope')).toContainEqual({ eventType: 'valueChanged', value: 0 })
+    expect(sentTo('__juce__comboBoxgrainEnvelope')).toContainEqual({ eventType: 'valueChanged', value: 2 / 3 })
+    fire('__juce__comboBoxgrainEnvelope', { eventType: 'valueChanged', value: 0 })
   })
 
   test('a pitch above 0 shows its sign', () => {
@@ -270,9 +296,10 @@ describe('the Grains view', () => {
     expect(shownGroups('.mode-groups')).toEqual([])
     expect(shownGroups('#grains')).toEqual([
       ['Cloud', ['Amount', 'Density', 'Duration', 'Timing']],
-      ['Source', ['Position', 'Spray']],
-      ['Pitch', ['Pitch', 'Spray']],
+      ['Source', ['Position', 'Spray', 'Freeze']],
+      ['Pitch', ['Pitch', 'Spray', 'Reverse']],
       ['Shape', ['Envelope', 'Pan spray']],
+      ['Feedback', ['Feedback']],
     ])
     toggle().click()
     expect(toggle().getAttribute('aria-expanded')).toBe('false')
@@ -289,11 +316,18 @@ describe('the Grains view', () => {
     showMode(0)
   })
 
-  test('the summary gives Amount, Density and Duration once Amount is above 0', () => {
+  test('the summary gives the order, Amount, Density and Duration while the grains are on', () => {
+    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: true })
+    expect(query('#grains-summary').textContent).toBe('Pre · 50 % · 12 /s · 300 ms')
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0.5 })
     fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0.4 })
-    expect(query('#grains-summary').textContent).toBe('40 % · 50 /s · 40 ms')
-    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0 })
+    fire('__juce__slidergrainDuration', { eventType: 'valueChanged', value: 1500 })
+    expect(query('#grains-summary').textContent).toBe('Post · 40 % · 12 /s · 1.50 s')
+    fire('__juce__togglegrainOn', { eventType: 'valueChanged', value: false })
     expect(query('#grains-summary').textContent).toBe('off')
+    fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
+    fire('__juce__slidergrainAmount', { eventType: 'valueChanged', value: 0.5 })
+    fire('__juce__slidergrainDuration', { eventType: 'valueChanged', value: 300 })
   })
 })
 

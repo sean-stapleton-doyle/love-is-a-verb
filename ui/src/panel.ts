@@ -1,7 +1,7 @@
 // The panel's own behaviour (docs/ui.md): zooming it to fit the window, the
 // Grains view, and what follows a change of mode.
 
-import { getSliderState } from './juce/index.js'
+import { getComboBoxState, getSliderState, getToggleState } from './juce/index.js'
 
 /** The panel's design size, and the test player card's height under it. */
 export const design = { width: 1040, height: 540, player: 140 }
@@ -11,10 +11,16 @@ export function fitZoom(windowWidth: number, windowHeight: number, width: number
   return Math.min(windowWidth / width, windowHeight / height)
 }
 
-/** The text beside the Grains button. */
-export function grainsSummary(amount: number, density: number, duration: number): string {
-  if (amount <= 0) return 'off'
-  return `${String(Math.round(amount * 100))} % · ${String(Math.round(density))} /s · ${String(Math.round(duration))} ms`
+/** A time in milliseconds: seconds from 1 s up, whole milliseconds from 10 ms, tenths below. */
+export function milliseconds(value: number): string {
+  if (value >= 1000) return `${(value / 1000).toFixed(2)} s`
+  return value >= 10 ? `${String(Math.round(value))} ms` : `${value.toFixed(1)} ms`
+}
+
+/** The text beside the Grains switch: off, or the order and Amount, Density and Duration (docs/grains.md, "The page"). */
+export function grainsSummary(on: boolean, order: string, amount: number, density: number, duration: number): string {
+  if (!on) return 'off'
+  return `${order} · ${String(Math.round(amount * 100))} % · ${String(Math.round(density))} /s · ${milliseconds(duration)}`
 }
 
 export interface Panel {
@@ -49,13 +55,16 @@ export function bindPanel(root: Document): Panel {
   }
   toggle.addEventListener('click', () => { showGrains(toggle.getAttribute('aria-expanded') !== 'true') })
 
+  const on = getToggleState('grainOn')
+  const order = getComboBoxState('grainOrder')
   const amount = getSliderState('grainAmount')
   const density = getSliderState('grainDensity')
   const duration = getSliderState('grainDuration')
   const summarise = () => {
-    summary.textContent = grainsSummary(amount.getScaledValue(), density.getScaledValue(), duration.getScaledValue())
+    const orderName = order.properties.choices[order.getChoiceIndex()] ?? ''
+    summary.textContent = grainsSummary(on.getValue(), orderName, amount.getScaledValue(), density.getScaledValue(), duration.getScaledValue())
   }
-  for (const state of [amount, density, duration]) {
+  for (const state of [on, order, amount, density, duration]) {
     state.valueChangedEvent.addListener(summarise)
     state.propertiesChangedEvent.addListener(summarise)
   }

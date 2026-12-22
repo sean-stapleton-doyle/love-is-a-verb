@@ -15,7 +15,7 @@
 #include <numbers>
 
 // Grains, the emitter that births them and the cloud that holds them
-// (docs/domain-model.md, "Granular" and "The granular pre-diffuser").
+// (docs/domain-model.md, "Granular" and "The granulator").
 //
 // A grain is a transient, enveloped, moving read of a delay line, the history.
 // Times here are in samples at the current rate; EmitterSettings holds them in
@@ -34,14 +34,16 @@ namespace liv::dsp
     };
 
     // The read invariants. A grain born p samples behind the write head and
-    // read at rate r is, n samples later, p + n·(1 − r) samples behind it. Over
-    // its life that read must stay at or after the interpolator's minimum delay
-    // (it can't read the future: p ≥ (r − 1)·d + minimum) and inside the
-    // history (max (p, p + (1 − r)·d) ≤ capacity).
+    // read at rate r is, n samples later, p + n·(h − r) samples behind it,
+    // where h is how far the head moves a sample: 1, or 0 while the history
+    // is frozen (docs/grains.md, "Freeze"). Over its life that read must stay
+    // at or after the interpolator's minimum delay (it can't read the future:
+    // p ≥ (r − h)·d + minimum) and inside the history
+    // (max (p, p + (h − r)·d) ≤ capacity).
     template <Interpolator I>
-    constexpr bool readsInside (const GrainSpec& g, double historyCapacity)
+    constexpr bool readsInside (const GrainSpec& g, double historyCapacity, double headStep = 1.0)
     {
-        const auto end = g.position + static_cast<double> (g.length) * (1.0 - g.rate);
+        const auto end = g.position + static_cast<double> (g.length) * (headStep - g.rate);
         return g.length >= 2
             && std::min (g.position, end) >= I::minimumDelay
             && std::max (g.position, end) <= historyCapacity;
@@ -53,7 +55,7 @@ namespace liv::dsp
         void start (const GrainSpec& spec, const EnvelopeTable& table)
         {
             delay = spec.position;
-            step = 1.0 - spec.rate;
+            rate = spec.rate;
             length = spec.length;
             age = 0;
             envelope = &table;
@@ -67,21 +69,26 @@ namespace liv::dsp
         bool finished() const { return age >= length; }
 
         // Adds this sample of the grain to left and right, then moves on.
+        // headStep is how far the write head moves after this sample: 1, or
+        // 0 while the history is frozen. A grain born before Freeze turns
+        // on or off can find its read running past an end of the history;
+        // it is held there, where the history holds the silence the
+        // recording faded to.
         template <Interpolator I>
-        void process (const DelayLine& history, float& left, float& right)
+        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
         {
             // The first and last samples land on the envelope's zeros.
             const auto phase = static_cast<float> (age) / static_cast<float> (length - 1);
             const auto x = envelope->at (phase) * history.read<I> (delay);
             left += leftGain * x;
             right += rightGain * x;
-            delay += step;
+            delay = std::clamp (delay + headStep - rate, I::minimumDelay, history.capacity().value);
             ++age;
         }
 
     private:
         double delay = 0.0;
-        double step = 0.0;
+        double rate = 1.0;
         int length = 0;
         int age = 0;
         const EnvelopeTable* envelope = nullptr;
@@ -102,6 +109,7 @@ namespace liv::dsp
         float pitchSpray = 0.0f;  // semitones
         EnvelopeShape shape = EnvelopeShape::tukey;
         float panSpray = 0.5f;    // 0 .. 1
+        float reverse = 0.0f;     // the chance, 0 .. 1, that a grain reads backwards
     };
 
     // Decides when grains are born and draws each one's parameters. Spray is
@@ -128,6 +136,10 @@ namespace liv::dsp
 
         void set (const EmitterSettings& s) { settings = s; }
 
+        // How far the write head moves a sample: 1, or 0 while the history
+        // is frozen. Grains are drawn to read inside the history for it.
+        void setHeadStep (double step) { headStep = step; }
+
         // Call once per sample. Returns true when a grain is born on this
         // sample, with its parameters in spec.
         bool next (GrainSpec& spec)
@@ -153,8 +165,16 @@ namespace liv::dsp
         {
             const auto length = std::max (2, static_cast<int> (std::lround (settings.duration.value * sampleRate)));
             const auto semitones = static_cast<double> (settings.pitch) + static_cast<double> (settings.pitchSpray) * random.bipolar();
-            const auto rate = std::exp2 (semitones / 12.0);
-            const auto travel = static_cast<double> (length) * (1.0 - rate);   // change in delay over the life
+            auto rate = std::exp2 (semitones / 12.0);
+
+            // A reversed grain reads at -r: its read moves away from the
+            // write head by 1 + r samples a sample (docs/grains.md,
+            // "Reverse"). Drawn only when Reverse is on, so that at 0 the
+            // grains are the ones they were before it existed.
+            if (settings.reverse > 0.0f && random.uniform() < static_cast<double> (settings.reverse))
+                rate = -rate;
+
+            const auto travel = static_cast<double> (length) * (headStep - rate);   // change in delay over the life
 
             // Earliest and latest onset positions that keep the whole read
             // inside, a thousandth of a sample in from each bound so that
@@ -177,11 +197,12 @@ namespace liv::dsp
             spec.rate = rate;
             spec.pan = pan;
             spec.shape = settings.shape;
-            assert (readsInside<I> (spec, capacity));
+            assert (readsInside<I> (spec, capacity, headStep));
             return true;
         }
 
         EmitterSettings settings;
+        double headStep = 1.0;
         Random random;
         double sampleRate = 48000.0;
         double capacity = 0.0;
@@ -225,15 +246,16 @@ namespace liv::dsp
         }
 
         // The sum of the live grains for this sample. Read, then write: call
-        // before writing this sample's input to the history.
-        void process (const DelayLine& history, float& left, float& right)
+        // before writing this sample's input to the history. headStep is 0
+        // when no sample will be written: the history is frozen.
+        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
         {
             left = 0.0f;
             right = 0.0f;
 
             for (std::size_t i = 0; i < live;)
             {
-                grains[i].template process<I> (history, left, right);
+                grains[i].template process<I> (history, left, right, headStep);
 
                 if (grains[i].finished())
                     grains[i] = grains[--live];

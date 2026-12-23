@@ -647,7 +647,7 @@
                   </div>
                 </section>
 
-                <section class="card group g3" data-modes="ambient">
+                <section class="card group g3 two" data-modes="ambient">
                   <h3 class="sticker">Tail</h3>
                   <div class="knobs">
                     <div class="control">
@@ -660,21 +660,26 @@
                       <div class="knob" role="slider" data-param="ambientLowCut" aria-label="Low cut"><span class="disc"></span></div>
                       <output data-param-value="ambientLowCut"></output>
                     </div>
-                  </div>
-                </section>
-
-                <section class="card group g4" data-modes="ambient">
-                  <h3 class="sticker">Space</h3>
-                  <div class="knobs">
-                    <div class="control">
-                      <span class="name">Drift</span>
-                      <div class="knob" role="slider" data-param="ambientDrift" aria-label="Drift"><span class="disc"></span></div>
-                      <output data-param-value="ambientDrift"></output>
-                    </div>
                     <div class="control">
                       <span class="name">Width</span>
                       <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
                       <output data-param-value="width"></output>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="card group g4" data-modes="ambient">
+                  <h3 class="sticker">Motion</h3>
+                  <div class="knobs">
+                    <div class="control">
+                      <span class="name">Rate</span>
+                      <div class="knob" role="slider" data-param="ambientRate" aria-label="Rate"><span class="disc"></span></div>
+                      <output data-param-value="ambientRate"></output>
+                    </div>
+                    <div class="control">
+                      <span class="name">Depth</span>
+                      <div class="knob" role="slider" data-param="ambientDepth" aria-label="Depth"><span class="disc"></span></div>
+                      <output data-param-value="ambientDepth"></output>
                     </div>
                   </div>
                 </section>
@@ -703,6 +708,11 @@
                       <div class="knob" role="slider" data-param="expanseDensity" aria-label="Density"><span class="disc"></span></div>
                       <output data-param-value="expanseDensity"></output>
                     </div>
+                    <div class="control">
+                      <span class="name">Width</span>
+                      <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
+                      <output data-param-value="width"></output>
+                    </div>
                   </div>
                 </section>
 
@@ -723,20 +733,72 @@
                 </section>
 
                 <section class="card group g4" data-modes="expanse">
-                  <h3 class="sticker">Space</h3>
+                  <h3 class="sticker">Motion</h3>
                   <div class="knobs">
                     <div class="control">
-                      <span class="name">Drift</span>
-                      <div class="knob" role="slider" data-param="expanseDrift" aria-label="Drift"><span class="disc"></span></div>
-                      <output data-param-value="expanseDrift"></output>
+                      <span class="name">Rate</span>
+                      <div class="knob" role="slider" data-param="expanseRate" aria-label="Rate"><span class="disc"></span></div>
+                      <output data-param-value="expanseRate"></output>
                     </div>
                     <div class="control">
-                      <span class="name">Width</span>
-                      <div class="knob" role="slider" data-param="width" aria-label="Width"><span class="disc"></span></div>
-                      <output data-param-value="width"></output>
+                      <span class="name">Depth</span>
+                      <div class="knob" role="slider" data-param="expanseDepth" aria-label="Depth"><span class="disc"></span></div>
+                      <output data-param-value="expanseDepth"></output>
                     </div>
                   </div>
                 </section>
+              </div>
+            </div>
+          </section>
+
+          <!-- The LFOs move controls in both bands, so they stay under them (docs/lfos.md, "The page"). -->
+          <section class="motion" id="motion" aria-label="LFOs">
+            <div class="lfo" id="lfo1" role="group" aria-label="LFO 1">
+              <div class="lfo-face">
+                <h3 class="sticker">LFO 1</h3>
+                <svg class="swing" viewBox="0 0 84 34" width="84" height="34" aria-hidden="true">
+                  <path data-part="wave" />
+                  <circle data-part="dot" r="5" cx="5" cy="17" />
+                </svg>
+                <p class="lfo-note" hidden></p>
+              </div>
+              <div class="lfo-menus">
+                <select data-param="lfo1Target" aria-label="LFO 1 target"></select>
+                <select data-param="lfo1Shape" aria-label="LFO 1 shape"></select>
+              </div>
+              <div class="control beside">
+                <div class="knob" role="slider" data-param="lfo1Rate" aria-label="LFO 1 rate"><span class="disc"></span></div>
+                <span class="name">Rate</span>
+                <output data-param-value="lfo1Rate"></output>
+              </div>
+              <div class="control beside">
+                <div class="knob" role="slider" data-param="lfo1Amount" aria-label="LFO 1 amount"><span class="disc"></span></div>
+                <span class="name">Amount</span>
+                <output data-param-value="lfo1Amount"></output>
+              </div>
+            </div>
+            <div class="lfo" id="lfo2" role="group" aria-label="LFO 2">
+              <div class="lfo-face">
+                <h3 class="sticker">LFO 2</h3>
+                <svg class="swing" viewBox="0 0 84 34" width="84" height="34" aria-hidden="true">
+                  <path data-part="wave" />
+                  <circle data-part="dot" r="5" cx="5" cy="17" />
+                </svg>
+                <p class="lfo-note" hidden></p>
+              </div>
+              <div class="lfo-menus">
+                <select data-param="lfo2Target" aria-label="LFO 2 target"></select>
+                <select data-param="lfo2Shape" aria-label="LFO 2 shape"></select>
+              </div>
+              <div class="control beside">
+                <div class="knob" role="slider" data-param="lfo2Rate" aria-label="LFO 2 rate"><span class="disc"></span></div>
+                <span class="name">Rate</span>
+                <output data-param-value="lfo2Rate"></output>
+              </div>
+              <div class="control beside">
+                <div class="knob" role="slider" data-param="lfo2Amount" aria-label="LFO 2 amount"><span class="disc"></span></div>
+                <span class="name">Amount</span>
+                <output data-param-value="lfo2Amount"></output>
               </div>
             </div>
           </section>

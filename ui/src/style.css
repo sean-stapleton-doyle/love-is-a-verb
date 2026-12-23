@@ -1,5 +1,5 @@
 /* The neobrutalist panel (docs/ui.md): bright grounds, off-white cards, ink
-   outlines and hard shadows. The panel is laid out at 1040 x 756 design
+   outlines and hard shadows. The panel is laid out at 1040 x 852 design
    pixels; panel.ts scales .scaler to fit the window. */
 
 :root {
@@ -51,7 +51,7 @@ body {
 
 .panel {
   width: 1040px;
-  height: 756px;
+  height: 852px;
   display: flex;
   flex-direction: column;
 }
@@ -148,22 +148,47 @@ h3 {
   color: var(--card);
 }
 
-/* Off, the grains' cards lie flat and grey, but still read and turn. */
+/* Whatever does nothing just now is grey and faint, but still reads and
+   turns: idle.ts decides (docs/ui.md, "Greyed controls"). */
+.idle,
+.grains.off .group,
+.lfo.still {
+  --knob: #c9c6bc;
+}
+
+.control.idle > *,
+.idle:not(.control),
+.grains.off .group > *,
+.lfo.still .sticker,
+.lfo.still .swing {
+  opacity: 0.45;
+}
+
+/* Once is enough. */
+.grains.off .group .idle > * {
+  opacity: 1;
+}
+
+/* An LFO with nothing to move can still be given something. */
+.lfo.still .lfo-menus select:first-child {
+  background-color: var(--card);
+}
+
 .grains.off .card {
   box-shadow: none;
 }
 
-.grains.off .group {
-  --knob: #c9c6bc;
+/* Bypassed, everything but Bypass itself. */
+.stage.bypassed {
+  --ground: #d5d2c8;
 }
 
-/* The tempo sets it: Density under a Timing, Time under a Sync. */
-.control.by-tempo {
-  --knob: #c9c6bc;
-}
-
-.control.by-tempo output {
-  opacity: 0.55;
+.bypassed .band,
+.bypassed .strip,
+.bypassed .motion,
+.bypassed .head .beside {
+  filter: grayscale(1);
+  opacity: 0.45;
 }
 
 .grains .band-head .button {
@@ -525,6 +550,101 @@ select {
   font-size: 12px;
   font-weight: 700;
   text-transform: none;
+}
+
+/* "Octave down" has to fit in the narrowest card. */
+.mode-groups .group select {
+  max-width: calc(100% + 6px);
+  padding: 0 14px 0 5px;
+  background-position: right 3px center;
+  background-size: 8px;
+  font-size: 11px;
+  letter-spacing: -0.01em;
+}
+
+/* The LFOs: a strip under the two bands, half each (docs/lfos.md). */
+.motion {
+  box-sizing: border-box;
+  height: 96px;
+  flex-shrink: 0;
+  display: flex;
+  border-top: var(--outline);
+  background: var(--card);
+}
+
+.lfo {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  --knob: #ffd84d;
+}
+
+.lfo + .lfo {
+  border-left: var(--outline);
+  --knob: #5ea8ff;
+}
+
+.lfo-face {
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.lfo .sticker {
+  transform: rotate(-1.5deg);
+}
+
+.lfo-menus {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lfo-menus select {
+  width: 132px;
+  height: 31px;
+  padding: 0 24px 0 9px;
+  background-color: var(--knob);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: none;
+}
+
+.lfo-menus select + select {
+  background-color: var(--card);
+}
+
+.swing { display: block; overflow: visible; }
+.swing [data-part='wave'] { stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; fill: none; }
+.swing [data-part='dot'] { fill: var(--knob); stroke: var(--ink); stroke-width: 2.5; }
+
+/* Why this LFO moves nothing, in the curve's place. */
+.lfo-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* The mark on a knob's ring that an LFO moves: --moved is 0..1. */
+.knob.moved::after {
+  content: '';
+  position: absolute;
+  box-sizing: border-box;
+  left: calc(50% - 6px);
+  top: -2px;
+  width: 12px;
+  height: 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--card);
+  transform-origin: 50% calc(var(--size) / 2 + 2px);
+  transform: rotate(calc(-135deg + var(--moved) * 270deg));
 }
 
 /* A pressed button turns ink and drops into its shadow. */

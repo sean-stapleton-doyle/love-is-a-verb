@@ -11,7 +11,7 @@ Valhalla Supermassive is the best-known reverb of the first kind. Its insides ar
 
 ### In scope
 
-- The Expanse mode: Decay, Delay, Warp, Density, Drift, Tone, Low cut, and its page.
+- The Expanse mode: Decay, Delay, Warp, Density, Rate, Depth, Tone, Low cut, and its page.
 - Play over: one new button beside Hold.
 - The turning matrix, shared by both.
 
@@ -85,10 +85,10 @@ Density turns three of the matrix's four steps from 0° to 45°. The fourth alwa
 
 - **Decay** is a time, as in the other modes, not a feedback amount: each line's gain is worked out from its length, so changing Delay or Warp doesn't change how long the tail lasts.
 - **Tone** halves the decay at its frequency, with Ambient's absorption filter.
-- **Drift** moves each line on its own slow sine, by up to 4 ms, or a tenth of the line if that is less. Even at Warp 0 the echoes then come slowly apart, more so on every pass.
+- **Rate and Depth** move each line on its own slow sine, by up to 8 ms, or a tenth of the line if that is less, as in Ambient. They replaced one knob, Drift ([lfos.md](lfos.md)). Even at Warp 0 the echoes then come slowly apart, more so on every pass.
 - **Level**: a longer Decay or a shorter Delay piles up more sound. The input makes up for half of that, in decibels, as in Ambient.
 - **A soft limit** guards the loop, as in Ambient.
-- **Drift** costs the top octave a little on every pass, so at the longest Decay the very highest sounds fade sooner.
+- **Moving lines** cost the top octave a little on every pass, so at the longest Decay the very highest sounds fade sooner.
 - **Memory**: sixteen lines of 2 s take about 8 MB at 48 kHz and 34 MB at 192 kHz, allocated when the plugin is prepared, whatever the mode. Clearing that much on the audio thread would take too long, so a reset only marks where the new sound starts, and nothing older is read.
 
 ## Play over
@@ -116,12 +116,13 @@ Releasing Hold turns everything back: the halves mix again, and it all fades at 
 | Delay | `expanseDelay` (new) | 0.05 to 2 s, skewed, centre 0.5 | 0.6 s | ms, s |
 | Warp | `expanseWarp` (new) | 0 to 1 | 0.6 | % |
 | Density | `expanseDensity` (new) | 0 to 1 | 0.8 | % |
-| Drift | `expanseDrift` (new) | 0 to 1 | 0.4 | % |
+| Rate | `expanseRate` | 0.02 to 5 Hz, skewed, centre 0.3 | 0.156 Hz | Hz |
+| Depth | `expanseDepth` | 0 to 1 | 0.20 | % |
 | Tone | `expanseTone` (new) | 1 to 20 kHz, skewed | 6 kHz | Hz, "open" |
 | Low cut | `expanseLowCut` (new) | 20 to 500 Hz, skewed | 100 Hz | Hz, "off" at 20 |
 | Play over | `ambientPlayOver` (new) | off, on | **on** | button |
 
-That makes 63 + 8 = 71 parameters. Predelay and Width are the shared ones. Size isn't used: Delay does its work.
+Predelay and Width are the shared ones. Size isn't used: Delay does its work.
 
 Play over is on by default, so **Hold behaves differently from today** until it is turned off, in saved projects too. The plugin isn't released, so nobody else's projects are affected.
 
@@ -132,7 +133,7 @@ Expanse's tail length is Predelay + Decay.
 | | |
 | --- | --- |
 | Big knob | Decay (`expanseDecay`) |
-| Cards | Echo (Delay, Warp) · Spread (Density) · Tail (Tone, Low cut) · Space (Drift, Width) |
+| Cards | Echo (Delay, Warp) · Spread (Density, Width) · Tail (Tone, Low cut) · Motion (Rate, Depth) |
 | Ground; colours | `#FFBE6B`; `#5EA8FF #FF6B9A #FFD84D #3DDC97 #B98AFF` |
 | Description | "Sixteen long delays that feed each other. From one clean echo to a vast, slow wash." |
 | Graph | the first echoes as stems, at the times and levels that Delay, Warp and Density give them, under the line of the decay |
@@ -147,7 +148,7 @@ In Ambient, a **Play over** button sits beside Hold. While held with it on, the 
 | Part | Test |
 | --- | --- |
 | Turning matrix | at 45° it matches the Hadamard matrix; energy is kept at every angle, and while the angles move; at 0° two halves don't leak into each other |
-| Clean echo | at Warp 0 and Drift 0, echoes 1 to 8 fall in equal steps, within 0.1 dB at Density 0 and 0.4 dB above it, where Smear runs one into the next; at Density 0 a left-only input alternates sides |
+| Clean echo | at Warp 0 and Depth 0, echoes 1 to 8 fall in equal steps, within 0.1 dB at Density 0 and 0.4 dB above it, where Smear runs one into the next; at Density 0 a left-only input alternates sides |
 | Decay | 60 dB in Decay within 10 %, from 1 to 120 s, at three Delays and Warps; Tone halves it at its frequency |
 | Wash | at Density 1 the tail is as dense as noise within 5 s at the defaults for the rest; the sides' correlation is under 0.5 |
 | Level | within 12 dB from the shortest Delay to the longest, under steady noise, at the default Decay |
@@ -157,13 +158,13 @@ In Ambient, a **Play over** button sits beside Hold. While held with it on, the 
 | Ambient unchanged | with Hold off, and with Hold alone, the output matches the version before Play over within −100 dB (compared once, while building) |
 | All | no NaN, denormal or growth over the ranges, at 44.1, 48, 96 and 192 kHz, with loud noise for 60 s at the longest Decay |
 
-`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail length; the level at the defaults is within 6 dB of the plate's. `bindings`: 71 parameters.
+`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail length; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
 
 Page: the cards, the big knob, Play over, the value formats, the graph and the captions.
 
 ## Tried first
 
-A prototype outside the plugin, without Tone, Drift or Smear, at 48 kHz:
+A prototype outside the plugin, without Tone, moving lines or Smear, at 48 kHz:
 
 | | Measured |
 | --- | --- |
@@ -190,7 +191,7 @@ At 48 kHz, in Release, on the machine it was built on:
 | | Measured | Limit |
 | --- | --- | --- |
 | CPU, Expanse | 0.7 % of one core; 3.0 % at 192 kHz | 5 % |
-| Time to fall 60 dB, Decay 1 to 120 s, several Delays and Warps, Drift 0 and 1 | within 8 % | within 10 % |
+| Time to fall 60 dB, Decay 1 to 120 s, several Delays and Warps, still and moving | within 8 % | within 10 % |
 | How dense a click's tail is at Density 1, against noise, at 0.6, 1.2, 2 and 3 s | 0.32, 0.65, 0.91, 0.99 | 0.85 at 4.5 s |
 | The sides' correlation | 0.01 | 0.5 |
 | Steady level, Delay 0.05 s against 2 s, Decay 20 s | 10 dB apart (13.5 at Decay 10 s) | 12 dB at Decay 20 s |

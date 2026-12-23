@@ -28,14 +28,14 @@ namespace
         return r;
     }
 
-    // Plain: no swell, shimmer, drift or colour, for measuring the tank.
+    // Plain: no swell, shimmer, motion or colour, for measuring the tank.
     AmbientSettings plain (double decay = 12.0)
     {
         AmbientSettings s;
         s.decayTime = { decay };
         s.bloom = { 0.0 };
         s.shimmer = 0.0f;
-        s.drift = 0.0f;
+        s.depth = 0.0f;
         s.tone = { 20000.0 };
         s.lowCut = { 20.0 };
         return s;
@@ -260,12 +260,13 @@ public:
     {
         beginTest ("the tail falls 60 dB in Decay, within 10%");
         for (const auto decay : { 1.0, 3.0, 12.0, 60.0 })
-            for (const auto drift : { 0.0f, 1.0f })
+            for (const auto& [speed, depth] : { std::pair { 0.2, 0.0f }, { 0.02, 1.0f }, { 5.0, 1.0f } })
             {
                 auto s = plain (decay);
-                s.drift = drift;
+                s.rate = { speed };
+                s.depth = depth;
                 const auto got = tailOf (s, std::min (decay * 0.8, 15.0));
-                logMessage ("Decay " + juce::String (decay) + " s, Drift " + juce::String (drift) + ": " + juce::String (got, 2) + " s");
+                logMessage ("Decay " + juce::String (decay) + " s, Rate " + juce::String (speed) + ", Depth " + juce::String (depth) + ": " + juce::String (got, 2) + " s");
                 expectWithinAbsoluteError (got, decay, 0.1 * decay);
             }
 
@@ -346,7 +347,7 @@ public:
         {
             auto s = plain (60.0);
             s.shimmer = 1.0f;
-            s.drift = 1.0f;
+            s.depth = 1.0f;
             s.interval = interval;
             auto r = make (s);
             Random noise { 3 };
@@ -392,10 +393,11 @@ public:
     void runTest() override
     {
         beginTest ("Hold keeps the level within 3 dB for 30 s and lets nothing new in");
-        for (const auto drift : { 0.5f, 1.0f })
+        for (const auto& [speed, depth] : { std::pair { 0.167, 0.25f }, { 0.02, 1.0f }, { 5.0, 1.0f } })
         {
             AmbientSettings s;
-            s.drift = drift;
+            s.rate = { speed };
+            s.depth = depth;
             auto r = make (s);
             auto quiet = make (s);
             Pink noise;
@@ -416,7 +418,7 @@ public:
                 alone.push_back (q.left);
             }
             const auto start = db (level (held, 3.2, 4.2, rate)), end = db (level (held, 33.0, 34.0, rate));
-            logMessage ("Drift " + juce::String (drift) + ": " + juce::String (start, 2) + " dB, 30 s later " + juce::String (end, 2) + " dB");
+            logMessage ("Rate " + juce::String (speed) + ", Depth " + juce::String (depth) + ": " + juce::String (start, 2) + " dB, 30 s later " + juce::String (end, 2) + " dB");
             expectWithinAbsoluteError (end, start, 3.0);
 
             auto difference = 0.0f;   // once the gate has closed, what is played makes none
@@ -446,7 +448,7 @@ public:
             // that has faded, both must hold the same.
             auto s = plain (4.0);
             s.shimmer = 0.5f;
-            s.drift = 0.3f;
+            s.depth = 0.15f;
             s.playOver = true;
             auto played = make (s), alone = make (s);
             Pink noise;
@@ -576,7 +578,8 @@ public:
             using Change = void (*) (AmbientSettings&);
             const std::pair<const char*, Change> changes[] {
                 { "Size", [] (AmbientSettings& s) { s.size = 1.3; } },
-                { "Drift", [] (AmbientSettings& s) { s.drift = 1.0f; } },
+                { "Rate", [] (AmbientSettings& s) { s.rate = { 5.0 }; } },
+                { "Depth", [] (AmbientSettings& s) { s.depth = 1.0f; } },
                 { "Width", [] (AmbientSettings& s) { s.width = 0.2f; } },
                 { "Bloom", [] (AmbientSettings& s) { s.bloom = { 2.0 }; } },
                 { "Tone", [] (AmbientSettings& s) { s.tone = { 1500.0 }; } },
@@ -655,7 +658,8 @@ public:
                 s.interval = static_cast<Interval> (random.nextBits() % 4);
                 s.tone = { between (1000.0, 20000.0) };
                 s.lowCut = { between (20.0, 500.0) };
-                s.drift = part();
+                s.rate = { between (0.02, 5.0) };
+                s.depth = part();
                 s.size = between (0.5, 1.5);
                 s.width = part();
                 s.hold = random.uniform() < 0.2;

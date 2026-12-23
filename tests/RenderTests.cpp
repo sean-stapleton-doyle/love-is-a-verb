@@ -994,7 +994,15 @@ public:
                 { params::ambientInterval, 2.0f },
                 { params::ambientTone, 2500.0f },
                 { params::ambientLowCut, 250.0f },
-                { params::ambientDrift, 0.9f },
+                { params::ambientRate, 1.5f },
+                { params::ambientDepth, 0.9f },
+                { params::expanseRate, 0.05f },
+                { params::expanseDepth, 0.7f },
+                { params::lfo1Rate, 0.4f },
+                { params::lfo1Shape, 1.0f },
+                { params::lfo1Amount, -0.6f },
+                { params::lfo1Target, 4.0f },
+                { params::lfo2Target, 9.0f },
                 { params::ambientHold, 1.0f },
             };
             for (const auto& [id, value] : newer)

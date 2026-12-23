@@ -10,7 +10,7 @@ The other seven modes start at once, keep the pitch they are given and stop at 3
 
 - **Bloom**: the sound swells in over up to 4 s.
 - **Shimmer**: part of the tail is shifted up (or down) on every pass round the tank.
-- **Drift**: deep, slow modulation of every delay line.
+- **Motion**: deep, slow modulation of every delay line, with its Rate and Depth.
 - **Hold**: the tail stops fading, and nothing new gets in.
 - Decay up to 60 s. Stereo input.
 - Its page: cards, colours, graph, caption.
@@ -30,7 +30,8 @@ New rows for [domain-model.md](domain-model.md):
 | Bloom | How long the reverb takes to swell to its loudest | s | attack, swell, reverse envelope |
 | Shimmer | How much of the tail changes pitch on each pass | 0 to 1 | pitch-shifted feedback |
 | Interval | How far Shimmer shifts | semitones | — |
-| Drift | How far and how fast the delay lines wander | 0 to 1 | modulation, chorus |
+| Rate | The average speed of the delay lines' movement | Hz | modulation rate |
+| Depth | How far the delay lines move | 0 to 1 | modulation depth, chorus |
 | Hold | The tank loses nothing and hears nothing | — | freeze, infinite |
 
 ## Signal flow
@@ -65,7 +66,7 @@ I first considered feeding one tank into another, which needs no taps. Its swell
 The FDN's structure ([fdn.md](fdn.md)): 16 lines, a Hadamard matrix and an absorption filter a line, which gives the exact Decay and a half-decay frequency (Tone).
 
 - **Longer lines**, 60 to 230 ms against the FDN's 30 to 100, prime at 48 kHz: a wider, slower space.
-- **Drift** moves every line on its own slow sine, by up to 4 ms at 0.05 to 0.4 Hz. At full Drift a tone wanders by up to about 17 cents. The reads are six-point Lagrange, which never gain at any frequency. Over 30 s of Hold they lose about 0.4 dB at 5 kHz, where cubic ones would lose 4.
+- **Rate and Depth** move every line on its own slow sine, by up to 8 ms. Rate is the average speed of the sixteen, and Depth how far they go, held back where a line would bend the pitch by more than 2 % on one pass ([lfos.md](lfos.md), "Rate and Depth in Ambient and Expanse"). They replaced one knob, Drift, which set both. The reads are six-point Lagrange, which never gain at any frequency. Over 30 s of Hold they lose about 0.4 dB at 5 kHz, where cubic ones would lose 4.
 - **Stereo**: left enters by the even lines and right by the odd, and each comes out 6 dB louder from its own lines, so a sound starts on its own side. The matrix then spreads it.
 - **Level**: a steady sound piles up more in a longer tail. The input makes up for half of that, in decibels: 5 dB up at 1 s, 3.5 dB down at 60 s. It acts on the input, so turning Decay doesn't move the tail's level.
 - Every setting moves with a 50 ms time constant, and Size glides, bending the pitch a little.
@@ -88,7 +89,7 @@ v ← v + u · (cos θ · p + sin θ · shift (p) − p),   θ = Shimmer · 90°
 
 ### Hold
 
-A button in the reverb's heading. Over 50 ms the lines' gains go to 1, Tone and Shimmer switch off and the input closes, on both sides of the bloom, so what is played over a hold isn't heard after it either. Drift carries on, so the held sound keeps moving. Off again, the tail falls at Decay.
+A button in the reverb's heading. Over 50 ms the lines' gains go to 1, Tone and Shimmer switch off and the input closes, on both sides of the bloom, so what is played over a hold isn't heard after it either. The lines go on moving, so the held sound does too. Off again, the tail falls at Decay.
 
 That is Hold with **Play over** off. With it on, the default, only half of the tank holds and the other half stays live: see [expanse.md](expanse.md), "Play over".
 
@@ -103,10 +104,11 @@ That is Hold with **Play over** off. With it on, the default, only half of the t
 | Interval | `ambientInterval` (new) | the four choices above | Octave up | |
 | Tone | `ambientTone` (new) | 1 to 20 kHz, skewed | 5 kHz | Hz, "open" |
 | Low cut | `ambientLowCut` (new) | 20 to 500 Hz, skewed | 100 Hz | Hz, "off" at 20, where it still keeps DC out |
-| Drift | `ambientDrift` (new) | 0 to 1 | 0.5 | % |
+| Rate | `ambientRate` | 0.02 to 5 Hz, skewed, centre 0.3 | 0.167 Hz | Hz |
+| Depth | `ambientDepth` | 0 to 1 | 0.25 | % |
 | Hold | `ambientHold` (new) | off, on | off | button |
 
-That made 55 + 8 = 63 parameters; Play over came later ([expanse.md](expanse.md), "Parameters"). Predelay, Size and Width are the shared ones.
+Play over came later ([expanse.md](expanse.md), "Parameters"), and Rate and Depth in place of Drift after it ([lfos.md](lfos.md)). Predelay, Size and Width are the shared ones.
 
 The tail length is Predelay + Bloom + Decay, and infinite while Hold is on.
 
@@ -115,7 +117,7 @@ The tail length is Predelay + Bloom + Decay, and infinite while Hold is on.
 | | |
 | --- | --- |
 | Big knob | Decay (`ambientDecay`) |
-| Cards | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut) · Space (Drift, Width) |
+| Cards | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut, Width) · Motion (Rate, Depth) |
 | Ground; colours | `#8DE8F2`; `#FF6B9A #FFD84D #B98AFF #3DDC97 #FF9147` |
 | Description | "A slow swell into a wide, drifting tank. Shimmer sends the tail climbing." |
 | Graph | the level rising over Bloom and falling over Decay, filled; dashed, the shifted part growing under it |
@@ -138,7 +140,7 @@ Hold and Play over sit beside the Mode menu and show in this mode only. Held wit
 | Stereo | Width 0 gives both sides the same; a left-only input starts louder on the left |
 | All | no NaN, denormal or growth over the ranges, at 44.1, 48, 96 and 192 kHz |
 
-`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail lengths; the level at the defaults is within 6 dB of the plate's. `bindings`: 63 parameters.
+`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail lengths; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
 
 Page: the cards, the big knob, Hold, the value formats, the graph and both captions.
 
@@ -160,6 +162,6 @@ At 48 kHz, in Release, on the machine it was built on:
 | Time to fall 60 dB at Decay 1, 3, 12 and 60 s | 1.03 to 1.06, 3.0, 11.9 to 12.0, 58.3 to 60.1 s | within 10 % |
 | The loudest moment at Bloom 0.5, 1, 2 and 4 s | 0.62, 1.07, 2.08, 4.03 s | within 25 % |
 | A 20 s tail at Shimmer 1 | 15 to 16 s, whatever the Interval | 22 s |
-| Hold, after 30 s | −0.2 dB at Drift 0.5, −0.4 at 1 | 3 dB |
+| Hold, after 30 s | −0.1 to −0.2 dB | 3 dB |
 | The tank under loud pink noise at the defaults | 0.14 | the soft limit's knee, 0.7 |
 | Level against the plate, both at their defaults | −3.9 dB after an impulse, −2.2 dB under steady noise | 6 dB |

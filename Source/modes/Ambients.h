@@ -8,8 +8,8 @@
 namespace liv::modes
 {
     // Sixteen lines from 60 to 230 ms, spaced geometrically and moved up to a
-    // prime number of samples at 48 kHz. No two rates are equal, so the lines
-    // never drift together.
+    // prime number of samples at 48 kHz. No two speeds are equal, so the lines
+    // never move together.
     inline constexpr dsp::AmbientDescription ambientSpace {
         .delays = {{
             units::samplesAt (2887, 48000), units::samplesAt (3163, 48000),
@@ -21,9 +21,9 @@ namespace liv::modes
             units::samplesAt (8443, 48000), units::samplesAt (9239, 48000),
             units::samplesAt (10099, 48000), units::samplesAt (11047, 48000),
         }},
-        .excursion = units::Seconds { 0.004 },
-        .rates = {{ { 0.31 }, { 0.13 }, { 0.37 }, { 0.07 }, { 0.23 }, { 0.40 }, { 0.17 }, { 0.28 },
-                    { 0.10 }, { 0.34 }, { 0.20 }, { 0.05 }, { 0.26 }, { 0.15 }, { 0.38 }, { 0.12 } }},
+        .excursion = units::Seconds { 0.008 },
+        .speeds = {{ { 0.31 }, { 0.13 }, { 0.37 }, { 0.07 }, { 0.23 }, { 0.40 }, { 0.17 }, { 0.28 },
+                     { 0.10 }, { 0.34 }, { 0.20 }, { 0.05 }, { 0.26 }, { 0.15 }, { 0.38 }, { 0.12 } }},
         .bloom = {{ { {{ { 0.0131 }, { 0.0227 }, { 0.0373 }, { 0.0601 } }}, { 0.6f }, { 4.0 }, 11 },
                     { {{ { 0.0139 }, { 0.0211 }, { 0.0397 }, { 0.0577 } }}, { 0.6f }, { 4.0 }, 29 } }},
         .shimmerWindow = units::Seconds { 0.12 },

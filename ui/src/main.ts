@@ -6,6 +6,8 @@ import '@fontsource/space-mono/latin-400.css'
 import '@fontsource/space-mono/latin-700.css'
 import './style.css'
 import { bindAudition } from './audition'
+import { bindIdle } from './idle'
+import { bindLfos } from './lfos'
 import { bindMeter } from './meter'
 import { bindModes } from './modes'
 import { bindPanel, milliseconds } from './panel'
@@ -29,8 +31,22 @@ export const filterName: Formatter = (value, info) => {
   return value < 0 ? `LP ${hertz(20000 * 0.01 ** -value, info)}` : `HP ${hertz(20 * 250 ** value, info)}`
 }
 
+/** A slow speed: three figures, "0.167 Hz" or "1.50 Hz". */
+const slowHertz: Formatter = (value) => `${value.toFixed(value < 0.9995 ? 3 : 2)} Hz`
+
+/** An LFO's speed: the length of a cycle up to 1 Hz, then the rate. */
+const cycle: Formatter = (value) => (value < 0.9995 ? `${(1 / value).toFixed(value > 0.1005 ? 1 : 0)} s` : `${value.toFixed(2)} Hz`)
+const signedPercent: Formatter = (value) => {
+  const whole = Math.round(value * 100)
+  return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${String(Math.abs(whole))} %`
+}
+
 /** How each parameter's value reads on the page, by parameter ID (see Source/Parameters.h). */
 export const formats: Record<string, Formatter> = {
+  lfo1Rate: cycle,
+  lfo2Rate: cycle,
+  lfo1Amount: signedPercent,
+  lfo2Amount: signedPercent,
   predelay: (value) => `${String(Math.round(value))} ms`,
   bandwidth: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
   inputDiffusion: percent,
@@ -75,12 +91,14 @@ export const formats: Record<string, Formatter> = {
   ambientShimmer: percent,
   ambientTone: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
   ambientLowCut: (value, info) => (value <= info.min ? 'off' : hertz(value, info)),
-  ambientDrift: percent,
+  ambientRate: slowHertz,
+  ambientDepth: percent,
   expanseDecay: (value) => `${value.toFixed(1)} s`,
   expanseDelay: (value) => milliseconds(value * 1000),
   expanseWarp: percent,
   expanseDensity: percent,
-  expanseDrift: percent,
+  expanseRate: slowHertz,
+  expanseDepth: percent,
   expanseTone: (value, info) => (value >= info.max ? 'open' : hertz(value, info)),
   expanseLowCut: (value, info) => (value <= info.min ? 'off' : hertz(value, info)),
   // The tape speed, read as head 1's delay (docs/tape-echo.md, "The page").
@@ -116,10 +134,13 @@ async function start(): Promise<void> {
   let mode = 'plate'
   const dampingMax = parameters.find((p) => p.id === 'damping')?.max ?? 20000
   const redraw = bindPlot(element('.plot'), element('.caption'), () => mode, dampingMax)
+  const refreshIdle = bindIdle(document, parameters, () => mode)
+  bindLfos(document, () => mode)
   bindModes(document, parameters, 'mode', (shown) => {
     mode = shown
     panel.modeChanged()
     redraw()
+    refreshIdle()
   })
 
   // The test player, in the Standalone app only. A failure here mustn't

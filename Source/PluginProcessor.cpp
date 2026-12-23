@@ -79,7 +79,12 @@ namespace
     static_assert (static_cast<int> (params::Timing::thirtySecond) == static_cast<int> (liv::dsp::Timing::thirtySecond));
     static_assert (static_cast<int> (params::TapSync::sixteenth) == static_cast<int> (liv::dsp::TapSync::sixteenth));
     static_assert (static_cast<int> (params::Interval::octaveDown) == static_cast<int> (liv::dsp::Interval::octaveDown));
+    static_assert (static_cast<int> (params::LfoShape::random) == static_cast<int> (liv::dsp::LfoShape::random));
+    static_assert (static_cast<int> (params::LfoTarget::grainPitch) == static_cast<int> (liv::dsp::LfoTarget::grainPitch));
+    static_assert (static_cast<std::size_t> (params::LfoTarget::grainPitch) + 1 == liv::dsp::lfoTargetCount);
     static_assert (static_cast<int> (params::GrainEngine::taps) == static_cast<int> (liv::dsp::Engine::taps));
+
+    using Target = liv::dsp::LfoTarget;
 
     template <typename Enum>
     Enum choiceOf (const std::atomic<float>& value, Enum last)
@@ -159,16 +164,26 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::ambientInterval),
                valueOf (state, params::ambientTone),
                valueOf (state, params::ambientLowCut),
-               valueOf (state, params::ambientDrift),
+               valueOf (state, params::ambientRate),
+               valueOf (state, params::ambientDepth),
                valueOf (state, params::ambientHold),
                valueOf (state, params::ambientPlayOver),
                valueOf (state, params::expanseDecay),
                valueOf (state, params::expanseDelay),
                valueOf (state, params::expanseWarp),
                valueOf (state, params::expanseDensity),
-               valueOf (state, params::expanseDrift),
+               valueOf (state, params::expanseRate),
+               valueOf (state, params::expanseDepth),
                valueOf (state, params::expanseTone),
-               valueOf (state, params::expanseLowCut) },
+               valueOf (state, params::expanseLowCut),
+               valueOf (state, params::lfo1Rate),
+               valueOf (state, params::lfo1Shape),
+               valueOf (state, params::lfo1Amount),
+               valueOf (state, params::lfo1Target),
+               valueOf (state, params::lfo2Rate),
+               valueOf (state, params::lfo2Shape),
+               valueOf (state, params::lfo2Amount),
+               valueOf (state, params::lfo2Target) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::modes::granulator),
       plate (liv::modes::dattorroPlate),
@@ -179,7 +194,14 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
       spectral (liv::modes::spectralCloud),
       resonator (liv::modes::resonatorBank),
       ambient (liv::modes::ambientSpace),
-      expanse (liv::modes::expanseWide)
+      expanse (liv::modes::expanseWide),
+      knobs { state.getParameterRange (params::mix), state.getParameterRange (params::damping),
+              state.getParameterRange (params::resonatorBrightness), state.getParameterRange (params::treble),
+              state.getParameterRange (params::ambientTone), state.getParameterRange (params::expanseTone),
+              state.getParameterRange (params::ambientLowCut), state.getParameterRange (params::expanseLowCut),
+              state.getParameterRange (params::width), state.getParameterRange (params::expanseDensity),
+              state.getParameterRange (params::ambientShimmer), state.getParameterRange (params::grainPosition),
+              state.getParameterRange (params::grainDensity), state.getParameterRange (params::grainPitch) }
 {
     // The plugin's code is shared by every format, so this is decided at run
     // time. In the VST3 and AU there is no audition, and processBlock takes
@@ -239,12 +261,12 @@ liv::dsp::SpectralSettings PluginProcessor::spectralSettings() const
     liv::dsp::SpectralSettings s;
     s.predelay = smoothed.predelay;
     s.decayTime = smoothed.decayTime;
-    s.damping = smoothed.damping;
+    s.damping.value = moved (static_cast<float> (smoothed.damping.value), Target::tone, knobs.damping);
     s.warp = values.spectralWarp.load();
     s.shift = values.spectralShift.load();
     s.phase = values.spectralPhase.load();
     s.refresh = values.spectralRefresh.load();
-    s.width = smoothedMoorer.width;
+    s.width = moved (smoothedMoorer.width, Target::width, knobs.width);
     return s;
 }
 
@@ -255,9 +277,9 @@ liv::dsp::ResonatorSettings PluginProcessor::resonatorSettings() const
     s.decayTime = liv::units::Seconds { values.decayTime.load() };
     s.pitch = values.resonatorPitch.load();
     s.structure = values.resonatorStructure.load();
-    s.brightness = values.resonatorBrightness.load();
+    s.brightness = moved (values.resonatorBrightness.load(), Target::tone, knobs.brightness);
     s.position = values.resonatorPosition.load();
-    s.width = values.width.load();
+    s.width = moved (values.width.load(), Target::width, knobs.width);
     return s;
 }
 
@@ -269,13 +291,14 @@ liv::dsp::AmbientSettings PluginProcessor::ambientSettings() const
     s.predelay = smoothed.predelay;
     s.decayTime = liv::units::Seconds { values.ambientDecay.load() };
     s.bloom = liv::units::Seconds { values.ambientBloom.load() };
-    s.shimmer = values.ambientShimmer.load();
+    s.shimmer = moved (values.ambientShimmer.load(), Target::shimmer, knobs.shimmer);
     s.interval = choiceOf (values.ambientInterval, liv::dsp::Interval::octaveDown);
-    s.tone = liv::units::Hertz { values.ambientTone.load() };
-    s.lowCut = liv::units::Hertz { values.ambientLowCut.load() };
-    s.drift = values.ambientDrift.load();
+    s.tone = liv::units::Hertz { moved (values.ambientTone.load(), Target::tone, knobs.ambientTone) };
+    s.lowCut = liv::units::Hertz { moved (values.ambientLowCut.load(), Target::lowCut, knobs.ambientLowCut) };
+    s.rate = liv::units::Hertz { values.ambientRate.load() };
+    s.depth = values.ambientDepth.load();
     s.size = static_cast<double> (values.size.load());
-    s.width = values.width.load();
+    s.width = moved (values.width.load(), Target::width, knobs.width);
     s.hold = values.ambientHold.load() >= 0.5f;
     s.playOver = values.ambientPlayOver.load() >= 0.5f;
     return s;
@@ -289,12 +312,109 @@ liv::dsp::ExpanseSettings PluginProcessor::expanseSettings() const
     s.decayTime = liv::units::Seconds { values.expanseDecay.load() };
     s.delay = liv::units::Seconds { values.expanseDelay.load() };
     s.warp = values.expanseWarp.load();
-    s.density = values.expanseDensity.load();
-    s.tone = liv::units::Hertz { values.expanseTone.load() };
-    s.lowCut = liv::units::Hertz { values.expanseLowCut.load() };
-    s.drift = values.expanseDrift.load();
-    s.width = values.width.load();
+    s.density = moved (values.expanseDensity.load(), Target::echoDensity, knobs.density);
+    s.tone = liv::units::Hertz { moved (values.expanseTone.load(), Target::tone, knobs.expanseTone) };
+    s.lowCut = liv::units::Hertz { moved (values.expanseLowCut.load(), Target::lowCut, knobs.expanseLowCut) };
+    s.rate = liv::units::Hertz { values.expanseRate.load() };
+    s.depth = values.expanseDepth.load();
+    s.width = moved (values.width.load(), Target::width, knobs.width);
     return s;
+}
+
+// A setting as the LFOs leave it: moved along its knob's travel, and stopped
+// at the ends (docs/lfos.md, "Amount").
+float PluginProcessor::moved (float value, liv::dsp::LfoTarget target, const juce::NormalisableRange<float>& range) const
+{
+    const auto push = pushes[static_cast<std::size_t> (target)];
+    if (juce::exactlyEqual (push, 0.0f))
+        return value;
+    const auto travel = range.convertTo0to1 (juce::jlimit (range.start, range.end, value));
+    return range.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, travel + push));
+}
+
+void PluginProcessor::readLfos()
+{
+    using namespace liv::dsp;
+    lfos[0].set ({ { values.lfo1Rate.load() }, choiceOf (values.lfo1Shape, LfoShape::random), values.lfo1Amount.load(), choiceOf (values.lfo1Target, LfoTarget::grainPitch) });
+    lfos[1].set ({ { values.lfo2Rate.load() }, choiceOf (values.lfo2Shape, LfoShape::random), values.lfo2Amount.load(), choiceOf (values.lfo2Target, LfoTarget::grainPitch) });
+}
+
+// One step of both LFOs, and of the settings they move. With both off, no
+// setting is touched.
+void PluginProcessor::advanceLfos (double seconds)
+{
+    const auto before = pushes;
+    pushes.fill (0.0f);
+    for (std::size_t i = 0; i < lfos.size(); ++i)
+    {
+        lfos[i].advance ({ seconds });
+        const auto view = lfos[i].view();
+        lfoViews[i].value.store (view.value, std::memory_order_relaxed);
+        lfoViews[i].phase.store (view.phase, std::memory_order_relaxed);
+        lfoViews[i].from.store (view.from, std::memory_order_relaxed);
+        lfoViews[i].to.store (view.to, std::memory_order_relaxed);
+        if (lfos[i].target() != Target::off)
+            pushes[static_cast<std::size_t> (lfos[i].target())] += lfos[i].push();
+    }
+
+    const auto changed = [&] (Target first, Target last)
+    {
+        for (auto t = static_cast<std::size_t> (first); t <= static_cast<std::size_t> (last); ++t)
+            if (! juce::exactlyEqual (pushes[t], before[t]))
+                return true;
+        return false;
+    };
+    if (changed (Target::mix, Target::mix))
+        mix.setTargetValue (moved (values.mix.load(), Target::mix, knobs.mix));
+    if (changed (Target::tone, Target::shimmer))
+    {
+        setMode (modes.active());
+        if (modes.fadingOut() != liv::dsp::ModeCrossfade::none)
+            setMode (modes.fadingOut());
+    }
+    if (changed (Target::grainPosition, Target::grainPitch))
+        setGrains();
+}
+
+// Hands a mode its settings: the smoothed ones, with the LFOs' pushes.
+void PluginProcessor::setMode (int mode)
+{
+    auto shared = smoothed;
+    shared.damping.value = moved (static_cast<float> (shared.damping.value), Target::tone, knobs.damping);
+    auto stereo = smoothedMoorer;
+    stereo.damping = shared.damping;
+    stereo.width = moved (stereo.width, Target::width, knobs.width);
+
+    if (mode == moorerMode)
+        moorer.set (stereo);
+    else if (mode == fdnMode)
+        fdn.set (fdnSettingsFrom (shared, stereo));
+    else if (mode == gerzonMode)
+        gerzon.set (gerzonSettingsFrom (shared, stereo, smoothedSpread, smoothedBalance));
+    else if (mode == tapeEchoMode)
+    {
+        auto tape = smoothedTape;
+        tape.trebleDb = moved (static_cast<float> (tape.trebleDb), Target::tone, knobs.treble);
+        tapeEcho.set (tape);
+    }
+    else if (mode == spectralMode)
+        spectral.set (spectralSettings());
+    else if (mode == resonatorMode)
+        resonator.set (resonatorSettings());
+    else if (mode == ambientMode)
+        ambient.set (ambientSettings());
+    else if (mode == expanseMode)
+        expanse.set (expanseSettings());
+    else
+        plate.set (shared);
+}
+
+void PluginProcessor::setGrains()
+{
+    granulator.set (grainSettings());
+    auto taps = tapSettings();
+    taps.filter = smoothedTapFilter;
+    granulator.setTaps (taps);
 }
 
 int PluginProcessor::wantedMode() const
@@ -355,11 +475,11 @@ liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
 {
     liv::dsp::EmitterSettings s;
     s.duration = liv::units::Seconds { values.grainDuration.load() / 1000.0 };
-    s.density = liv::units::Hertz { values.grainDensity.load() };
+    s.density = liv::units::Hertz { moved (values.grainDensity.load(), Target::grainDensity, knobs.grainDensity) };
     s.timing = choiceOf (values.grainTiming, liv::dsp::Timing::thirtySecond);
-    s.position = liv::units::Seconds { values.grainPosition.load() / 1000.0 };
+    s.position = liv::units::Seconds { moved (values.grainPosition.load(), Target::grainPosition, knobs.grainPosition) / 1000.0 };
     s.positionSpray = liv::units::Seconds { values.grainPositionSpray.load() / 1000.0 };
-    s.pitch = values.grainPitch.load();
+    s.pitch = moved (values.grainPitch.load(), Target::grainPitch, knobs.grainPitch);
     s.pitchSpray = values.grainPitchSpray.load();
     s.shape = values.grainShape.load();
     s.width = values.grainPanSpray.load();
@@ -379,7 +499,7 @@ liv::dsp::TapSettings PluginProcessor::tapSettings() const
     liv::dsp::TapSettings s;
     s.time = liv::units::Seconds { tapSeconds() };
     s.count = juce::roundToInt (values.tapCount.load());
-    s.pitch = values.grainPitch.load();
+    s.pitch = moved (values.grainPitch.load(), Target::grainPitch, knobs.grainPitch);
     s.filter = values.tapFilter.load();
     s.width = values.grainPanSpray.load();
     return s;
@@ -412,6 +532,13 @@ float PluginProcessor::grainShare() const
 
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    // The LFOs start from 0, where they move nothing.
+    readLfos();
+    for (auto& lfo : lfos)
+        lfo.reset();
+    pushes.fill (0.0f);
+    untilLfoStep = 0;
+
     // Before prepare, whose reset starts the ramps where they should be.
     smoothedFeedback = values.grainFeedback.load();
     granulator.setFeedback (smoothedFeedback);
@@ -596,7 +723,6 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothed.modulationDepth = toward (smoothed.modulationDepth, target.modulationDepth);
         smoothed.modulationRate = target.modulationRate;
         smoothed.size = target.size;
-        plate.set (smoothed);
 
         const auto moorerTarget = targetMoorerSettings();
         smoothedMoorer.predelay = smoothed.predelay;
@@ -605,11 +731,8 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedMoorer.size = moorerTarget.size;
         smoothedMoorer.early = toward (smoothedMoorer.early, moorerTarget.early);
         smoothedMoorer.width = toward (smoothedMoorer.width, moorerTarget.width);
-        moorer.set (smoothedMoorer);
-        fdn.set (fdnSettingsFrom (smoothed, smoothedMoorer));
         smoothedSpread = toward (smoothedSpread, values.spread.load());
         smoothedBalance = toward (smoothedBalance, values.balance.load());
-        gerzon.set (gerzonSettingsFrom (smoothed, smoothedMoorer, smoothedSpread, smoothedBalance));
 
         // The tape echo: Repeat rate goes straight to the motor, which is
         // its smoothing, and Heads to the heads' own 10 ms fades
@@ -626,29 +749,26 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedTape.inputDb = toward (smoothedTape.inputDb, tapeTarget.inputDb);
         smoothedTape.tapeDriveDb = toward (smoothedTape.tapeDriveDb, tapeTarget.tapeDriveDb);
         smoothedTape.wowFlutter = toward (smoothedTape.wowFlutter, tapeTarget.wowFlutter);
-        tapeEcho.set (smoothedTape);
-        spectral.set (spectralSettings());
-        resonator.set (resonatorSettings());
-        ambient.set (ambientSettings());
-        expanse.set (expanseSettings());
+
+        readLfos();
+        for (int mode = static_cast<int> (params::Mode::plate); mode <= expanseMode; ++mode)
+            setMode (mode);
 
         // A mode that fades in starts from silence.
         if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
             resetMode (fadingIn);
 
-        mix.setTargetValue (values.mix.load());
+        mix.setTargetValue (moved (values.mix.load(), Target::mix, knobs.mix));
         grainAmount.setTargetValue (grainShare());
         readTransport();
         granulator.setTransport (transport);
         granulator.setEngine (choiceOf (values.grainEngine, liv::dsp::Engine::taps));
-        granulator.set (grainSettings());
         // The filter ends exactly on its value, as 0 switches it off.
-        auto taps = tapSettings();
-        smoothedTapFilter = toward (smoothedTapFilter, taps.filter);
-        if (std::abs (smoothedTapFilter - taps.filter) < 1.0e-3f)
-            smoothedTapFilter = taps.filter;
-        taps.filter = smoothedTapFilter;
-        granulator.setTaps (taps);
+        const auto filter = values.tapFilter.load();
+        smoothedTapFilter = toward (smoothedTapFilter, filter);
+        if (std::abs (smoothedTapFilter - filter) < 1.0e-3f)
+            smoothedTapFilter = filter;
+        setGrains();
         smoothedFeedback = toward (smoothedFeedback, values.grainFeedback.load());
         granulator.setFeedback (smoothedFeedback);
         granulator.setFreeze (values.grainFreeze.load() >= 0.5f);
@@ -661,6 +781,13 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
         for (int i = 0; i < numSamples; ++i)
         {
+            if (untilLfoStep == 0)
+            {
+                advanceLfos (lfoStep / getSampleRate());
+                untilLfoStep = lfoStep;
+            }
+            --untilLfoStep;
+
             // A new Order waits until the grains' share has faded out. The
             // history's recording fades out with it and back in after, so
             // the seam between two sources is silent.

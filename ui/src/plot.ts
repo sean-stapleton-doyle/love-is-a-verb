@@ -277,7 +277,7 @@ const sign = (row: number, column: number) => {
 /**
  * The level of Expanse's echoes of a click, step by step, the louder side of
  * the two: a small copy of the network in Source/dsp/Expanse.h, without its
- * smear, drift and colour.
+ * smear, motion and colour.
  */
 export function expanseEchoes(v: PlotValues): number[] {
   const angle = (v.density * Math.PI) / 4

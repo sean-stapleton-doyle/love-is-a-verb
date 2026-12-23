@@ -3,6 +3,7 @@
 #include "Bloom.h"
 #include "Fdn.h"
 #include "Filters.h"
+#include "LineMotion.h"
 #include "ModeCrossfade.h"
 #include "PitchShifter.h"
 #include "Saturation.h"
@@ -32,8 +33,8 @@ namespace liv::dsp
     struct AmbientDescription
     {
         std::array<units::Seconds, fdnLines> delays;
-        units::Seconds excursion;                      // at Drift 1
-        std::array<units::Hertz, fdnLines> rates;      // at Drift 1
+        units::Seconds excursion;                      // at Depth 1
+        std::array<units::Hertz, fdnLines> speeds;     // against each other: Rate is their average
         std::array<BloomDescription, 2> bloom;         // left, right
         units::Seconds shimmerWindow;
         units::Hertz shimmerLowpass;                   // before each shifter
@@ -60,7 +61,7 @@ namespace liv::dsp
                 return false;
             if (i > 0 && ! (d.delays[i - 1].value < d.delays[i].value))
                 return false;
-            if (! (d.rates[i].value > 0.0))
+            if (! (d.speeds[i].value > 0.0))
                 return false;
         }
         return d.excursion.value > 0.0 && d.shimmerWindow.value > 0.0 && d.ownSide >= 0.0f && d.ownSide <= 1.0f
@@ -78,7 +79,8 @@ namespace liv::dsp
         Interval interval = Interval::octaveUp;
         units::Hertz tone { 5000.0 };           // the half-decay frequency; 20 kHz is open
         units::Hertz lowCut { 100.0 };          // 20 Hz is off
-        float drift = 0.5f;                     // 0..1
+        units::Hertz rate { 0.167 };            // the lines' motion (docs/lfos.md): its average speed
+        float depth = 0.25f;                    // 0..1
         double size = 1.0;                      // 0.5..1.5
         float width = 1.0f;                     // 0..1
         bool hold = false;
@@ -92,7 +94,8 @@ namespace liv::dsp
             : desc (d),
               predelay { Delay<interpolation::Linear> { {}, ambientLimits::longestPredelay }, Delay<interpolation::Linear> { {}, ambientLimits::longestPredelay } },
               bloom { Bloom { d.bloom[0] }, Bloom { d.bloom[1] } },
-              shifters { PitchShifter { d.shimmerWindow }, PitchShifter { d.shimmerWindow } }
+              shifters { PitchShifter { d.shimmerWindow }, PitchShifter { d.shimmerWindow } },
+              motion (d.speeds, d.excursion)
         {
             const auto own = std::sqrt (1.0f + d.ownSide), across = std::sqrt (1.0f - d.ownSide);
             for (std::size_t i = 0; i < fdnLines; ++i)
@@ -143,8 +146,8 @@ namespace liv::dsp
             {
                 lines[i].reset();
                 states[i] = 0.0f;
-                phases[i] = static_cast<double> (i) / fdnLines;
             }
+            motion.reset();
             limiter.reset();
             tick = 0;
             now = target;
@@ -178,7 +181,7 @@ namespace liv::dsp
             target.tone = std::log (std::clamp (s.tone.value, 20.0, 20000.0));
             target.lowCut = std::log (std::clamp (s.lowCut.value, 20.0, 2000.0));
             target.shimmer = unit (s.shimmer);
-            target.drift = unit (s.drift);
+            motion.set (s.rate, s.depth);
             target.width = unit (s.width);
             target.hold = s.hold ? 1.0 : 0.0;
             target.split = s.hold && s.playOver ? 1.0 : 0.0;
@@ -255,7 +258,7 @@ namespace liv::dsp
         // The settings as they move: times and frequencies as logarithms.
         struct Moving
         {
-            double decay = 0.0, tone = 0.0, lowCut = 0.0, shimmer = 0.0, drift = 0.0, width = 0.0, hold = 0.0, split = 0.0;
+            double decay = 0.0, tone = 0.0, lowCut = 0.0, shimmer = 0.0, width = 0.0, hold = 0.0, split = 0.0;
         };
 
         // What the samples use, at one tick.
@@ -280,10 +283,10 @@ namespace liv::dsp
 
         double offset (std::size_t i) const
         {
-            return now.drift * desc.excursion.value * sampleRate * std::sin (2.0 * std::numbers::pi * phases[i]);
+            return motion.offset (i).value * sampleRate;
         }
 
-        // Every 32 samples: one step of each setting, and of each line's drift.
+        // Every 32 samples: one step of each setting, and of the lines' motion.
         void control()
         {
             values = next;
@@ -294,20 +297,17 @@ namespace liv::dsp
             towards (now.tone, target.tone);
             towards (now.lowCut, target.lowCut);
             towards (now.shimmer, target.shimmer);
-            towards (now.drift, target.drift);
             towards (now.width, target.width);
             const auto step = [this] (double& x, double to) { x = x < to ? std::min (to, x + holdStep) : std::max (to, x - holdStep); };
             step (now.hold, target.hold);
             step (now.split, target.split);
 
+            motion.advance ({ tickSamples / sampleRate }, smoothing);
             for (std::size_t i = 0; i < fdnLines; ++i)
             {
                 // A new Size stretches the lines, at up to 5% of the speed of
                 // sound through them, rather than jumping.
                 lengths[i] += std::clamp (wantedLength (i) - lengths[i], -glide, glide);
-                // Half speed at Drift 0, so that a little drift is slow too.
-                phases[i] += desc.rates[i].value * (0.5 + 0.5 * now.drift) * tickSamples / sampleRate;
-                phases[i] -= std::floor (phases[i]);
                 nextPositions[i] = lengths[i] + offset (i);
             }
             aim (now);
@@ -387,7 +387,8 @@ namespace liv::dsp
         Moving target, now;
         Values values, next;
         double size = 1.0;
-        std::array<double, fdnLines> lengths {}, phases {}, positions {}, nextPositions {};
+        LineMotion<fdnLines> motion;
+        std::array<double, fdnLines> lengths {}, positions {}, nextPositions {};
         int tick = 0;
         double smoothing = 0.01, holdStep = 0.01, glide = 1.6;
     };

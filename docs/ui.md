@@ -9,7 +9,7 @@ laid out this way.
 
 ## Goal
 
-- One fixed-proportion panel, 1040 × 756 design pixels, that scales with the window.
+- One fixed-proportion panel, 1040 × 852 design pixels, that scales with the window.
 - The controls every mode shares (Mix, Bypass, the grains, Order, Mode, Predelay) stay in the same place in every mode.
 - The rest of the reverb's band is the mode's own: its groups, its labels, its colours and a graph.
 
@@ -46,8 +46,9 @@ From top to bottom:
 2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and Freeze on the right; under them the engine's cards.
 3. **Order strip**, 52 px, off-white: "Grains → Reverb" (Pre), "Reverb → Grains" (Post), "Side by side" (Parallel), and a line that says what the choice means.
 4. **Reverb**, 316 px, on the mode's ground: the heading, the Mode menu and the mode's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the mode's cards.
+5. **LFOs**, 96 px, off-white: LFO 1 on the left and LFO 2 on the right, each with its curve, its Target and Shape menus, Rate and Amount.
 
-Post swaps the two bands. `panel.ts` moves the elements in the document, so the Tab order follows what is seen; a focused control keeps its focus, and while a pointer is down the bands wait, so a drag can end.
+Post swaps the two bands; the LFOs stay at the bottom, since they move controls in both. `panel.ts` moves the elements in the document, so the Tab order follows what is seen; a focused control keeps its focus, and while a pointer is down the bands wait, so a drag can end.
 
 In the Standalone app the test player is a card under the panel, the full width, in the same style.
 
@@ -62,8 +63,8 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Tape echo | Repeat rate | Heads (Heads menu, Intensity) · Tape (Wow, Tape drive) · Tone (Bass, Treble) · Levels (Input, Echo, Spring) |
 | Spectral | Smear | Spectrum (Warp, Shift) · Blur (Phase, Refresh) · Tail (Damping, Width) |
 | Resonator | Decay | Tuning (Pitch, Structure) · Tone (Brightness, Position) · Stereo (Width) |
-| Ambient | Decay | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut) · Space (Drift, Width) |
-| Expanse | Decay | Echo (Delay, Warp) · Spread (Density) · Tail (Tone, Low cut) · Space (Drift, Width) |
+| Ambient | Decay | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut, Width) · Motion (Rate, Depth) |
+| Expanse | Decay | Echo (Delay, Warp) · Spread (Density, Width) · Tail (Tone, Low cut) · Motion (Rate, Depth) |
 
 - "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold and Play over buttons sit beside the Mode menu, in this mode only (docs/ambient.md, "Parameters"; docs/expanse.md, "Play over"). Expanse's Decay is its own too, `expanseDecay`.
 - A card of three or four controls is twice as wide and carries the class `two`, which gives it two columns.
@@ -81,10 +82,39 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Taps | Taps (Amount, Time, Taps, Sync) · Voice (Pitch, Filter) · Space (Width, Diffusion) · Feedback (Feedback, Tone) |
 
 - A card marked `data-engines` shows for that engine only; `panel.ts` hides the rest.
-- While On is off, the cards lose their shadows and their knobs turn grey, but they still read and turn.
-- Density is grey while Timing is a note length, and Time while Sync is one, because the tempo then sets them. They keep their values.
+- While On is off, the cards lose their shadows and grey ("Greyed controls").
 - Shape reads "Square", "Decay", "Bell" or "Reverse" within 0.02 of 0, 1/3, 0.5 and 1, else a percentage. Filter reads its cutoff ("LP 2.4 kHz", "HP 300 Hz") or "off".
 - Times from 1 s read in seconds ("1.20 s"); below that in whole milliseconds.
+
+### LFOs
+
+`lfos.ts` draws them from the plugin's own positions, which come with the meter event 30 times a second ([lfos.md](lfos.md), "The page").
+
+- The curve is one cycle of the shape, with a dot where the LFO is. For Random it is the glide from the last value to the next.
+- A ring on the target's knob shows where the LFO has moved it. The knob itself stays where you put it. Two LFOs on one knob share one ring.
+- Rate reads as the length of a cycle ("20 s") up to 1 Hz, then in Hz. Amount reads with its sign.
+- An LFO that moves nothing greys, all but its Target menu, and says why in the curve's place: "Not in this mode", "Not in Taps", "Grains are off", "Set by Timing" or "Held".
+
+## Greyed controls
+
+Whatever does nothing just now is grey and faint. `idle.ts` decides, for the whole page. A greyed control still turns and keeps its value, so it can be set before what it waits for is switched on.
+
+| Greyed | While |
+| --- | --- |
+| Everything but Bypass, the title and the meter | Bypass is on |
+| The grains' cards, and Order | the grains are off |
+| Density (Cloud) | Timing is a note length, which sets it |
+| Time (Taps) | Sync is a note length, which sets it |
+| Rate, in Plate, FDN, Ambient and Expanse | Depth is 0 |
+| Interval | Shimmer is 0, and no LFO moves it |
+| Play over | Hold is off |
+| Decay, Bloom, Shimmer, Interval, Tone, Low cut and Predelay, in Ambient | Hold is on without Play over: nothing new gets in, and the tail doesn't fade |
+| An LFO's Rate, Shape and Amount | its Target is Off, or does nothing here |
+| An LFO's Rate and Shape | its Amount is 0 |
+
+Freeze stays bright while the grains are off, because it holds what was played, ready for when they come on.
+
+A new control that can be made useless by another belongs in this table and in `idle.ts`.
 
 ## Knobs
 
@@ -117,10 +147,10 @@ Gerzon's numbers in the page:
 
 ## The window
 
-- The panel is laid out at 1040 × 756 design pixels, 896 with the test player card. `panel.ts` scales it by the smaller of window width / 1040 and window height / design height, on load and on every resize, so it keeps its proportions; the spare space shows the mode's ground.
+- The panel is laid out at 1040 × 852 design pixels, 992 with the test player card. `panel.ts` scales it by the smaller of window width / 1040 and window height / design height, on load and on every resize, so it keeps its proportions; the spare space shows the mode's ground.
 - The scale is a CSS `transform`. With CSS `zoom`, WebKit draws no text under 9 px, so in a small window the labels outgrew their cards.
-- `defaultWidth` is 1040, `defaultHeight` 756 and `auditionHeight` 140. The resize limits are half to three times.
-- 896 px is too tall for many laptop screens, so the editor opens at the largest scale up to 1 that fits 85 % of the screen's usable height (`openingScale` in `Source/PluginEditor.h`).
+- `defaultWidth` is 1040, `defaultHeight` 852 and `auditionHeight` 140. The resize limits are half to three times.
+- 992 px is too tall for many laptop screens, so the editor opens at the largest scale up to 1 that fits 85 % of the screen's usable height (`openingScale` in `Source/PluginEditor.h`).
 
 ## Fonts
 
@@ -136,7 +166,9 @@ Page (Vitest), with the stand-in backend:
 - The tape echo shows Repeat rate in place of Decay, reading head 1's delay (111 ms at 0.5); its graph has one stem per chosen head at Intensity 0, and its caption says when the loop sustains itself.
 - Every copy of a parameter's knob shows the same value text, and moving one moves the others.
 - The panel's `data-mode` follows the Mode parameter.
-- Grains: each engine shows its own cards; the Order buttons press and send; Post moves the reverb above the grains in the document and keeps the focus; the bands wait for a drag; the band is marked off until On; Density and Time grey when the tempo sets them; each value format.
+- Grains: each engine shows its own cards; the Order buttons press and send; Post moves the reverb above the grains in the document and keeps the focus; the bands wait for a drag; the band is marked off until On; each value format.
+- LFOs: the menus, the value formats, the dot on its curve, the rings on the knobs, and each reason for moving nothing.
+- Greyed controls: every row of the table above.
 - Bypass shows `aria-pressed`.
 - `plot.ts`, as plain functions of the values:
   - every decay line reaches −60 dB at Predelay + its decay time;
@@ -148,7 +180,7 @@ Page (Vitest), with the stand-in backend:
   - Expanse has one even echo a Delay at Warp 0, whatever the Density, and more stems as Warp and Density rise;
   - Ambient rises to the top at Predelay + Bloom and ends a Decay later; the dashed part is gone at Shimmer 0; held, it stays at the top;
   - each caption case reads as the table says.
-- `panel.ts`: the zoom for a window of 2080 × 1512 is 2, of 520 × 756 is 0.5, of 1040 × 896 with the test player is 1.
+- `panel.ts`: the zoom for a window of 2080 × 1704 is 2, of 520 × 852 is 0.5, of 1040 × 992 with the test player is 1.
 - The test player's controls are all present inside its card (the existing audition tests pass unchanged).
 
 C++: the existing tests pass; nothing they check changes.

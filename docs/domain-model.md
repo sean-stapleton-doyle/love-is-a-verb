@@ -127,7 +127,8 @@ From [ambient.md](ambient.md).
 | Bloom | How long the reverb takes to swell to its loudest | s | attack, swell, reverse envelope |
 | Shimmer | How much of the tail changes pitch on each pass | 0 to 1 | pitch-shifted feedback |
 | Interval | How far Shimmer shifts | semitones | — |
-| Drift | How far and how fast the delay lines wander | 0 to 1 | modulation, chorus |
+| Rate | The average speed of the delay lines' movement | Hz | modulation rate |
+| Depth | How far the delay lines move | 0 to 1 | modulation depth, chorus |
 | Hold | The tank loses nothing and hears nothing | — | freeze, infinite |
 | Play over | While held, half the tank stays live | on or off | selective freeze |
 
@@ -141,6 +142,18 @@ From [expanse.md](expanse.md).
 | Warp | How far the other lines are shortened from Delay | 0 to 1 | — |
 | Density | How much the lines feed each other | 0 to 1 | diffusion, mixing |
 | Turn | The angle of one 2 × 2 step of the matrix: 0° keeps two groups of lines apart, 45° mixes them fully | degrees | kernel angle |
+
+### LFOs
+
+From [lfos.md](lfos.md).
+
+| Term | Meaning | Unit | Literature also says |
+| --- | --- | --- | --- |
+| LFO | A slow, repeating or random curve that moves a control | — | low-frequency oscillator |
+| Rate (LFO) | Cycles a second | Hz | speed, frequency |
+| Amount | How far an LFO moves its target, and which way first | −100 to 100 % | depth, intensity |
+| Target | The control that an LFO moves | — | destination |
+| Travel | A knob's whole turn, from its smallest value to its largest | — | normalised range |
 
 ### Tape echo
 

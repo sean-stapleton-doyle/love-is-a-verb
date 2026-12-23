@@ -24,7 +24,7 @@ public:
     void resized() override;
 
     static constexpr int defaultWidth = 1040;
-    static constexpr int defaultHeight = 756;
+    static constexpr int defaultHeight = 852;
 
     // The page's design size (docs/ui.md, "The window"); the Standalone app's
     // window is taller by the test player card.

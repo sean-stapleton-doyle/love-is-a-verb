@@ -118,7 +118,8 @@ namespace params
             juce::StringArray { "Octave up", "Fifth up", "Oct + fifth", "Octave down" }, static_cast<int> (Interval::octaveUp)));
         layout.add (makeFloat (ambientTone, "Ambient tone", ranges::ambientToneHz, frequency (ranges::ambientToneHz), "Hz", 0));
         layout.add (makeFloat (ambientLowCut, "Ambient low cut", ranges::ambientLowCutHz, skewed (ranges::ambientLowCutHz, 1.0f, 120.0f), "Hz", 0));
-        layout.add (makeFloat (ambientDrift, "Ambient drift", ranges::ambientDrift, linear (ranges::ambientDrift, 0.001f), "", 3));
+        layout.add (makeFloat (ambientRate, "Ambient rate", ranges::ambientRateHz, skewed (ranges::ambientRateHz, 0.001f, 0.3f), "Hz", 3));
+        layout.add (makeFloat (ambientDepth, "Ambient depth", ranges::ambientDepth, linear (ranges::ambientDepth, 0.001f), "", 3));
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { ambientHold, version }, "Ambient hold", false));
         layout.add (std::make_unique<juce::AudioParameterBool> (
@@ -129,9 +130,26 @@ namespace params
         layout.add (makeFloat (expanseDelay, "Expanse delay", ranges::expanseDelayS, skewed (ranges::expanseDelayS, 0.001f, 0.5f), "s", 3));
         layout.add (makeFloat (expanseWarp, "Expanse warp", ranges::expanseWarp, linear (ranges::expanseWarp, 0.001f), "", 3));
         layout.add (makeFloat (expanseDensity, "Expanse density", ranges::expanseDensity, linear (ranges::expanseDensity, 0.001f), "", 3));
-        layout.add (makeFloat (expanseDrift, "Expanse drift", ranges::expanseDrift, linear (ranges::expanseDrift, 0.001f), "", 3));
+        layout.add (makeFloat (expanseRate, "Expanse rate", ranges::expanseRateHz, skewed (ranges::expanseRateHz, 0.001f, 0.3f), "Hz", 3));
+        layout.add (makeFloat (expanseDepth, "Expanse depth", ranges::expanseDepth, linear (ranges::expanseDepth, 0.001f), "", 3));
         layout.add (makeFloat (expanseTone, "Expanse tone", ranges::expanseToneHz, frequency (ranges::expanseToneHz), "Hz", 0));
         layout.add (makeFloat (expanseLowCut, "Expanse low cut", ranges::expanseLowCutHz, skewed (ranges::expanseLowCutHz, 1.0f, 120.0f), "Hz", 0));
+
+        // The LFOs (docs/lfos.md).
+        layout.add (makeFloat (lfo1Rate, "LFO 1 rate", ranges::lfo1RateHz, skewed (ranges::lfo1RateHz, 0.001f, 0.1f), "Hz", 3));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { lfo1Shape, version }, "LFO 1 shape", juce::StringArray { "Sine", "Triangle", "Random" }, 0));
+        layout.add (makeFloat (lfo1Amount, "LFO 1 amount", ranges::lfoAmount, linear (ranges::lfoAmount, 0.001f), "", 3));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { lfo1Target, version }, "LFO 1 target",
+            juce::StringArray { "Off", "Mix", "Tone", "Low cut", "Width", "Echo density", "Shimmer", "Grain position", "Grain density", "Grain pitch" }, 0));
+        layout.add (makeFloat (lfo2Rate, "LFO 2 rate", ranges::lfo2RateHz, skewed (ranges::lfo2RateHz, 0.001f, 0.1f), "Hz", 3));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { lfo2Shape, version }, "LFO 2 shape", juce::StringArray { "Sine", "Triangle", "Random" }, 2));
+        layout.add (makeFloat (lfo2Amount, "LFO 2 amount", ranges::lfoAmount, linear (ranges::lfoAmount, 0.001f), "", 3));
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { lfo2Target, version }, "LFO 2 target",
+            juce::StringArray { "Off", "Mix", "Tone", "Low cut", "Width", "Echo density", "Shimmer", "Grain position", "Grain density", "Grain pitch" }, 0));
 
         // The tape echo (docs/tape-echo.md, "The mode parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (

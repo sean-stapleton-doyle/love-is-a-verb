@@ -29,7 +29,7 @@ namespace
         return r;
     }
 
-    // No drift or colour, for measuring the network.
+    // No motion or colour, for measuring the network.
     ExpanseSettings plain (double decay, double delay, float warp, float density)
     {
         ExpanseSettings s;
@@ -37,7 +37,7 @@ namespace
         s.delay = { delay };
         s.warp = warp;
         s.density = density;
-        s.drift = 0.0f;
+        s.depth = 0.0f;
         s.tone = { 20000.0 };
         s.lowCut = { 20.0 };
         return s;
@@ -45,7 +45,7 @@ namespace
 
     std::function<std::pair<float, float> (double, int)> noiseFor (double seconds)
     {
-        // Pink: Drift costs the top octave a little on every pass, which a
+        // Pink: the lines' motion costs the top octave a little on every pass, which a
         // test with white noise would mistake for a shorter Decay.
         return [seconds, noise = Pink {}, other = Pink {}, skipped = false] (double t, int) mutable {
             if (! skipped)
@@ -162,10 +162,11 @@ public:
         beginTest ("the tail falls 60 dB in Decay, within 10%");
         for (const auto& [decay, delay, warp, density] : { std::tuple { 1.0, 0.05, 0.5f, 1.0f }, { 5.0, 0.3, 1.0f, 0.8f }, { 20.0, 0.6, 0.6f, 0.8f },
                                                            { 20.0, 2.0, 0.6f, 1.0f }, { 120.0, 0.6, 0.3f, 0.5f }, { 120.0, 0.1, 1.0f, 1.0f } })
-            for (const auto drift : { 0.0f, 1.0f })
+            for (const auto& [speed, depth] : { std::pair { 0.2, 0.0f }, { 0.02, 1.0f }, { 5.0, 1.0f } })
             {
                 auto s = plain (decay, delay, warp, density);
-                s.drift = drift;
+                s.rate = { speed };
+                s.depth = depth;
                 auto r = make (s);
                 const auto span = delay * std::ceil (std::max (0.25, 0.1 * std::min (decay, 30.0)) / delay);
                 const auto apart = delay * std::ceil (std::min (decay * 0.4, 16.0) / delay);
@@ -173,7 +174,7 @@ public:
                 const auto out = play (*r, start + apart + span + 0.1, rate, noiseFor (0.3));
                 const auto got = fallTime (out, start, span, apart);
                 logMessage ("Decay " + juce::String (decay) + ", Delay " + juce::String (delay) + ", Warp " + juce::String (warp) + ", Density " + juce::String (density)
-                            + ", Drift " + juce::String (drift) + ": " + juce::String (got, 2) + " s");
+                            + ", Rate " + juce::String (speed) + ", Depth " + juce::String (depth) + ": " + juce::String (got, 2) + " s");
                 expectWithinAbsoluteError (got, decay, 0.1 * decay);
             }
 
@@ -251,7 +252,7 @@ public:
         beginTest ("full noise for 60 s at the longest Decay stays bounded, and dies after");
         {
             auto s = plain (120.0, 0.05, 1.0f, 1.0f);
-            s.drift = 1.0f;
+            s.depth = 1.0f;
             auto r = make (s);
             Random noise { 3 };
             auto peak = 0.0f, during = 0.0f, after = 0.0f;
@@ -300,7 +301,8 @@ public:
                 { "Delay", [] (ExpanseSettings& s) { s.delay = { 1.1 }; } },
                 { "Warp", [] (ExpanseSettings& s) { s.warp = 1.0f; } },
                 { "Density", [] (ExpanseSettings& s) { s.density = 0.1f; } },
-                { "Drift", [] (ExpanseSettings& s) { s.drift = 1.0f; } },
+                { "Rate", [] (ExpanseSettings& s) { s.rate = { 5.0 }; } },
+                { "Depth", [] (ExpanseSettings& s) { s.depth = 1.0f; } },
                 { "Width", [] (ExpanseSettings& s) { s.width = 0.2f; } },
                 { "Tone", [] (ExpanseSettings& s) { s.tone = { 1500.0 }; } },
                 { "Low cut", [] (ExpanseSettings& s) { s.lowCut = { 200.0 }; } },
@@ -394,7 +396,8 @@ public:
                 s.density = part();
                 s.tone = { between (1000.0, 20000.0) };
                 s.lowCut = { between (20.0, 500.0) };
-                s.drift = part();
+                s.rate = { between (0.02, 5.0) };
+                s.depth = part();
                 s.width = part();
                 r->set (s);
                 for (int n = 0; n < block; ++n)

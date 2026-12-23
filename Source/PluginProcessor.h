@@ -7,6 +7,7 @@
 #include "audition/Player.h"
 #include "dsp/Ambient.h"
 #include "dsp/Expanse.h"
+#include "dsp/Lfo.h"
 #include "dsp/Fdn.h"
 #include "dsp/Gerzon.h"
 #include "dsp/ModeCrossfade.h"
@@ -81,6 +82,16 @@ public:
     // that build a granulator of their own to compare with.
     liv::dsp::EmitterSettings currentGrainSettings() const { return grainSettings(); }
 
+    // Where an LFO is, for the page. Any thread; a value may be one update
+    // newer than its neighbour.
+    static constexpr std::size_t lfoCount = 2;
+    liv::dsp::LfoView lfoView (std::size_t index) const
+    {
+        const auto& v = lfoViews[index];
+        return { v.value.load (std::memory_order_relaxed), v.phase.load (std::memory_order_relaxed),
+                 v.from.load (std::memory_order_relaxed), v.to.load (std::memory_order_relaxed) };
+    }
+
     // The Standalone app's test player; nullptr in the VST3 and AU.
     plugin::Audition* getAudition() noexcept { return audition.get(); }
 
@@ -98,6 +109,11 @@ private:
     liv::dsp::ResonatorSettings resonatorSettings() const;
     liv::dsp::AmbientSettings ambientSettings() const;
     liv::dsp::ExpanseSettings expanseSettings() const;
+    void setMode (int mode);
+    void setGrains();
+    void readLfos();
+    void advanceLfos (double seconds);
+    float moved (float value, liv::dsp::LfoTarget target, const juce::NormalisableRange<float>& range) const;
     int wantedMode() const;
     void resetMode (int mode);
     liv::dsp::WetParts processMode (int mode, float left, float right);
@@ -171,16 +187,26 @@ private:
         std::atomic<float>& ambientInterval;
         std::atomic<float>& ambientTone;
         std::atomic<float>& ambientLowCut;
-        std::atomic<float>& ambientDrift;
+        std::atomic<float>& ambientRate;
+        std::atomic<float>& ambientDepth;
         std::atomic<float>& ambientHold;
         std::atomic<float>& ambientPlayOver;
         std::atomic<float>& expanseDecay;
         std::atomic<float>& expanseDelay;
         std::atomic<float>& expanseWarp;
         std::atomic<float>& expanseDensity;
-        std::atomic<float>& expanseDrift;
+        std::atomic<float>& expanseRate;
+        std::atomic<float>& expanseDepth;
         std::atomic<float>& expanseTone;
         std::atomic<float>& expanseLowCut;
+        std::atomic<float>& lfo1Rate;
+        std::atomic<float>& lfo1Shape;
+        std::atomic<float>& lfo1Amount;
+        std::atomic<float>& lfo1Target;
+        std::atomic<float>& lfo2Rate;
+        std::atomic<float>& lfo2Shape;
+        std::atomic<float>& lfo2Amount;
+        std::atomic<float>& lfo2Target;
     };
 
     ParameterValues values;
@@ -210,6 +236,27 @@ private:
     liv::dsp::TapeEchoSettings smoothedTape;
     bool smoothedValid = false;
     float blockSmoothing = 1.0f;
+
+    // The LFOs move the settings every 64 samples, counted across blocks
+    // (docs/lfos.md, "Timing"). `pushes` is how far each target is moved, as
+    // a share of its knob's travel. The ranges are copies, for the audio
+    // thread.
+    static constexpr int lfoStep = 64;
+    std::array<liv::dsp::RoutedLfo, lfoCount> lfos { liv::dsp::RoutedLfo { 0x4C464F31 }, liv::dsp::RoutedLfo { 0x4C464F32 } };
+    std::array<float, liv::dsp::lfoTargetCount> pushes {};
+    struct SharedLfoView
+    {
+        std::atomic<float> value { 0.0f }, phase { 0.0f }, from { 0.0f }, to { 0.0f };
+    };
+    std::array<SharedLfoView, lfoCount> lfoViews;
+    int untilLfoStep = 0;
+
+    struct Ranges
+    {
+        juce::NormalisableRange<float> mix, damping, brightness, treble, ambientTone, expanseTone, ambientLowCut, expanseLowCut,
+            width, density, shimmer, grainPosition, grainDensity, grainPitch;
+    };
+    Ranges knobs;
 
     // Mix and the grains' share (Grain amount while On, else 0) are ramped
     // per sample.

@@ -2,6 +2,7 @@
 
 #include "Fdn.h"
 #include "Filters.h"
+#include "LineMotion.h"
 #include "ModeCrossfade.h"
 #include "Saturation.h"
 #include "Stages.h"
@@ -30,9 +31,9 @@ namespace liv::dsp
     {
         // Each line's length at Warp 1, as a share of Delay: left, right.
         std::array<std::array<double, expanseSide>, 2> ratios;
-        units::Seconds excursion;                      // at Drift 1
-        double largestShare;                           // of a line that Drift may move it by
-        std::array<units::Hertz, fdnLines> rates;      // at Drift 1
+        units::Seconds excursion;                      // at Depth 1
+        double largestShare;                           // of a line that Depth may move it by
+        std::array<units::Hertz, fdnLines> speeds;     // against each other: Rate is their average
         std::array<std::array<units::Seconds, 4>, 2> smear;
         units::Coefficient smearCoefficient;
         float across;                                  // how much the output listens across the matrix's still direction
@@ -57,11 +58,11 @@ namespace liv::dsp
             for (std::size_t j = 1; j < expanseSide; ++j)
                 if (! (side[j] > 0.0 && side[j] < side[j - 1]))
                     return false;
-            // Room for Drift and the interpolator in the shortest line.
+            // Room for its motion and the interpolator in the shortest line.
             if (! (side.back() * expanseLimits::shortestDelay.value * (1.0 - d.largestShare) > 0.001))
                 return false;
         }
-        for (const auto r : d.rates)
+        for (const auto r : d.speeds)
             if (! (r.value > 0.0))
                 return false;
         return d.excursion.value > 0.0 && d.largestShare > 0.0 && d.largestShare < 1.0 && d.across >= 0.0f
@@ -77,7 +78,8 @@ namespace liv::dsp
         float density = 0.8f;                   // 0..1
         units::Hertz tone { 6000.0 };           // the half-decay frequency; 20 kHz is open
         units::Hertz lowCut { 100.0 };          // 20 Hz is off
-        float drift = 0.4f;                     // 0..1
+        units::Hertz rate { 0.156 };            // the lines' motion (docs/lfos.md): its average speed
+        float depth = 0.2f;                     // 0..1
         float width = 1.0f;                     // 0..1
     };
 
@@ -97,7 +99,8 @@ namespace liv::dsp
     public:
         explicit ExpanseReverb (const ExpanseDescription& d)
             : desc (d),
-              predelay { Delay<interpolation::Linear> { {}, expanseLimits::longestPredelay }, Delay<interpolation::Linear> { {}, expanseLimits::longestPredelay } }
+              predelay { Delay<interpolation::Linear> { {}, expanseLimits::longestPredelay }, Delay<interpolation::Linear> { {}, expanseLimits::longestPredelay } },
+              motion (d.speeds, d.excursion)
         {
             for (std::size_t side = 0; side < 2; ++side)
                 for (std::size_t i = 0; i < smear[side].size(); ++i)
@@ -138,13 +141,13 @@ namespace liv::dsp
             // thread. What was written before now is never read instead.
             written = 0.0;
             states = {};
-            for (std::size_t i = 0; i < fdnLines; ++i)
-                phases[i] = static_cast<double> (i) / fdnLines;
             limiter.reset();
             tick = 0;
             fade = 1.0f;
             now = target;
             current = old = wantedLengths();
+            makeRoom();
+            motion.reset();
             aim();
             values = next;
         }
@@ -161,7 +164,7 @@ namespace liv::dsp
             target.tone = std::log (std::clamp (s.tone.value, 20.0, 20000.0));
             target.lowCut = std::log (std::clamp (s.lowCut.value, 20.0, 2000.0));
             target.density = unit (s.density);
-            target.drift = unit (s.drift);
+            motion.set (s.rate, s.depth);
             target.width = unit (s.width);
             delay = std::clamp (s.delay.value, expanseLimits::shortestDelay.value, expanseLimits::longestDelay.value);
             warp = unit (s.warp);
@@ -236,7 +239,7 @@ namespace liv::dsp
         // The settings as they move: times and frequencies as logarithms.
         struct Moving
         {
-            double decay = 0.0, tone = 0.0, lowCut = 0.0, density = 0.0, drift = 0.0, width = 0.0;
+            double decay = 0.0, tone = 0.0, lowCut = 0.0, density = 0.0, width = 0.0;
         };
 
         // What the samples use, at one tick.
@@ -261,7 +264,7 @@ namespace liv::dsp
             return l;
         }
 
-        // Every 32 samples: one step of each setting, and of each line's drift.
+        // Every 32 samples: one step of each setting, and of the lines' motion.
         void control()
         {
             values = next;
@@ -271,7 +274,6 @@ namespace liv::dsp
             towards (now.tone, target.tone);
             towards (now.lowCut, target.lowCut);
             towards (now.density, target.density);
-            towards (now.drift, target.drift);
             towards (now.width, target.width);
 
             // A new Delay or Warp; a change during a fade waits for its end.
@@ -283,13 +285,16 @@ namespace liv::dsp
                     fade = 0.0f;
                 }
 
-            // Half speed at Drift 0, so that a little drift is slow too.
-            for (std::size_t i = 0; i < fdnLines; ++i)
-            {
-                phases[i] += desc.rates[i].value * (0.5 + 0.5 * now.drift) * tickSamples / sampleRate;
-                phases[i] -= std::floor (phases[i]);
-            }
+            makeRoom();
+            motion.advance ({ tickSamples / sampleRate }, smoothing);
             aim();
+        }
+
+        // A line moves by no more than its share, during a crossfade too.
+        void makeRoom()
+        {
+            for (std::size_t i = 0; i < fdnLines; ++i)
+                motion.setRoom (i, { desc.largestShare * std::min (old[i], current[i]) / sampleRate });
         }
 
         void aim()
@@ -332,8 +337,7 @@ namespace liv::dsp
                     next.pole[i] = static_cast<float> (absorptionPole (gain, tone, sampleRate, units::Hertz { 19999.0 }));
                     next.enter[i] = static_cast<float> (input * still[j]);
                     next.hear[i] = static_cast<float> (static_cast<double> (desc.outputScale) * (still[j] + across * other[j]));
-                    next.offset[i] = static_cast<float> (now.drift * std::min (desc.excursion.value * sampleRate, desc.largestShare * std::min (old[i], current[i]))
-                                                         * std::sin (2.0 * std::numbers::pi * phases[i]));
+                    next.offset[i] = static_cast<float> (sampleRate * motion.offset (i).value);
                 }
             }
 
@@ -362,7 +366,8 @@ namespace liv::dsp
         Moving target, now;
         Values values, next;
         double delay = 0.6, warp = 0.6;
-        std::array<double, fdnLines> current {}, old {}, phases {};
+        LineMotion<fdnLines> motion;
+        std::array<double, fdnLines> current {}, old {};
         double written = 0.0;                          // samples since the last reset
         float fade = 1.0f, fadeStep = 1.0f / 4800.0f;
         int tick = 0;

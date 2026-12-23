@@ -48,7 +48,8 @@ namespace params
     inline constexpr auto ambientInterval = "ambientInterval";            // choice
     inline constexpr auto ambientTone = "ambientTone";                    // Hz, the half-decay frequency
     inline constexpr auto ambientLowCut = "ambientLowCut";                // Hz
-    inline constexpr auto ambientDrift = "ambientDrift";                  // 0..1
+    inline constexpr auto ambientRate = "ambientRate";                    // Hz, the lines' motion (docs/lfos.md)
+    inline constexpr auto ambientDepth = "ambientDepth";                  // 0..1
     inline constexpr auto ambientHold = "ambientHold";                    // on/off
     inline constexpr auto ambientPlayOver = "ambientPlayOver";            // on/off: a hold leaves half the tank live (docs/expanse.md)
 
@@ -57,9 +58,20 @@ namespace params
     inline constexpr auto expanseDelay = "expanseDelay";                  // s, the longest line
     inline constexpr auto expanseWarp = "expanseWarp";                    // 0 equal lines .. 1
     inline constexpr auto expanseDensity = "expanseDensity";              // 0 echoes .. 1 wash
-    inline constexpr auto expanseDrift = "expanseDrift";                  // 0..1
+    inline constexpr auto expanseRate = "expanseRate";                    // Hz, as Ambient's
+    inline constexpr auto expanseDepth = "expanseDepth";                  // 0..1
     inline constexpr auto expanseTone = "expanseTone";                    // Hz, the half-decay frequency
     inline constexpr auto expanseLowCut = "expanseLowCut";                // Hz
+
+    // The two LFOs (docs/lfos.md).
+    inline constexpr auto lfo1Rate = "lfo1Rate";
+    inline constexpr auto lfo1Shape = "lfo1Shape";
+    inline constexpr auto lfo1Amount = "lfo1Amount";
+    inline constexpr auto lfo1Target = "lfo1Target";
+    inline constexpr auto lfo2Rate = "lfo2Rate";
+    inline constexpr auto lfo2Shape = "lfo2Shape";
+    inline constexpr auto lfo2Amount = "lfo2Amount";
+    inline constexpr auto lfo2Target = "lfo2Target";
 
     // The Gerzon mode (docs/gerzon.md).
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
@@ -111,6 +123,8 @@ namespace params
     enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
     enum class Interval { octaveUp, fifthUp, octaveAndFifth, octaveDown };
     enum class GrainEngine { cloud, taps };
+    enum class LfoShape { sine, triangle, random };
+    enum class LfoTarget { off, mix, tone, lowCut, width, echoDensity, shimmer, grainPosition, grainDensity, grainPitch };
     enum class TapSync { free, half, quarterDotted, quarter, quarterTriplet, eighthDotted, eighth, eighthTriplet, sixteenth };
     enum class GrainOrder { pre, post, parallel };
 
@@ -171,12 +185,17 @@ namespace params
         inline constexpr Range ambientShimmer { 0.0f, 1.0f, 0.25f };
         inline constexpr Range ambientToneHz { 1000.0f, 20000.0f, 5000.0f };
         inline constexpr Range ambientLowCutHz { 20.0f, 500.0f, 100.0f };
-        inline constexpr Range ambientDrift { 0.0f, 1.0f, 0.5f };
+        inline constexpr Range ambientRateHz { 0.02f, 5.0f, 0.167f };
+        inline constexpr Range ambientDepth { 0.0f, 1.0f, 0.25f };
+        inline constexpr Range lfo1RateHz { 0.01f, 2.0f, 0.05f };
+        inline constexpr Range lfo2RateHz { 0.01f, 2.0f, 0.03f };
+        inline constexpr Range lfoAmount { -1.0f, 1.0f, 0.25f };
         inline constexpr Range expanseDecayS { 1.0f, 120.0f, 20.0f };
         inline constexpr Range expanseDelayS { 0.05f, 2.0f, 0.6f };
         inline constexpr Range expanseWarp { 0.0f, 1.0f, 0.6f };
         inline constexpr Range expanseDensity { 0.0f, 1.0f, 0.8f };
-        inline constexpr Range expanseDrift { 0.0f, 1.0f, 0.4f };
+        inline constexpr Range expanseRateHz { 0.02f, 5.0f, 0.156f };
+        inline constexpr Range expanseDepth { 0.0f, 1.0f, 0.2f };
         inline constexpr Range expanseToneHz { 1000.0f, 20000.0f, 6000.0f };
         inline constexpr Range expanseLowCutHz { 20.0f, 500.0f, 100.0f };
         inline constexpr Range grainShape { 0.0f, 1.0f, 0.5f };

@@ -73,7 +73,7 @@ describe('initial values', () => {
   })
 
   test('Density greys under a note length, and Time under a Sync', () => {
-    const grey = (id: string) => query(`.knob[data-param="${id}"]`).closest('.control')?.classList.contains('by-tempo')
+    const grey = (id: string) => query(`.knob[data-param="${id}"]`).closest('.control')?.classList.contains('idle')
     expect(grey('grainDensity')).toBe(false)
     fire('__juce__comboBoxgrainTiming', { eventType: 'valueChanged', value: 1 / 9 })
     expect(grey('grainDensity')).toBe(false)
@@ -114,6 +114,9 @@ describe('initial values', () => {
     expect(at('ambientTone', 5000)).toBe('5.0 kHz')
     expect(at('ambientLowCut', 20)).toBe('off')
     expect(at('ambientLowCut', 100)).toBe('100 Hz')
+    expect(at('ambientRate', 0.167)).toBe('0.167 Hz')
+    expect(at('expanseRate', 1.5)).toBe('1.50 Hz')
+    expect(at('expanseDepth', 0.2)).toBe('20 %')
     expect(at('expanseDecay', 20)).toBe('20.0 s')
     expect(at('expanseDelay', 0.6)).toBe('600 ms')
     expect(at('expanseDelay', 1.5)).toBe('1.50 s')
@@ -263,8 +266,8 @@ describe('modes', () => {
       ['Levels', ['Input', 'Echo', 'Spring']]]],
     ['Spectral', [['Spectrum', ['Warp', 'Shift']], ['Blur', ['Phase', 'Refresh']], ['Tail', ['Damping', 'Width']]]],
     ['Resonator', [['Tuning', ['Pitch', 'Structure']], ['Tone', ['Brightness', 'Position']], ['Stereo', ['Width']]]],
-    ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut']], ['Space', ['Drift', 'Width']]]],
-    ['Expanse', [['Echo', ['Delay', 'Warp']], ['Spread', ['Density']], ['Tail', ['Tone', 'Low cut']], ['Space', ['Drift', 'Width']]]],
+    ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut', 'Width']], ['Motion', ['Rate', 'Depth']]]],
+    ['Expanse', [['Echo', ['Delay', 'Warp']], ['Spread', ['Density', 'Width']], ['Tail', ['Tone', 'Low cut']], ['Motion', ['Rate', 'Depth']]]],
   ]
 
   test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
@@ -396,15 +399,15 @@ describe('the bands', () => {
   })
 
   test('Post moves the reverb above the grains in the document, and keeps the focus', () => {
-    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb', 'motion'])
     const knob = query('.knob[data-param="grainAmount"]')
     knob.focus()
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0.5 })
-    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains'])
+    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains', 'motion'])
     expect(document.activeElement).toBe(knob)
     expect(query('#flow').textContent).toBe('The grains hear the reverb')
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 1 })
-    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb', 'motion'])
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
     expect(document.activeElement).toBe(knob)
   })
@@ -413,9 +416,9 @@ describe('the bands', () => {
     const knob = query('.knob[data-param="mix"]')
     knob.dispatchEvent(new Event('pointerdown', { bubbles: true }))
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0.5 })
-    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb'])
+    expect(bands()).toEqual(['head', 'grains', 'order', 'reverb', 'motion'])
     knob.dispatchEvent(new Event('pointerup', { bubbles: true }))
-    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains'])
+    expect(bands()).toEqual(['head', 'reverb', 'order', 'grains', 'motion'])
     fire('__juce__comboBoxgrainOrder', { eventType: 'valueChanged', value: 0 })
   })
 

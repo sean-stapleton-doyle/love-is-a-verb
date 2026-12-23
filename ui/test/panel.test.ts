@@ -5,9 +5,9 @@ import { design, fitZoom, milliseconds } from '../src/panel'
 
 describe('fitZoom', () => {
   test('keeps the proportions: the tighter side decides', () => {
-    expect(fitZoom(2080, 1512, design.width, design.height)).toBe(2)
-    expect(fitZoom(520, 756, design.width, design.height)).toBe(0.5)
-    expect(fitZoom(1040, 896, design.width, design.height + design.player)).toBe(1)
+    expect(fitZoom(2080, 1704, design.width, design.height)).toBe(2)
+    expect(fitZoom(520, 852, design.width, design.height)).toBe(0.5)
+    expect(fitZoom(1040, 992, design.width, design.height + design.player)).toBe(1)
   })
 })
 

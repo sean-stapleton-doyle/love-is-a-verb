@@ -85,6 +85,18 @@ void PluginEditor::timerCallback()
     auto* peaks = new juce::DynamicObject();
     peaks->setProperty ("left", meter.take (0));
     peaks->setProperty ("right", meter.take (1));
+    juce::Array<juce::var> lfos;
+    for (std::size_t i = 0; i < PluginProcessor::lfoCount; ++i)
+    {
+        const auto view = pluginProcessor.lfoView (i);
+        auto* lfo = new juce::DynamicObject();
+        lfo->setProperty ("value", view.value);
+        lfo->setProperty ("phase", view.phase);
+        lfo->setProperty ("from", view.from);
+        lfo->setProperty ("to", view.to);
+        lfos.add (juce::var (lfo));
+    }
+    peaks->setProperty ("lfos", lfos);
     webView.emitEventIfBrowserIsVisible ("meter", juce::var (peaks));
 
     if (const auto status = webview::auditionStatus (pluginProcessor); ! status.isVoid())

@@ -215,6 +215,9 @@ target_sources(PluginTests
         tests/GranularTests.cpp
         tests/SpectralTests.cpp
         tests/AmbientTests.cpp
+        tests/LineMotionTests.cpp
+        tests/LfoTests.cpp
+        tests/LfoRenderTests.cpp
         tests/ExpanseTests.cpp
         tests/TapTests.cpp
         tests/AuditionTests.cpp

@@ -4,7 +4,7 @@
 import { getComboBoxState, getToggleState } from './juce/index.js'
 
 /** The panel's design size, and the test player card's height under it. */
-export const design = { width: 1040, height: 756, player: 140 }
+export const design = { width: 1040, height: 852, player: 140 }
 
 /** The zoom that fits a design of width x height into a window, keeping its proportions. */
 export function fitZoom(windowWidth: number, windowHeight: number, width: number, height: number): number {
@@ -52,26 +52,15 @@ export function bindPanel(root: Document): Panel {
   on.valueChangedEvent.addListener(showOn)
   showOn()
 
-  // Each engine's cards, the shared Feedback card apart, and the knobs the
-  // tempo sets, which grey but keep their values.
+  // Each engine's cards, the shared Feedback card apart.
   const engine = getComboBoxState('grainEngine')
   const showEngine = () => {
     const shown = engine.getChoiceIndex() === 1 ? 'taps' : 'cloud'
     for (const card of grains.querySelectorAll<HTMLElement>('[data-engines]')) card.hidden = card.dataset.engines !== shown
   }
-  const greyWhile = (knob: string, menu: string, byTempo: (index: number) => boolean) => {
-    const control = need(grains, `.knob[data-param="${knob}"]`).closest('.control')
-    const choice = getComboBoxState(menu)
-    const show = () => control?.classList.toggle('by-tempo', byTempo(choice.getChoiceIndex()))
-    choice.valueChangedEvent.addListener(show)
-    choice.propertiesChangedEvent.addListener(show)
-    show()
-  }
   engine.valueChangedEvent.addListener(showEngine)
   engine.propertiesChangedEvent.addListener(showEngine)
   showEngine()
-  greyWhile('grainDensity', 'grainTiming', (index) => index >= 2) // after Random and Even
-  greyWhile('tapTime', 'tapSync', (index) => index >= 1) // after Free
 
   // Post puts the reverb first. The bands move in the document, so the Tab
   // order follows; a moved element loses its focus, so it is given back. A

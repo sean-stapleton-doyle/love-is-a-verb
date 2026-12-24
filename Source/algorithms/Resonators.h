@@ -3,9 +3,9 @@
 #include "../dsp/Resonator.h"
 
 // Resonator descriptions: data only (docs/clouds-rings-beads.md, "Resonator
-// mode"). Each is checked at compile time.
+// algorithm"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     inline constexpr dsp::ResonatorDescription resonatorBank {
         .longestPredelay = units::Seconds { 0.5 },

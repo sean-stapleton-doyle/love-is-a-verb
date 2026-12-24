@@ -8,7 +8,7 @@
 #include <vector>
 
 // A radix-2 fast Fourier transform (docs/clouds-rings-beads.md, "Spectral
-// mode"). It transforms two real signals at once, a stereo pair: one is the
+// algorithm"). It transforms two real signals at once, a stereo pair: one is the
 // real part and the other the imaginary part of one complex signal, and the
 // spectrum's symmetry tells them apart again.
 

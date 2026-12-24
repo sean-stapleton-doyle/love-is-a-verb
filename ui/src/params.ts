@@ -138,7 +138,7 @@ function bindKnob(element: HTMLElement, info: ParameterInfo, state: SliderState,
   element.tabIndex = 0
   element.setAttribute('aria-valuemin', String(info.min))
   element.setAttribute('aria-valuemax', String(info.max))
-  // The markup may name the knob for its mode ("Half decay"); else the parameter's name.
+  // The markup may name the knob for its algorithm ("Half decay"); else the parameter's name.
   if (!element.hasAttribute('aria-label')) element.setAttribute('aria-label', info.name)
 
   // One gesture per interaction, so the host records one automation change.
@@ -196,6 +196,9 @@ function bindToggle(element: HTMLElement, info: ParameterInfo): void {
   element.addEventListener('click', () => { state.setValue(!state.getValue()) })
 }
 
+/** Whether a choice only keeps a place for a later one (docs/algorithms-and-styles.md, "Room to grow"). */
+export const isSpare = (choice: string) => /^Spare \d+$/.test(choice)
+
 function bindChoice(element: HTMLElement, info: ParameterInfo): void {
   const state = getComboBoxState(info.id)
 
@@ -215,15 +218,20 @@ function bindChoice(element: HTMLElement, info: ParameterInfo): void {
   }
 
   element.replaceChildren(
-    ...(info.choices ?? []).map((choice, index) => {
+    ...(info.choices ?? []).flatMap((choice, index) => {
+      if (isSpare(choice)) return []
       const option = document.createElement('option')
       option.value = String(index)
       option.textContent = choice
-      return option
+      return [option]
     }),
   )
 
-  const show = () => { element.value = String(state.getChoiceIndex()) }
+  // A host can still pick a spare, which sounds like the first choice.
+  const show = () => {
+    const index = state.getChoiceIndex()
+    element.value = isSpare(info.choices?.[index] ?? '') ? '0' : String(index)
+  }
 
   state.valueChangedEvent.addListener(show)
   state.propertiesChangedEvent.addListener(show)

@@ -1,5 +1,5 @@
 #include "../Source/dsp/Expanse.h"
-#include "../Source/modes/Expanses.h"
+#include "../Source/algorithms/Expanses.h"
 #include "Signals.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-// Tests for the turning matrix and the Expanse mode (docs/expanse.md,
+// Tests for the turning matrix and the Expanse algorithm (docs/expanse.md,
 // "Tests"). Category "dsp".
 
 using namespace liv::units;
@@ -23,7 +23,7 @@ namespace
 
     std::unique_ptr<ExpanseReverb> make (const ExpanseSettings& s, double sampleRate = rate)
     {
-        auto r = std::make_unique<ExpanseReverb> (liv::modes::expanseWide);
+        auto r = std::make_unique<ExpanseReverb> (liv::algorithms::expanseWide);
         r->set (s);
         r->prepare ({ sampleRate, 64 });
         return r;
@@ -281,8 +281,8 @@ public:
                 r->processParts (0.35f * left.next(), 0.35f * right.next());
                 tank = std::max (tank, r->tankLevel());
             }
-            logMessage ("lines at most " + juce::String (tank, 2) + " of " + juce::String (liv::modes::expanseWide.limitKnee, 2));
-            expectLessThan (tank, liv::modes::expanseWide.limitKnee);
+            logMessage ("lines at most " + juce::String (tank, 2) + " of " + juce::String (liv::algorithms::expanseWide.limitKnee, 2));
+            expectLessThan (tank, liv::algorithms::expanseWide.limitKnee);
         }
     }
 };

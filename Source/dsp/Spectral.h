@@ -2,7 +2,7 @@
 
 #include "Concepts.h"
 #include "Fft.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "Random.h"
 #include "Stages.h"
 #include "Units.h"
@@ -16,9 +16,9 @@
 #include <utility>
 #include <vector>
 
-// The spectral mode (docs/clouds-rings-beads.md, "Spectral mode"): a stereo
+// The spectral algorithm (docs/clouds-rings-beads.md, "Spectral algorithm"): a stereo
 // phase vocoder whose bins each hold their loudest sound and let it fade.
-// After the spectral mode of Mutable Instruments Clouds (Copyright 2014
+// After the spectral algorithm of Mutable Instruments Clouds (Copyright 2014
 // Emilie Gillet, MIT licence; clouds/dsp/pvoc/), written afresh.
 
 namespace liv::dsp

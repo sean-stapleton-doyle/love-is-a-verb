@@ -2,20 +2,20 @@
 
 ## Goal
 
-Add a fifth mode, a three-head tape echo with a spring reverb beside it. The tape's speed sets every delay, so turning **Repeat rate** bends the pitch of what is already on the tape. Each repeat goes back through the tape curve and the playback losses, so it comes back darker and softer than the last, and past the threshold of **Intensity** the loop sustains itself.
+Add a fifth algorithm, a three-head tape echo with a spring reverb beside it. The tape's speed sets every delay, so turning **Repeat rate** bends the pitch of what is already on the tape. Each repeat goes back through the tape curve and the playback losses, so it comes back darker and softer than the last, and past the threshold of **Intensity** the loop sustains itself.
 
-The research is in [Space_Echo_Design_Research.md](Space_Echo_Design_Research.md): the transport, flutter, tape curve, losses, feedback loop, spring and tone stack, each with its maths and sources. This document picks from it what the first version builds and fixes the numbers. The terms, layers and rules are those of [domain-model.md](domain-model.md) and the earlier modes ([moorer.md](moorer.md), [fdn.md](fdn.md), [gerzon.md](gerzon.md)); this document adds to them and doesn't repeat them. The page follows [ui.md](ui.md).
+The research is in [Space_Echo_Design_Research.md](Space_Echo_Design_Research.md): the transport, flutter, tape curve, losses, feedback loop, spring and tone stack, each with its maths and sources. This document picks from it what the first version builds and fixes the numbers. The terms, layers and rules are those of [domain-model.md](domain-model.md) and the earlier algorithms ([moorer.md](moorer.md), [fdn.md](fdn.md), [gerzon.md](gerzon.md)); this document adds to them and doesn't repeat them. The page follows [ui.md](ui.md).
 
-The research models a Roland RE-201. The plugin names the mode **Tape echo** and uses no Roland name or mark on the page.
+The research models a Roland RE-201. The plugin names the algorithm **Tape echo** and uses no Roland name or mark on the page.
 
 ### In scope
 
-- **Tape echo**, a fifth choice of `mode` (index 4), switched with the same crossfade.
+- **Tape echo**, a fifth choice of `algorithm` (index 4), switched with the same crossfade.
 - The tape path of the research's "Implementation" section: the motor, wow and flutter, the tape delay with three heads, the tape curve (the research's Level 1, a static curve), the record band-pass, the playback loss that follows speed, the tone shelves, the preamp and the feedback loop with its self-oscillation.
 - A head selector of seven combinations.
 - The spring reverb: two parametric springs, one per channel, beside the echo.
-- Ten new parameters; Mix, Predelay and the grains are shared with the other modes.
-- The page: the Tape echo choice and a panel of its own, as [ui.md](ui.md) sets out for every mode.
+- Ten new parameters; Mix, Predelay and the grains are shared with the other algorithms.
+- The page: the Tape echo choice and a panel of its own, as [ui.md](ui.md) sets out for every algorithm.
 
 ### Out of scope for now
 
@@ -23,7 +23,7 @@ The research models a Roland RE-201. The plugin names the mode **Tape echo** and
 - Tape splices, dropouts, hiss, scrape flutter and per-head flutter.
 - A measured loss filter (the FIR from the three loss terms). The first version uses the research's cheap form, a lowpass whose cutoff follows speed.
 - Tempo sync, and tuning by ear against a real unit (the research's "Measurements to take").
-- Stereo input. Like the plate, the Moorer and the FDN, the mode takes the mono sum.
+- Stereo input. Like the plate, the Moorer and the FDN, the algorithm takes the mono sum.
 
 ## Glossary
 
@@ -44,9 +44,9 @@ Added to [domain-model.md](domain-model.md), "Glossary":
 | Stretched allpass | A first-order allpass whose unit delay is k samples long | — | dispersion filter |
 | Transition frequency | The spring's frequency where its echoes are most delayed, and where its chirps turn | Hz | F_C |
 
-## The mode parameter
+## The algorithm parameter
 
-`mode` gains a fifth choice: **Tape echo** (index 4).
+`algorithm` gains a fifth choice: **Tape echo** (index 4).
 
 | Control | ID | Range | Default | Shown as |
 | --- | --- | --- | --- | --- |
@@ -64,7 +64,7 @@ Added to [domain-model.md](domain-model.md), "Glossary":
 
 The parameter count goes from 25 to 35. None of the plugin's parameters has been released, so the new IDs take the same AU version hint as the others.
 
-- Decay, Damping, Size, Early, Width, Spread and Balance don't apply in this mode. Its panel doesn't show them.
+- Decay, Damping, Size, Early, Width, Spread and Balance don't apply in this algorithm. Its panel doesn't show them.
 - The research's 12-position mode selector joins the heads and the reverb in one knob. Here they are apart: **Heads** picks the heads, and **Spring** sets the reverb's level (0 is off). Echo at 0 gives the selector's reverb-only position.
 - Wow and flutter and Tape drive don't exist on the hardware. The research adds them for the two quantities most likely to need tuning by ear.
 
@@ -239,11 +239,11 @@ The host is told how long the tail lasts after the input stops. A repeat changes
 
 ## The page
 
-As [ui.md](ui.md) sets out, the mode has its own panel:
+As [ui.md](ui.md) sets out, the algorithm has its own panel:
 
 - **Header**: the sticker says "Tape echo". The line under it: "Three playback heads on a loop of tape: the speed sets every delay, and each repeat goes back through the tape, darker than the last."
 - **Ground and colours**: a new ground, lilac `#C9B3FF`, with its own ramp of knob colours.
-- **The big knob**: Repeat rate, showing head 1's delay. The Decay knob doesn't show in this mode.
+- **The big knob**: Repeat rate, showing head 1's delay. The Decay knob doesn't show in this algorithm.
 - **Groups**: Heads (Heads, Intensity), Tape (Wow and flutter, Tape drive), Tone (Bass, Treble) and Levels (Input, Echo, Spring).
 - **The graph**: the echo train for the first 2 s. Each chosen head's repeats are stems at their delays, falling by the loop's gain per pass; the springs are a faint fill fading over 2 s, scaled by Spring.
 - **The caption**: "Heads 1+3 · each repeat −4.2 dB" below the threshold; "Past the threshold: the loop sustains itself" at or above it.
@@ -278,11 +278,11 @@ As [ui.md](ui.md) sets out, the mode has its own panel:
 
 `render`:
 
-- Switching between the tape echo and each other mode while noise plays gives no step larger than either mode's own.
+- Switching between the tape echo and each other algorithm while noise plays gives no step larger than either algorithm's own.
 - The tail length is the tape echo's when it is active, and infinite at Intensity 1.
 - The ten new parameters are saved and restored.
 
-`bindings`: 35 parameters; `mode` has five choices, the last "Tape echo"; `tapeHeads` has seven.
+`bindings`: 35 parameters; `algorithm` has five choices, the last "Tape echo"; `tapeHeads` has seven.
 
 Page: switching to Tape echo shows the Heads, Tape, Tone and Levels groups, the Repeat rate knob in place of Decay, and the sticker "Tape echo"; the graph has a stem per chosen head; the caption says when the loop sustains itself.
 
@@ -290,14 +290,14 @@ Page: switching to Tape echo shows the Heads, Tape, Tone and Levels groups, the 
 
 - [domain-model.md](domain-model.md): the glossary rows above; "Extension check" gains a line for the tape echo, pointing here.
 - [Space_Echo_Design_Research.md](Space_Echo_Design_Research.md): a note at the top that the first version is built, pointing here, and which of its "Items to confirm" this build settled by choice rather than by source.
-- [Reverb_Design_Research.md](Reverb_Design_Research.md), "How the Space Echo work fits": the spring is built inside the tape echo mode.
-- [ui.md](ui.md): the fifth mode's row in each per-mode table.
+- [Reverb_Design_Research.md](Reverb_Design_Research.md), "How the Space Echo work fits": the spring is built inside the tape echo algorithm.
+- [ui.md](ui.md): the fifth algorithm's row in each per-algorithm table.
 - AGENTS.md: `Source/dsp/` holds the tape echo and the springs; a link to this document.
 
 ## Done means
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
-- The tape echo mode costs under 5% of one core at 48 kHz in a Release build; the measurement is recorded here (see "Measurements").
+- The tape echo algorithm costs under 5% of one core at 48 kHz in a Release build; the measurement is recorded here (see "Measurements").
 - In the Standalone app's test player: the tape echo plays; turning Repeat rate bends the pitch of the repeats; Intensity past two thirds sustains and stays bounded; switching to and from it doesn't click.
 
 ## Notes from the build
@@ -306,13 +306,13 @@ Page: switching to Tape echo shows the Heads, Tape, Tone and Levels groups, the 
 - **Self-oscillation level.** The first build didn't limit the echo: the loop ran into the tape curve, whose ceiling is 1/g = 1.59 per head, and the heads' sum and the tone shelves took it past that. With all three heads at Intensity 1 the peak measured 4.6 (+13 dBFS), and 17 (+25 dBFS) with the tone at +10 dB. The soft limit (see "Soft limit") now holds it under 0 dBFS. With it, the sustained tone's RMS settles between 0.3 and 0.75, steady within 0.5 dB over 100 ms windows for one head; with three heads on the slowest tape it moves by up to 3 dB, as their three loop lengths beat.
 - **Denormals in the springs.** An impulse's leading edge through 200 allpasses with a = 0.6 is 0.6²⁰⁰ ≈ 10⁻⁴⁵ of it, below single precision's normal range. Each chain's input carries a constant 10⁻¹⁸, and the chains start from its steady state, so no stage goes subnormal.
 - **Seeds.** Each instance seeds its flutter, noise and springs differently, so that two instances don't wobble in step. A render's copy of the processor takes the seed of the instance it copies, so two renders with the same settings are sample-identical.
-- **Page names.** The page marks the mode's controls `data-modes="tape-echo"`: a choice's name in lower case, with hyphens for spaces.
+- **Page names.** The page marks the algorithm's controls `data-algorithms="tape-echo"`: a choice's name in lower case, with hyphens for spaces.
 
 ## Measurements
 
 CPU time per second of audio at 48 kHz, in a Release build on an Apple M5 Pro, over 10 s of noise, with all three heads, Intensity 0.5, Spring 0.5 and Wow and flutter 1 (the test "CPU time per second of audio" in `tests/TapeEchoTests.cpp`):
 
-| Mode | ms per second of audio | Share of one core |
+| Algorithm | ms per second of audio | Share of one core |
 | --- | --- | --- |
 | Tape echo | 35.5 | 3.5% |
 | FDN, for comparison | 5.0 | 0.5% |

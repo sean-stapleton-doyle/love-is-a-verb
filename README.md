@@ -196,7 +196,7 @@ The template's own code is under the MIT licence (see `LICENSE`).
 The page bundles two fonts, Archivo and Space Mono, under the SIL Open
 Font License 1.1 (see `ui/fonts-OFL.txt`).
 
-The grain envelope, the taps, the spectral mode and the resonator follow Mutable
+The grain envelope, the taps, the spectral algorithm and the resonator follow Mutable
 Instruments' Beads, Clouds and Rings, whose code is under the MIT licence. The
 comments in `Source/dsp/` say which file each comes from. Its notice:
 

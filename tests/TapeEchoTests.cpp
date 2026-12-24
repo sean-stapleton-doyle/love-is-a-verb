@@ -3,7 +3,7 @@
 #include "../Source/dsp/Spring.h"
 #include "../Source/dsp/Tape.h"
 #include "../Source/dsp/TapeEcho.h"
-#include "../Source/modes/TapeEchoes.h"
+#include "../Source/algorithms/TapeEchoes.h"
 
 #include <juce_core/juce_core.h>
 
@@ -25,12 +25,12 @@ namespace
     // A description with its heads out of order must fail the check.
     constexpr TapeEchoDescription outOfOrder()
     {
-        auto d = liv::modes::tapeEcho;
+        auto d = liv::algorithms::tapeEcho;
         d.headDelaysAtFastest = {{ 131_ms, 69_ms, 189_ms }};
         return d;
     }
 
-    static_assert (isValid (liv::modes::tapeEcho));
+    static_assert (isValid (liv::algorithms::tapeEcho));
     static_assert (! isValid (outOfOrder()));
 }
 
@@ -41,7 +41,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
 
         beginTest ("the head delays span the published ranges");
         {
@@ -93,7 +93,7 @@ public:
     static double settlingTime (double from, double to, double rate)
     {
         TapeTransport t;
-        t.prepare (rate, liv::modes::tapeEcho);
+        t.prepare (rate, liv::algorithms::tapeEcho);
         t.setWowFlutter (0.0);
         t.reset (from);
         t.setTarget (to);
@@ -121,7 +121,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
 
         beginTest ("the motor is quicker up than down");
         {
@@ -200,7 +200,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         constexpr double rate = 48000.0;
 
         beginTest ("at a steady speed each head's delay is its distance over the speed");
@@ -360,7 +360,7 @@ namespace
     std::vector<float> throughCurve (double f, double amplitude, double driveDb, std::size_t length, double rate = 48000.0)
     {
         TapeCurve curve;
-        curve.setCurve (liv::modes::tapeEcho.curveGain, std::pow (10.0, driveDb / 20.0));
+        curve.setCurve (liv::algorithms::tapeEcho.curveGain, std::pow (10.0, driveDb / 20.0));
         std::vector<float> out;
         for (std::size_t n = 0; n < length + 4800; ++n)
         {
@@ -381,7 +381,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         constexpr double rate = 48000.0;
 
         beginTest ("the tape curve's latency");
@@ -511,7 +511,7 @@ public:
 
     static SoftLimiter made (double rate)
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         SoftLimiter l;
         l.prepare (rate, d.limitRelease.value);
         l.setShape (d.limitKnee, d.limitCeiling);
@@ -521,7 +521,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         constexpr double rate = 48000.0;
 
         beginTest ("below the knee it changes nothing");
@@ -619,7 +619,7 @@ public:
     static std::pair<double, double> burst (TapeEchoSettings s, double early, double late, double seconds)
     {
         constexpr double rate = 48000.0;
-        TapeEcho echo (liv::modes::tapeEcho);
+        TapeEcho echo (liv::algorithms::tapeEcho);
         echo.prepare ({ rate, 512 });
         echo.set (s);
         echo.reset();
@@ -654,7 +654,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         constexpr double rate = 48000.0;
 
         beginTest ("with one head and the tone flat, the threshold is near two thirds");
@@ -858,7 +858,7 @@ public:
         beginTest ("CPU time per second of audio (a measure, not a check)");
         {
             // Every head, the springs and full Wow and flutter: the most the
-            // mode does. docs/tape-echo.md, "Done means", records the
+            // algorithm does. docs/tape-echo.md, "Done means", records the
             // Release figure.
             TapeEcho echo (d);
             auto s = plain (6, 0.5f);
@@ -914,7 +914,7 @@ public:
 
     void runTest() override
     {
-        const auto& d = liv::modes::tapeEcho;
+        const auto& d = liv::algorithms::tapeEcho;
         constexpr double rate = 48000.0;
 
         beginTest ("the stretched chain delays the transition frequency most");

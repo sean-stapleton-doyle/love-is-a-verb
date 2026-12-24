@@ -13,7 +13,7 @@
 #include <numbers>
 
 // The FDN reverb (docs/fdn.md): 16 delay lines fed back through a Hadamard
-// matrix, each with a Jot absorption filter, behind the Moorer mode's early
+// matrix, each with a Jot absorption filter, behind the Moorer algorithm's early
 // reflections and late delay.
 
 namespace liv::dsp
@@ -184,7 +184,7 @@ namespace liv::dsp
         std::array<double, fdnLines> rateRatios;   // line i runs at Rate x ratio
     };
 
-    // The FDN shares the Moorer mode's limits: Size, predelay and buffer
+    // The FDN shares the Moorer algorithm's limits: Size, predelay and buffer
     // lengths, and the shortest loop.
     constexpr bool isValid (const FdnDescription& d)
     {

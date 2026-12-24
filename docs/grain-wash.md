@@ -11,14 +11,14 @@ Today the granulator ([grains.md](grains.md)) feeds back the cloud at full bandw
 1. **Tone**: a low-pass filter in the feedback path, so each repeat is darker than the one before (Beads' "media" settings do this).
 2. **Diffusion**: four allpass filters a side on the cloud's output, which smear the grains' edges, as Clouds' Texture does above 75 %. Because the feedback taps the cloud after them, every pass is smeared again.
 3. **Stereo history**: the history records left and right; grains read both, and the feedback stays in stereo.
-4. **Freeze send**: while frozen, Feedback sends the cloud into the mode as well, so the frozen texture gets the mode's tail (Clouds turns its reverb up when frozen).
+4. **Freeze send**: while frozen, Feedback sends the cloud into the algorithm as well, so the frozen texture gets the algorithm's tail (Clouds turns its reverb up when frozen).
 
 ### Out of scope
 
 - Saturation in the feedback path beyond the soft limit that is there. Beads soft-clips each pass; the soft limit already holds the level, and saturation can follow by ear.
 - A high-pass that rises with Feedback (Clouds): the DC blocker stays the only high-pass.
 - Lower sample rates, bit reduction or wow and flutter, as in Beads' media settings.
-- Changing a mode's decay when frozen.
+- Changing an algorithm's decay when frozen.
 
 ## Glossary
 
@@ -28,7 +28,7 @@ New rows for [domain-model.md](domain-model.md), "Granular":
 | --- | --- | --- | --- |
 | Tone | The cutoff of the low-pass in the feedback path | Hz | feedback filter, damping |
 | Diffusion | How much of the cloud passes through the allpass diffuser | 0 to 1 | texture, smear |
-| Freeze send | While frozen, the share of the cloud sent into the mode as well | 0 to 1 | — |
+| Freeze send | While frozen, the share of the cloud sent into the algorithm as well | 0 to 1 | — |
 
 ## Signal flow
 
@@ -78,17 +78,17 @@ Grain amount, On, Order and the fades in [grains.md](grains.md) are unchanged. T
   This keeps the power of uncorrelated sides; for a mono source (x_L = x_R) a hard-panned grain is 3 dB up on a centred one. Clouds pans stereo grains the same way, with linear gains.
 - The fill-factor gain loses its √2: `cloudGain = 1 / √min (fill, 128)`. A centred grain of a mono source is then as loud as today.
 - `feedbackScale` loses the pan term, since nothing is summed to mono: 1.5 / the envelope's RMS. The sustain point should stay near Feedback 2/3; the build measures it.
-- The mono modes still take the average of the granulator's two outputs in Pre ([gerzon.md](gerzon.md), "Stereo input").
+- The mono algorithms still take the average of the granulator's two outputs in Pre ([gerzon.md](gerzon.md), "Stereo input").
 
 ## Freeze send
 
-- While frozen, the mode's input also gets s · c, where s = Feedback × the freeze level. The freeze level fades from 0 to 1 over the same 10 ms as the recording fades out, and back when Freeze goes off. So the send doesn't click.
+- While frozen, the algorithm's input also gets s · c, where s = Feedback × the freeze level. The freeze level fades from 0 to 1 over the same 10 ms as the recording fades out, and back when Freeze goes off. So the send doesn't click.
 - In every order:
-  - Pre: mode in = (1 − a) · in + a · c + s · c.
-  - Parallel: mode in = in + s · c.
-  - Post: mode in = in + s · c, using the cloud of the sample before, since Post's cloud is made after the mode.
+  - Pre: algorithm in = (1 − a) · in + a · c + s · c.
+  - Parallel: algorithm in = in + s · c.
+  - Post: algorithm in = in + s · c, using the cloud of the sample before, since Post's cloud is made after the algorithm.
 - An Order change doesn't trigger the send: the freeze level follows Freeze only, not the mute around an Order change.
-- During the fades in Post the history still records part of the mode's output, which now holds the send. Since the recording level r and the freeze level are complementary, the loop gain is at most f · r · (1 − r) ≤ 0.25, so it can't run away.
+- During the fades in Post the history still records part of the algorithm's output, which now holds the send. Since the recording level r and the freeze level are complementary, the loop gain is at most f · r · (1 − r) ≤ 0.25, so it can't run away.
 - When frozen, Feedback no longer writes into the history (as now); it sets the send instead. The tail is infinite when frozen, as now.
 
 ## Parameters
@@ -117,7 +117,7 @@ That gives 42 parameters. The new IDs become fixed once the plugin is released.
 | Stereo | a left-only input with pan spray 0 gives a cloud with nothing on the right (diffusion 0); a mono input centred gives the same level as before the change within 0.1 dB |
 | Stereo | with Feedback 0.8, a left-only burst stays left: the right side's history stays below −60 dB of the left's (pan spray 0, diffusion 0) |
 | Feedback | at Feedback 1 a burst sustains for 10 s and the history stays under the ceiling; at 0.5 it dies away (as now, with the stereo history) |
-| Freeze send | with Freeze on, Feedback 0 sends nothing; Feedback f sends f · c once the 10 ms fade is over, in each order, compared sample for sample with a granulator and a mode run by hand |
+| Freeze send | with Freeze on, Feedback 0 sends nothing; Feedback f sends f · c once the 10 ms fade is over, in each order, compared sample for sample with a granulator and an algorithm run by hand |
 | Freeze send | freezing and thawing a tone with Feedback 1 gives no step above the tone's own, in each order |
 | Order | changing Order while frozen doesn't change the send |
 | Granulator | no NaN, no denormal, no growth across the range, Tone and Diffusion at both ends |
@@ -141,7 +141,7 @@ Page: the Feedback card has Tone; the Shape card has Diffusion and is compact; T
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
 - The full cloud with the stereo history and diffusion costs under 5 % of one core at 48 kHz in Release.
-- In the Standalone app, with Bypass off: lowering Tone darkens the repeats more on each pass; Diffusion smears the grains into a wash; a stereo source keeps its image through the feedback; and freezing with Feedback up gives the frozen texture the mode's tail, without a click.
+- In the Standalone app, with Bypass off: lowering Tone darkens the repeats more on each pass; Diffusion smears the grains into a wash; a stereo source keeps its image through the feedback; and freezing with Feedback up gives the frozen texture the algorithm's tail, without a click.
 
 ## Build notes
 
@@ -163,7 +163,7 @@ From the tests in `tests/GranularTests.cpp` and `tests/RenderTests.cpp`, at 48 k
 | Tone 2 kHz: energy above 4 kHz against below 1 kHz, on passes 1, 2 and 3 | 8.5, −2.1, −8.4 dB |
 | Diffusion against none, on noise | 0.00 dB at 1, −2.39 dB at 0.5 |
 | Freezing, thawing and changing Order while frozen, with Feedback 1 on a tone | no step above 1.5 × the tone's own, in every order |
-| The Freeze send in each order, at Feedback 0 and 0.6 | sample-identical to a granulator and a mode run by hand |
+| The Freeze send in each order, at Feedback 0 and 0.6 | sample-identical to a granulator and an algorithm run by hand |
 
 Where Feedback sustains: the cloud's level 29 s after a 0.5 s noise burst, less its level at 1 s. Other settings at their defaults; the mean of six seeds, measured outside the test suite.
 

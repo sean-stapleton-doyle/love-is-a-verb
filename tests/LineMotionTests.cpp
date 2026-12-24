@@ -1,6 +1,6 @@
 #include "../Source/dsp/LineMotion.h"
-#include "../Source/modes/Ambients.h"
-#include "../Source/modes/Expanses.h"
+#include "../Source/algorithms/Ambients.h"
+#include "../Source/algorithms/Expanses.h"
 
 #include <juce_core/juce_core.h>
 
@@ -20,7 +20,7 @@ public:
     {
         const auto make = [] (double rate, float depth)
         {
-            LineMotion<fdnLines> m (liv::modes::ambientSpace.speeds, liv::modes::ambientSpace.excursion);
+            LineMotion<fdnLines> m (liv::algorithms::ambientSpace.speeds, liv::algorithms::ambientSpace.excursion);
             m.set ({ rate }, depth);
             m.reset();
             return m;
@@ -28,7 +28,7 @@ public:
         constexpr Seconds step { 0.001 };
 
         beginTest ("Rate is the lines' average speed, and no two are equal");
-        for (const auto* speeds : { &liv::modes::ambientSpace.speeds, &liv::modes::expanseWide.speeds })
+        for (const auto* speeds : { &liv::algorithms::ambientSpace.speeds, &liv::algorithms::expanseWide.speeds })
         {
             const LineMotion<fdnLines> m (*speeds, { 0.008 });
             auto sum = 0.0;

@@ -3,8 +3,8 @@
 #include "../Source/dsp/Random.h"
 #include "../Source/dsp/Resonator.h"
 #include "../Source/dsp/Spectral.h"
-#include "../Source/modes/Resonators.h"
-#include "../Source/modes/Spectrals.h"
+#include "../Source/algorithms/Resonators.h"
+#include "../Source/algorithms/Spectrals.h"
 
 #include "Signals.h"
 
@@ -17,7 +17,7 @@
 #include <numbers>
 #include <vector>
 
-// Tests for the spectral and resonator modes and their FFT
+// Tests for the spectral and resonator algorithms and their FFT
 // (docs/clouds-rings-beads.md, "Tests"). Category "dsp".
 
 using namespace liv::units;
@@ -80,17 +80,17 @@ public:
     }
 };
 
-class SpectralModeTests : public juce::UnitTest
+class SpectralAlgorithmTests : public juce::UnitTest
 {
 public:
-    SpectralModeTests() : UnitTest ("Spectral mode", "dsp") {}
+    SpectralAlgorithmTests() : UnitTest ("Spectral algorithm", "dsp") {}
 
     static std::unique_ptr<SpectralReverb> make (const SpectralSettings& s, double rate = 48000.0)
     {
-        auto mode = std::make_unique<SpectralReverb> (liv::modes::spectralCloud);
-        mode->set (s);
-        mode->prepare ({ rate, 512 });
-        return mode;
+        auto algorithm = std::make_unique<SpectralReverb> (liv::algorithms::spectralCloud);
+        algorithm->set (s);
+        algorithm->prepare ({ rate, 512 });
+        return algorithm;
     }
 
     void runTest() override
@@ -111,9 +111,9 @@ public:
         beginTest ("an impulse comes out a frame later: 4096 samples at 48 kHz, 8192 at 96, 16384 at 192");
         for (const auto& [sampleRate, frame] : { std::pair { 44100.0, 4096 }, { 48000.0, 4096 }, { 96000.0, 8192 }, { 192000.0, 16384 } })
         {
-            const auto mode = make (plain, sampleRate);
-            expectEquals (static_cast<int> (mode->latency()), frame);
-            const auto out = play (*mode, 1.0, sampleRate, [] (double, int n) { return n == 3000 ? std::pair { 1.0f, 0.0f } : std::pair { 0.0f, 0.0f }; });
+            const auto algorithm = make (plain, sampleRate);
+            expectEquals (static_cast<int> (algorithm->latency()), frame);
+            const auto out = play (*algorithm, 1.0, sampleRate, [] (double, int n) { return n == 3000 ? std::pair { 1.0f, 0.0f } : std::pair { 0.0f, 0.0f }; });
             const auto loudest = std::max_element (out.left.begin(), out.left.end(), [] (float a, float b) { return std::abs (a) < std::abs (b); });
             expectEquals (static_cast<int> (loudest - out.left.begin()), 3000 + frame);
             expectLessThan (level (out.right, 0.0, 1.0, sampleRate), 1.0e-6);
@@ -124,8 +124,8 @@ public:
         {
             auto s = plain;
             s.shift = shift;
-            const auto mode = make (s);
-            const auto out = play (*mode, 3.0, rate, tone (440.0));
+            const auto algorithm = make (s);
+            const auto out = play (*algorithm, 3.0, rate, tone (440.0));
             const auto found = loudestNear (out.left, expected, 20.0, 1.0, 3.0, rate);
             const auto at = toneAt (out.left, found, 1.0, 3.0, rate);
             logMessage ("shift " + juce::String (shift, 0) + ": " + juce::String (found, 2) + " Hz, " + juce::String (db (at / 0.5), 1) + " dB, all of it " + juce::String (db (level (out.left, 1.0, 3.0, rate) / 0.3536), 1) + " dB");
@@ -139,8 +139,8 @@ public:
             auto s = plain;
             s.warp = warp;
             const auto expected = 24000.0 * std::pow (2000.0 / 24000.0, std::exp2 (-0.5 * static_cast<double> (warp)));
-            const auto mode = make (s);
-            const auto out = play (*mode, 3.0, rate, tone (2000.0));
+            const auto algorithm = make (s);
+            const auto out = play (*algorithm, 3.0, rate, tone (2000.0));
             const auto found = loudestNear (out.left, expected, 60.0, 1.0, 3.0, rate);
             const auto at = db (toneAt (out.left, found, 1.0, 3.0, rate) / (level (out.left, 1.0, 3.0, rate) * std::numbers::sqrt2));
             logMessage ("warp " + juce::String (warp, 0) + ": " + juce::String (found, 1) + " Hz of " + juce::String (expected, 1) + ", " + juce::String (at, 1) + " dB of the whole");
@@ -161,8 +161,8 @@ public:
                 s.decayTime = Seconds { decay };
                 s.phase = 1.0f;
                 s.damping = Hertz { damping };
-                const auto mode = make (s);
-                const auto out = play (*mode, 1.4 + 0.8 * wanted, rate, [frequency] (double t, int)
+                const auto algorithm = make (s);
+                const auto out = play (*algorithm, 1.4 + 0.8 * wanted, rate, [frequency] (double t, int)
                 {
                     auto x = 0.0;
                     for (int i = -2; t < 1.0 && i <= 2; ++i)
@@ -202,11 +202,11 @@ public:
         {
             SpectralSettings s;
             s.phase = 0.0f;
-            const auto mode = make (s);
-            play (*mode, 1.0, rate, tone (440.0));
+            const auto algorithm = make (s);
+            play (*algorithm, 1.0, rate, tone (440.0));
             s.refresh = 0.0f;
-            mode->set (s);
-            const auto out = play (*mode, 11.0, rate, tone (1000.0));
+            algorithm->set (s);
+            const auto out = play (*algorithm, 11.0, rate, tone (1000.0));
             expectWithinAbsoluteError (db (level (out.left, 10.0, 11.0, rate) / level (out.left, 0.5, 1.0, rate)), 0.0, 1.0);
             expectLessThan (db (toneAt (out.left, 1000.0, 5.0, 7.0, rate) / toneAt (out.left, 440.0, 5.0, 7.0, rate)), -40.0);
         }
@@ -220,9 +220,9 @@ public:
                 SpectralSettings s;
                 s.phase = phase;
                 s.decayTime = Seconds { decay };
-                const auto mode = make (s);
+                const auto algorithm = make (s);
                 Random noise { 9 };
-                const auto out = play (*mode, 6.0, rate, [&noise] (double, int)
+                const auto out = play (*algorithm, 6.0, rate, [&noise] (double, int)
                                        { return std::pair { static_cast<float> (0.3 * noise.bipolar()), static_cast<float> (0.3 * noise.bipolar()) }; });
                 const auto gain = db (level (out.left, 4.0, 6.0, rate) / (0.3 / std::numbers::sqrt3));
                 line << " " << juce::String (gain, 1) << " dB at " << juce::String (decay, 1) << " s";
@@ -235,7 +235,7 @@ public:
         for (const auto sampleRate : { 44100.0, 48000.0, 96000.0, 192000.0 })
         {
             Random pick { 23 };
-            const auto mode = make ({}, sampleRate);
+            const auto algorithm = make ({}, sampleRate);
             auto finite = true, denormal = false;
             auto loudest = 0.0f;
             for (int block = 0; block < static_cast<int> (3.0 * sampleRate / 512.0); ++block)
@@ -251,11 +251,11 @@ public:
                     s.phase = static_cast<float> (pick.uniform());
                     s.refresh = static_cast<float> (pick.uniform());
                     s.width = static_cast<float> (pick.uniform());
-                    mode->set (s);
+                    algorithm->set (s);
                 }
                 for (int n = 0; n < 512; ++n)
                 {
-                    const auto p = mode->processParts (static_cast<float> (pick.bipolar()), static_cast<float> (pick.bipolar()));
+                    const auto p = algorithm->processParts (static_cast<float> (pick.bipolar()), static_cast<float> (pick.bipolar()));
                     finite = finite && std::isfinite (p.left) && std::isfinite (p.right);
                     denormal = denormal || std::fpclassify (p.left) == FP_SUBNORMAL;
                     loudest = std::max ({ loudest, std::abs (p.left), std::abs (p.right) });
@@ -272,20 +272,20 @@ public:
             SpectralSettings s;
             s.shift = 3.0f;
             s.warp = 0.3f;
-            const auto mode = make (s, sampleRate);
+            const auto algorithm = make (s, sampleRate);
             Random noise { 3 };
             std::vector<double> times;
             auto sink = 0.0f;
             for (int block = 0; block < static_cast<int> (4.0 * sampleRate / 64.0); ++block)
             {
                 s.shift = block % 2 == 0 ? 3.0f : 3.01f;   // moving, so that the map is worked out each time
-                mode->set (s);
+                algorithm->set (s);
                 std::array<float, 64> in {};
                 for (auto& x : in)
                     x = static_cast<float> (noise.bipolar());
                 const auto t0 = juce::Time::getHighResolutionTicks();
                 for (const auto x : in)
-                    sink += mode->processParts (x, -x).left;
+                    sink += algorithm->processParts (x, -x).left;
                 times.push_back (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - t0));
             }
             expect (std::isfinite (sink));
@@ -303,14 +303,14 @@ public:
 class ResonatorTests : public juce::UnitTest
 {
 public:
-    ResonatorTests() : UnitTest ("Resonator mode", "dsp") {}
+    ResonatorTests() : UnitTest ("Resonator algorithm", "dsp") {}
 
     static std::unique_ptr<Resonator> make (const ResonatorSettings& s, double rate = 48000.0)
     {
-        auto mode = std::make_unique<Resonator> (liv::modes::resonatorBank);
-        mode->set (s);
-        mode->prepare ({ rate, 512 });
-        return mode;
+        auto algorithm = std::make_unique<Resonator> (liv::algorithms::resonatorBank);
+        algorithm->set (s);
+        algorithm->prepare ({ rate, 512 });
+        return algorithm;
     }
 
     void runTest() override
@@ -325,8 +325,8 @@ public:
                 ResonatorSettings s;
                 s.pitch = pitch;
                 s.decayTime = 2_s;
-                const auto mode = make (s, sampleRate);
-                const auto out = play (*mode, 2.2, sampleRate, impulse);
+                const auto algorithm = make (s, sampleRate);
+                const auto out = play (*algorithm, 2.2, sampleRate, impulse);
                 const auto wanted = noteFrequency (static_cast<double> (pitch));
                 const auto found = loudestNear (out.left, wanted, 0.02 * wanted, 0.2, 1.8, sampleRate);
                 expectWithinAbsoluteError (1200.0 * std::log2 (found / wanted), 0.0, 1.0);
@@ -397,14 +397,14 @@ public:
                     s.pitch = pitch;
                     s.structure = structure;
                     s.brightness = brightness;
-                    const auto mode = make (s);
+                    const auto algorithm = make (s);
                     Pink pink;
                     auto in = 0.0, out = 0.0;
                     const auto warm = static_cast<int> (std::min (decay, 8.0) * rate), end = warm + static_cast<int> ((decay > 20.0 ? 20.0 : 6.0) * rate);   // bands a few hundredths of a hertz wide wander
                     for (int n = 0; n < end; ++n)
                     {
                         const auto x = 0.2f * pink.next();
-                        const auto p = mode->processParts (x);
+                        const auto p = algorithm->processParts (x);
                         if (n >= warm)
                         {
                             in += static_cast<double> (x * x);
@@ -422,7 +422,7 @@ public:
         for (const auto sampleRate : { 44100.0, 48000.0, 96000.0, 192000.0 })
         {
             Random pick { 29 };
-            const auto mode = make ({}, sampleRate);
+            const auto algorithm = make ({}, sampleRate);
             auto finite = true;
             auto loudest = 0.0f;
             for (int block = 0; block < static_cast<int> (2.0 * sampleRate / 512.0); ++block)
@@ -437,11 +437,11 @@ public:
                     s.brightness = static_cast<float> (pick.uniform());
                     s.position = static_cast<float> (pick.uniform());
                     s.width = static_cast<float> (pick.uniform());
-                    mode->set (s);
+                    algorithm->set (s);
                 }
                 for (int n = 0; n < 512; ++n)
                 {
-                    const auto p = mode->processParts (static_cast<float> (pick.bipolar()));
+                    const auto p = algorithm->processParts (static_cast<float> (pick.bipolar()));
                     finite = finite && std::isfinite (p.left) && std::isfinite (p.right);
                     loudest = std::max ({ loudest, std::abs (p.left), std::abs (p.right) });
                 }
@@ -456,7 +456,7 @@ public:
             ResonatorSettings s;
             s.pitch = 24.0f;
             s.brightness = 1.0f;
-            const auto mode = make (s);
+            const auto algorithm = make (s);
             Random noise { 3 };
             auto sink = 0.0f;
             const auto t0 = juce::Time::getMillisecondCounterHiRes();
@@ -465,17 +465,17 @@ public:
                 if (moving && n % 64 == 0)
                 {
                     s.pitch = 24.0f + static_cast<float> (n % 4800) / 4800.0f;
-                    mode->set (s);
+                    algorithm->set (s);
                 }
-                sink += mode->processParts (static_cast<float> (noise.bipolar())).left;
+                sink += algorithm->processParts (static_cast<float> (noise.bipolar())).left;
             }
             const auto percent = (juce::Time::getMillisecondCounterHiRes() - t0) / 50.0;
             expect (std::isfinite (sink));
-            logMessage ("CPU: resonator, " + juce::String (mode->partials()) + " partials, " + (moving ? "pitch moving" : "still") + ": " + juce::String (percent, 2) + " % of a core");
+            logMessage ("CPU: resonator, " + juce::String (algorithm->partials()) + " partials, " + (moving ? "pitch moving" : "still") + ": " + juce::String (percent, 2) + " % of a core");
         }
     }
 };
 
 static FftTests fftTests;
-static SpectralModeTests spectralModeTests;
+static SpectralAlgorithmTests spectralAlgorithmTests;
 static ResonatorTests resonatorTests;

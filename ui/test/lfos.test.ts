@@ -21,11 +21,11 @@ function set(id: string, value: number | boolean): void {
   fire(`__juce__${relay}${id}`, { eventType: 'valueChanged', value: info.kind === 'choice' ? Number(value) / info.max : value })
 }
 
-const modes = ['plate', 'moorer', 'fdn', 'gerzon', 'tape-echo', 'spectral', 'resonator', 'ambient', 'expanse']
+const algorithms = ['plate', 'moorer', 'fdn', 'gerzon', 'tape-echo', 'expanse', 'ambient', 'spectral', 'resonator']
 const targets = ['off', 'mix', 'tone', 'lowCut', 'width', 'echoDensity', 'shimmer', 'grainPosition', 'grainDensity', 'grainPitch'] as const
 
-function setMode(name: string): void {
-  set('mode', modes.indexOf(name))
+function setAlgorithm(name: string): void {
+  set('algorithm', algorithms.indexOf(name))
 }
 function point(n: 1 | 2, target: (typeof targets)[number]): void {
   set(`lfo${String(n)}Target`, targets.indexOf(target))
@@ -88,7 +88,7 @@ describe('the LFOs\' strip', () => {
 
 describe('the marks', () => {
   test('one moves on the target\'s knob, which itself stays; two LFOs add up and stop at the end', () => {
-    setMode('expanse')
+    setAlgorithm('expanse')
     set('expanseDensity', 0.5)
     set('lfo1Amount', 0.5)
     set('lfo2Amount', 1)
@@ -105,9 +105,9 @@ describe('the marks', () => {
     expect(Number(knob.style.getPropertyValue('--moved'))).toBeCloseTo(0.25, 3)
   })
 
-  test('they go with the target, the mode and Bypass', () => {
+  test('they go with the target, the algorithm and Bypass', () => {
     const marked = () => [...document.querySelectorAll('.knob.moved')].map((k) => k.getAttribute('data-param'))
-    setMode('expanse')
+    setAlgorithm('expanse')
     point(1, 'echoDensity')
     send(1)
     expect(marked()).toEqual(['expanseDensity'])
@@ -119,29 +119,29 @@ describe('the marks', () => {
     expect(marked()).toEqual([])
     set('bypass', false)
     point(1, 'echoDensity')
-    setMode('plate')
+    setAlgorithm('plate')
     send(1)
     expect(marked()).toEqual([])
   })
 
-  test('every target names a knob that the mode shows', () => {
-    for (const mode of modes)
+  test('every target names a knob that the algorithm shows', () => {
+    for (const algorithm of algorithms)
       for (const target of targets) {
-        const id = movedParameter(target, { mode, taps: false })
+        const id = movedParameter(target, { algorithm, taps: false })
         if (id === undefined) continue
-        setMode(mode)
+        setAlgorithm(algorithm)
         const shown = [...document.querySelectorAll<HTMLElement>(`.knob[data-param="${id}"]`)].filter((k) => k.closest('[hidden]') === null)
-        expect(shown.length, `${mode}, ${target}`).toBeGreaterThan(0)
+        expect(shown.length, `${algorithm}, ${target}`).toBeGreaterThan(0)
       }
   })
 })
 
 describe('why an LFO moves nothing', () => {
-  const now: Situation = { mode: 'ambient', taps: false, grainsOn: true, timed: false, held: false }
+  const now: Situation = { algorithm: 'ambient', taps: false, grainsOn: true, timed: false, held: false }
   test('says the reason', () => {
     expect(whyStill('shimmer', now)).toBe('')
     expect(whyStill('off', now)).toBe('')
-    expect(whyStill('echoDensity', now)).toBe('Not in this mode')
+    expect(whyStill('echoDensity', now)).toBe('Not in this reverb')
     expect(whyStill('grainDensity', { ...now, taps: true })).toBe('Not in Taps')
     expect(whyStill('grainPitch', { ...now, taps: true })).toBe('')
     expect(whyStill('grainPitch', { ...now, grainsOn: false })).toBe('Grains are off')
@@ -151,11 +151,11 @@ describe('why an LFO moves nothing', () => {
   })
 
   test('and the strip shows it in the curve\'s place', () => {
-    setMode('plate')
+    setAlgorithm('plate')
     point(1, 'shimmer')
-    expect(query('#lfo1 .lfo-note').textContent).toBe('Not in this mode')
+    expect(query('#lfo1 .lfo-note').textContent).toBe('Not in this reverb')
     expect(query('#lfo1 .swing').hasAttribute('hidden')).toBe(true)
-    setMode('ambient')
+    setAlgorithm('ambient')
     expect(query('#lfo1 .lfo-note').hidden).toBe(true)
     expect(query('#lfo1 .swing').hasAttribute('hidden')).toBe(false)
     expect(query('#lfo1').classList.contains('still')).toBe(false)
@@ -172,7 +172,7 @@ describe('greyed controls', () => {
   })
 
   test('Interval without Shimmer, unless an LFO opens it', () => {
-    setMode('ambient')
+    setAlgorithm('ambient')
     expect(isIdle('ambientInterval')).toBe(false)
     set('ambientShimmer', 0)
     expect(isIdle('ambientInterval')).toBe(true)
@@ -181,7 +181,7 @@ describe('greyed controls', () => {
   })
 
   test('what Hold shuts out, until Play over', () => {
-    setMode('ambient')
+    setAlgorithm('ambient')
     set('ambientPlayOver', false)
     expect(isIdle('ambientPlayOver')).toBe(true)
     set('ambientHold', true)
@@ -192,7 +192,7 @@ describe('greyed controls', () => {
     set('ambientPlayOver', true)
     for (const id of shut) expect(isIdle(id), id).toBe(false)
     set('ambientPlayOver', false)
-    setMode('expanse')
+    setAlgorithm('expanse')
     expect(isIdle('predelay')).toBe(false)
   })
 

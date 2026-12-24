@@ -5,7 +5,7 @@
 // Ambient descriptions: data only (docs/ambient.md). Derived for this
 // plugin, not taken from a source.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     // Sixteen lines from 60 to 230 ms, spaced geometrically and moved up to a
     // prime number of samples at 48 kHz. No two speeds are equal, so the lines

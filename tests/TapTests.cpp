@@ -1,6 +1,6 @@
 #include "../Source/dsp/Granulator.h"
 #include "../Source/dsp/Random.h"
-#include "../Source/modes/Granulators.h"
+#include "../Source/algorithms/Granulators.h"
 
 #include <juce_core/juce_core.h>
 
@@ -174,7 +174,7 @@ public:
 
         struct Rig
         {
-            std::unique_ptr<Granulator> g = std::make_unique<Granulator> (liv::modes::granulator);
+            std::unique_ptr<Granulator> g = std::make_unique<Granulator> (liv::algorithms::granulator);
             TapSettings taps;
             std::vector<float> left, right;
 
@@ -248,7 +248,7 @@ public:
             };
             // One tap, whole samples: the DC blocker's output of the input 50 ms ago.
             const auto plain = run (0.0f, 3000.0);
-            DcBlocker blocker { liv::modes::granulator.dcCutoff };
+            DcBlocker blocker { liv::algorithms::granulator.dcCutoff };
             blocker.prepare ({ rate, 512 });
             auto worst = 0.0f;
             for (std::size_t n = 0; n < at (1.0); ++n)
@@ -353,7 +353,7 @@ public:
                     if (n > at (0.5))
                         historyPeak = std::max (historyPeak, std::abs (rig.g->historyLine().read<interpolation::Linear> (1.0)));
                 }
-                expectLessOrEqual (historyPeak, liv::modes::granulator.feedbackCeiling);
+                expectLessOrEqual (historyPeak, liv::algorithms::granulator.feedbackCeiling);
                 expectGreaterThan (rms (rig.left, at (9.0), at (10.0)), 0.01);
             }
 

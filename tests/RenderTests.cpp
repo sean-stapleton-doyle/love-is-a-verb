@@ -1,7 +1,7 @@
 #include "Harness.h"
-#include "../Source/modes/Granulators.h"
-#include "../Source/modes/Spectrals.h"
-#include "../Source/modes/TapeEchoes.h"
+#include "../Source/algorithms/Granulators.h"
+#include "../Source/algorithms/Spectrals.h"
+#include "../Source/algorithms/TapeEchoes.h"
 
 #include <array>
 #include <functional>
@@ -200,7 +200,7 @@ public:
             Harness h;
             h.set (params::decayTime, 2.0f);
             h.set (params::predelay, 0.0f);
-            const auto modeTail = h.processor.getTailLengthSeconds();
+            const auto algorithmTail = h.processor.getTailLengthSeconds();
 
             h.set (params::grainOn, 1.0f);
             h.set (params::grainAmount, 0.5f);
@@ -213,15 +213,15 @@ public:
             for (const auto order : { params::GrainOrder::pre, params::GrainOrder::post })
             {
                 h.set (params::grainOrder, static_cast<float> (order));
-                expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail + reach, 0.01);
+                expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), algorithmTail + reach, 0.01);
             }
             h.set (params::grainOrder, static_cast<float> (params::GrainOrder::parallel));
-            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), std::max (modeTail, reach), 0.01);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), std::max (algorithmTail, reach), 0.01);
 
             // Feedback 0.5 keeps 0.75 a pass: 60 dB takes 24 passes.
             h.set (params::grainOrder, static_cast<float> (params::GrainOrder::pre));
             h.set (params::grainFeedback, 0.5f);
-            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail + reach * 3.0 / -std::log10 (0.75), 0.05);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), algorithmTail + reach * 3.0 / -std::log10 (0.75), 0.05);
 
             h.set (params::grainFeedback, 0.8f);   // 1.2 a pass: it sustains
             expect (std::isinf (h.processor.getTailLengthSeconds()));
@@ -230,7 +230,7 @@ public:
             expect (std::isinf (h.processor.getTailLengthSeconds()));
 
             h.set (params::grainOn, 0.0f);
-            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), modeTail, 1.0e-6);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), algorithmTail, 1.0e-6);
         }
 
         beginTest ("with the grains off, every order gives the same output");
@@ -254,10 +254,10 @@ public:
             expect (same);
         }
 
-        beginTest ("at Amount 1 and Mix 1: Pre feeds the mode the cloud, Post granulates the mode, Parallel is the cloud alone");
+        beginTest ("at Amount 1 and Mix 1: Pre feeds the algorithm the cloud, Post granulates the algorithm, Parallel is the cloud alone");
         {
             // A granulator on its own, with the processor's settings, and a
-            // processor with the grains off standing in for the mode.
+            // processor with the grains off standing in for the algorithm.
             const auto grainsOn = [] (Harness& h, params::GrainOrder order)
             {
                 h.set (params::mix, 1.0f);
@@ -268,14 +268,14 @@ public:
                 h.set (params::grainOrder, static_cast<float> (order));
                 h.processor.prepareToPlay (test::sampleRate, blockSize);
             };
-            const auto modeAlone = [] (Harness& h)
+            const auto algorithmAlone = [] (Harness& h)
             {
                 h.set (params::mix, 1.0f);
                 h.processor.prepareToPlay (test::sampleRate, blockSize);
             };
             const auto standalone = [] (const Harness& settingsFrom)
             {
-                auto g = std::make_unique<liv::dsp::Granulator> (liv::modes::granulator);
+                auto g = std::make_unique<liv::dsp::Granulator> (liv::algorithms::granulator);
                 g->setFeedback (valueIn (settingsFrom, params::grainFeedback));
                 g->setTone (liv::units::Hertz { valueIn (settingsFrom, params::grainTone) });
                 g->setDiffusion (valueIn (settingsFrom, params::grainDiffusion));
@@ -311,13 +311,13 @@ public:
                 expectGreaterThan (out.getRMSLevel (0, 0, out.getNumSamples()), 1.0e-3f);
             }
 
-            // Post: the cloud of what the mode alone gives.
+            // Post: the cloud of what the algorithm alone gives.
             {
-                Harness h, mode;
+                Harness h, algorithm;
                 grainsOn (h, params::GrainOrder::post);
-                modeAlone (mode);
+                algorithmAlone (algorithm);
                 const auto [in, out] = noise (h, blocks, 3);
-                const auto wet = noise (mode, blocks, 3).second;
+                const auto wet = noise (algorithm, blocks, 3).second;
                 auto g = standalone (h);
                 juce::AudioBuffer<float> expected (2, in.getNumSamples());
                 for (int n = 0; n < in.getNumSamples(); ++n)
@@ -330,11 +330,11 @@ public:
                 expect (same (out, expected), "Post");
             }
 
-            // Pre: the mode alone, fed what the granulator makes of the input.
+            // Pre: the algorithm alone, fed what the granulator makes of the input.
             {
-                Harness h, mode;
+                Harness h, algorithm;
                 grainsOn (h, params::GrainOrder::pre);
-                modeAlone (mode);
+                algorithmAlone (algorithm);
                 const auto [in, out] = noise (h, blocks, 3);
                 auto g = standalone (h);
                 juce::AudioBuffer<float> fed (2, in.getNumSamples());
@@ -345,21 +345,21 @@ public:
                     fed.setSample (0, n, l);
                     fed.setSample (1, n, r);
                 }
-                expect (same (out, through (mode, fed)), "Pre");
+                expect (same (out, through (algorithm, fed)), "Pre");
             }
         }
 
-        beginTest ("frozen, Feedback sends the cloud into the mode, in every order");
+        beginTest ("frozen, Feedback sends the cloud into the algorithm, in every order");
         {
             // By hand: a granulator of its own, and a processor with the
-            // grains off as the mode. Position 1 s and 300 ms grains read
+            // grains off as the algorithm. Position 1 s and 300 ms grains read
             // nothing recorded within 700 ms of freezing, so the cloud then
             // doesn't depend on what the fade records.
             constexpr int before = 200, after = 60;   // blocks: 2 s, then 0.6 s frozen
             for (const auto order : { params::GrainOrder::pre, params::GrainOrder::post, params::GrainOrder::parallel })
                 for (const auto feedback : { 0.0f, 0.6f })
                 {
-                    Harness h, mode, sent;
+                    Harness h, algorithm, sent;
                     h.set (params::mix, 1.0f);
                     h.set (params::grainOn, 1.0f);
                     h.set (params::grainAmount, 0.5f);
@@ -368,14 +368,14 @@ public:
                     h.set (params::grainPositionSpray, 0.0f);
                     h.set (params::grainReverse, 0.0f);
                     h.set (params::grainOrder, static_cast<float> (order));
-                    for (auto* p : { &h, &mode, &sent })
+                    for (auto* p : { &h, &algorithm, &sent })
                     {
                         p->set (params::mix, 1.0f);
                         p->processor.prepareToPlay (test::sampleRate, blockSize);
                     }
 
-                    // The same input for all, and the mode alone's output.
-                    const auto [in, wetAlone] = noise (mode, before + after, 17);
+                    // The same input for all, and the algorithm alone's output.
+                    const auto [in, wetAlone] = noise (algorithm, before + after, 17);
                     const auto part = [&in] (int from, int count)
                     {
                         juce::AudioBuffer<float> b (2, count * blockSize);
@@ -387,7 +387,7 @@ public:
                     h.set (params::grainFreeze, 1.0f);
                     const auto out = through (h, part (before, after));
 
-                    liv::dsp::Granulator g { liv::modes::granulator };
+                    liv::dsp::Granulator g { liv::algorithms::granulator };
                     g.setFeedback (feedback);
                     g.setTone (liv::units::Hertz { valueIn (h, params::grainTone) });
                     g.setDiffusion (valueIn (h, params::grainDiffusion));
@@ -395,7 +395,7 @@ public:
                     g.set (h.processor.currentGrainSettings());
 
                     const auto& source = order == params::GrainOrder::post ? wetAlone : in;
-                    juce::AudioBuffer<float> cloud (2, in.getNumSamples()), modeIn (2, in.getNumSamples());
+                    juce::AudioBuffer<float> cloud (2, in.getNumSamples()), algorithmIn (2, in.getNumSamples());
                     auto lastLeft = 0.0f, lastRight = 0.0f, lastSend = 0.0f;
                     for (int n = 0; n < in.getNumSamples(); ++n)
                     {
@@ -416,13 +416,13 @@ public:
                         const auto send = post ? lastSend : g.freezeSend();
                         x += send * (post ? lastLeft : l);
                         y += send * (post ? lastRight : r);
-                        modeIn.setSample (0, n, x);
-                        modeIn.setSample (1, n, y);
+                        algorithmIn.setSample (0, n, x);
+                        algorithmIn.setSample (1, n, y);
                         lastLeft = l;
                         lastRight = r;
                         lastSend = g.freezeSend();
                     }
-                    const auto wet = through (sent, modeIn);
+                    const auto wet = through (sent, algorithmIn);
 
                     bool same = true;
                     auto sendMatters = 0.0f;
@@ -439,7 +439,7 @@ public:
                     const auto name = "order " + juce::String (static_cast<int> (order)) + ", Feedback " + juce::String (feedback, 1);
                     expect (same, name);
                     if (order != params::GrainOrder::pre)
-                        expect (feedback > 0.0f ? sendMatters > 1.0e-3f : juce::exactlyEqual (sendMatters, 0.0f), name + ": the send reaches the mode only with Feedback up");
+                        expect (feedback > 0.0f ? sendMatters > 1.0e-3f : juce::exactlyEqual (sendMatters, 0.0f), name + ": the send reaches the algorithm only with Feedback up");
                 }
         }
 
@@ -551,21 +551,21 @@ public:
             }
         }
 
-        beginTest ("switching between any two modes while noise plays makes no step larger than the two modes' own");
+        beginTest ("switching between any two algorithms while noise plays makes no step larger than the two algorithms' own");
         {
-            // Renders `blocks` blocks of the same noise; switches to `nextMode` at block `switchAt`.
-            const auto run = [] (int startMode, int nextMode, int switchAt, int blocks)
+            // Renders `blocks` blocks of the same noise; switches to `nextAlgorithm` at block `switchAt`.
+            const auto run = [] (int startAlgorithm, int nextAlgorithm, int switchAt, int blocks)
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (startMode));
+                h.set (params::algorithm, static_cast<float> (startAlgorithm));
                 juce::Random rng (5);
                 juce::AudioBuffer<float> all (2, blocks * blockSize), buffer (2, blockSize);
                 juce::MidiBuffer midi;
                 for (int b = 0; b < blocks; ++b)
                 {
                     if (b == switchAt)
-                        h.set (params::mode, static_cast<float> (nextMode));
+                        h.set (params::algorithm, static_cast<float> (nextAlgorithm));
                     for (int n = 0; n < blockSize; ++n)
                     {
                         const auto x = 0.5f * (rng.nextFloat() * 2.0f - 1.0f);
@@ -589,23 +589,23 @@ public:
 
             constexpr int blocks = 200, switchAt = 100;
             const auto from = switchAt * blockSize, to = (switchAt + 10) * blockSize;
-            const std::array modes { params::Mode::plate, params::Mode::moorer, params::Mode::fdn, params::Mode::gerzon, params::Mode::tapeEcho,
-                                    params::Mode::spectral, params::Mode::resonator, params::Mode::ambient, params::Mode::expanse };
-            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient", "Expanse" };
+            const std::array algorithms { params::Algorithm::plate, params::Algorithm::moorer, params::Algorithm::fdn, params::Algorithm::gerzon, params::Algorithm::tapeEcho,
+                                    params::Algorithm::expanse, params::Algorithm::ambient, params::Algorithm::spectral, params::Algorithm::resonator };
+            const juce::StringArray names { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Expanse", "Ambient", "Spectral", "Resonator" };
 
-            std::array<float, modes.size()> alone {};
-            for (std::size_t m = 0; m < modes.size(); ++m)
-                alone[m] = largestStep (run (static_cast<int> (modes[m]), -1, -1, blocks), from, to);
+            std::array<float, algorithms.size()> alone {};
+            for (std::size_t m = 0; m < algorithms.size(); ++m)
+                alone[m] = largestStep (run (static_cast<int> (algorithms[m]), -1, -1, blocks), from, to);
 
-            for (std::size_t a = 0; a < modes.size(); ++a)
-                for (std::size_t b = 0; b < modes.size(); ++b)
+            for (std::size_t a = 0; a < algorithms.size(); ++a)
+                for (std::size_t b = 0; b < algorithms.size(); ++b)
                 {
                     if (a == b)
                         continue;
                     // An equal-power fade of two sounds without clicks steps by at
                     // most the root of the sum of their squares.
                     const auto own = std::hypot (alone[a], alone[b]);
-                    const auto atSwitch = largestStep (run (static_cast<int> (modes[a]), static_cast<int> (modes[b]), switchAt, blocks), from, to);
+                    const auto atSwitch = largestStep (run (static_cast<int> (algorithms[a]), static_cast<int> (algorithms[b]), switchAt, blocks), from, to);
                     logMessage (names[static_cast<int> (a)] + " to " + names[static_cast<int> (b)] + ": largest step at the switch "
                                 + juce::String (atSwitch, 4) + ", at most " + juce::String (own, 4));
                     expectLessOrEqual (atSwitch, own);
@@ -614,75 +614,96 @@ public:
 
         beginTest ("at Mix 1 and the defaults, the Moorer, FDN, Gerzon, Ambient and Expanse tails are within 6 dB of the plate's");
         {
-            const auto tailRms = [] (params::Mode mode)
+            const auto tailRms = [] (params::Algorithm algorithm)
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::algorithm, static_cast<float> (algorithm));
                 const auto out = impulse (h, 200);   // about 2 s
                 const auto from = static_cast<int> (0.1 * test::sampleRate);
                 const auto rest = out.getNumSamples() - from;
                 return 0.5 * (out.getRMSLevel (0, from, rest) + out.getRMSLevel (1, from, rest));
             };
-            const auto plate = tailRms (params::Mode::plate);
-            const auto moorer = tailRms (params::Mode::moorer);
+            const auto plate = tailRms (params::Algorithm::plate);
+            const auto moorer = tailRms (params::Algorithm::moorer);
             const auto db = 20.0 * std::log10 (moorer / plate);
             logMessage ("Moorer tail against the plate's: " + juce::String (db, 2) + " dB");
             expectLessThan (std::abs (db), 6.0);
 
-            const auto fdn = tailRms (params::Mode::fdn);
+            const auto fdn = tailRms (params::Algorithm::fdn);
             const auto fdnDb = 20.0 * std::log10 (fdn / plate);
             logMessage ("FDN tail against the plate's: " + juce::String (fdnDb, 2) + " dB");
             expectLessThan (std::abs (fdnDb), 6.0);
 
-            const auto gerzon = tailRms (params::Mode::gerzon);
+            const auto gerzon = tailRms (params::Algorithm::gerzon);
             const auto gerzonDb = 20.0 * std::log10 (gerzon / plate);
             logMessage ("Gerzon tail against the plate's: " + juce::String (gerzonDb, 2) + " dB");
             expectLessThan (std::abs (gerzonDb), 6.0);
 
-            const auto ambient = tailRms (params::Mode::ambient);
+            const auto ambient = tailRms (params::Algorithm::ambient);
             const auto ambientDb = 20.0 * std::log10 (ambient / plate);
             logMessage ("Ambient tail against the plate's: " + juce::String (ambientDb, 2) + " dB");
             expectLessThan (std::abs (ambientDb), 6.0);
 
-            const auto expanseDb = 20.0 * std::log10 (tailRms (params::Mode::expanse) / plate);
+            const auto expanseDb = 20.0 * std::log10 (tailRms (params::Algorithm::expanse) / plate);
             logMessage ("Expanse tail against the plate's: " + juce::String (expanseDb, 2) + " dB");
             expectLessThan (std::abs (expanseDb), 6.0);
 
             // And under a steady sound, which a long tail piles up.
-            const auto steady = [] (params::Mode mode)
+            const auto steady = [] (params::Algorithm algorithm)
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::algorithm, static_cast<float> (algorithm));
                 h.processor.prepareToPlay (test::sampleRate, blockSize);
                 const auto wet = noise (h, 1000, 11).second;   // about 10 s
                 const auto half = wet.getNumSamples() / 2;
                 return 0.5 * (wet.getRMSLevel (0, half, half) + wet.getRMSLevel (1, half, half));
             };
-            const auto steadyDb = 20.0 * std::log10 (steady (params::Mode::ambient) / steady (params::Mode::plate));
+            const auto steadyDb = 20.0 * std::log10 (steady (params::Algorithm::ambient) / steady (params::Algorithm::plate));
             logMessage ("Ambient under steady noise against the plate: " + juce::String (steadyDb, 2) + " dB");
             expectLessThan (std::abs (steadyDb), 6.0);
-            const auto expanseSteadyDb = 20.0 * std::log10 (steady (params::Mode::expanse) / steady (params::Mode::plate));
+            const auto expanseSteadyDb = 20.0 * std::log10 (steady (params::Algorithm::expanse) / steady (params::Algorithm::plate));
             logMessage ("Expanse under steady noise against the plate: " + juce::String (expanseSteadyDb, 2) + " dB");
             expectLessThan (std::abs (expanseSteadyDb), 6.0);
         }
 
-        beginTest ("the tail length is the active mode's");
+        beginTest ("a spare place in the Algorithm list sounds like the plate");
+        {
+            const auto render = [] (int place)
+            {
+                Harness h;
+                h.set (params::algorithm, static_cast<float> (place));
+                h.set (params::mix, 1.0f);
+                return noise (h, 40, 9).second;
+            };
+            const auto plate = render (0);
+            for (const auto place : { params::algorithmCount, params::algorithmPlaces - 1 })
+            {
+                const auto spare = render (place);
+                auto same = true;
+                for (int c = 0; c < 2; ++c)
+                    for (int n = 0; n < plate.getNumSamples(); ++n)
+                        same = same && juce::exactlyEqual (plate.getSample (c, n), spare.getSample (c, n));
+                expect (same, "place " + juce::String (place));
+            }
+        }
+
+        beginTest ("the tail length is the active algorithm's");
         {
             Harness h;
             h.set (params::decayTime, 30.0f);
             const auto plate = h.processor.getTailLengthSeconds();
-            h.set (params::mode, static_cast<float> (params::Mode::moorer));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::moorer));
             const auto moorer = h.processor.getTailLengthSeconds();
             expectWithinAbsoluteError (plate, 30.0, 0.01, "30 s needs a gain of about 0.96: under the clamp");
             expectWithinAbsoluteError (moorer, 30.0 + 0.0797, 1.0e-3, "the Moorer's tail starts after the early reflections");
-            h.set (params::mode, static_cast<float> (params::Mode::fdn));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::fdn));
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 30.0 + 0.0797, 1.0e-3, "so does the FDN's");
 
             // Gerzon's late tail: Decay, or the top of its measured table; at
             // Balance 0 and a short Decay, the outer loop's floor.
-            h.set (params::mode, static_cast<float> (params::Mode::gerzon));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::gerzon));
             h.set (params::decayTime, 5.0f);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 5.0, 1.0e-3, "Gerzon's late tail is Decay");
             h.set (params::decayTime, 0.5f);
@@ -692,36 +713,36 @@ public:
             // The tape echo's: head 1's repeats falling 60 dB at 0.45 a
             // pass, plus the springs' 2 s and the predelay; infinite once
             // the loop sustains itself (docs/tape-echo.md, "Tail length").
-            h.set (params::mode, static_cast<float> (params::Mode::tapeEcho));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::tapeEcho));
             h.set (params::predelay, 100.0f);
-            const auto tau = liv::dsp::headDistance (liv::modes::tapeEcho, 0) / liv::dsp::targetSpeed (liv::modes::tapeEcho, 0.5);
+            const auto tau = liv::dsp::headDistance (liv::algorithms::tapeEcho, 0) / liv::dsp::targetSpeed (liv::algorithms::tapeEcho, 0.5);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), tau * 3.0 / -std::log10 (0.45) + 2.0 + 0.1, 1.0e-3,
                                        "the tape echo's repeats and springs");
             h.set (params::intensity, 1.0f);
             expect (std::isinf (h.processor.getTailLengthSeconds()), "infinite when the loop sustains itself");
 
             // Spectral: a frame late, and longer the less is refreshed.
-            h.set (params::mode, static_cast<float> (params::Mode::spectral));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::spectral));
             h.set (params::decayTime, 3.0f);
             h.set (params::spectralRefresh, 0.5f);
-            const auto frame = static_cast<double> (liv::dsp::spectralFrame (liv::modes::spectralCloud, test::sampleRate)) / test::sampleRate;
+            const auto frame = static_cast<double> (liv::dsp::spectralFrame (liv::algorithms::spectralCloud, test::sampleRate)) / test::sampleRate;
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 6.0 + 0.1 + frame, 1.0e-2);
             h.set (params::spectralRefresh, 0.0f);
             expect (std::isinf (h.processor.getTailLengthSeconds()), "held, it never ends");
-            h.set (params::mode, static_cast<float> (params::Mode::resonator));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::resonator));
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 3.1, 1.0e-3);
 
             // Ambient: the swell, then its own Decay; held, for ever.
-            h.set (params::mode, static_cast<float> (params::Mode::ambient));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::ambient));
             h.set (params::ambientBloom, 2.0f);
             h.set (params::ambientDecay, 20.0f);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 22.1, 1.0e-2);
             h.set (params::ambientHold, 1.0f);
             expect (std::isinf (h.processor.getTailLengthSeconds()), "held, it never ends");
-            h.set (params::mode, static_cast<float> (params::Mode::expanse));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::expanse));
             h.set (params::expanseDecay, 90.0f);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 90.1, 1.0e-2);
-            h.set (params::mode, static_cast<float> (params::Mode::resonator));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::resonator));
 
             // The taps: as far back as the last one.
             h.set (params::grainOn, 1.0f);
@@ -733,19 +754,19 @@ public:
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 3.1 + 2.0, 1.0e-2);
         }
 
-        beginTest ("two renders of each new mode and engine are the same, and sound");
-        for (const auto& [mode, engine, timing] : { std::tuple { params::Mode::spectral, -1, params::Timing::random },
-                                                    { params::Mode::resonator, -1, params::Timing::random },
-                                                    { params::Mode::ambient, -1, params::Timing::random },
-                                                    { params::Mode::expanse, -1, params::Timing::random },
-                                                    { params::Mode::plate, 0, params::Timing::eighth },
-                                                    { params::Mode::plate, 1, params::Timing::random } })
+        beginTest ("two renders of each new algorithm and engine are the same, and sound");
+        for (const auto& [algorithm, engine, timing] : { std::tuple { params::Algorithm::spectral, -1, params::Timing::random },
+                                                    { params::Algorithm::resonator, -1, params::Timing::random },
+                                                    { params::Algorithm::ambient, -1, params::Timing::random },
+                                                    { params::Algorithm::expanse, -1, params::Timing::random },
+                                                    { params::Algorithm::plate, 0, params::Timing::eighth },
+                                                    { params::Algorithm::plate, 1, params::Timing::random } })
         {
             const auto render = [&]
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::algorithm, static_cast<float> (algorithm));
                 h.set (params::grainOn, engine >= 0 ? 1.0f : 0.0f);
                 h.set (params::grainAmount, 1.0f);
                 h.set (params::grainEngine, static_cast<float> (std::max (engine, 0)));
@@ -768,12 +789,12 @@ public:
         beginTest ("the wet Spectral sound is a frame late, and the dry isn't");
         {
             Harness h;
-            h.set (params::mode, static_cast<float> (params::Mode::spectral));
+            h.set (params::algorithm, static_cast<float> (params::Algorithm::spectral));
             h.set (params::mix, 0.5f);
             h.set (params::spectralPhase, 0.0f);
             h.processor.prepareToPlay (test::sampleRate, blockSize);
             const auto out = impulse (h, 60);
-            const auto frame = static_cast<int> (liv::dsp::spectralFrame (liv::modes::spectralCloud, test::sampleRate));
+            const auto frame = static_cast<int> (liv::dsp::spectralFrame (liv::algorithms::spectralCloud, test::sampleRate));
             expectGreaterThan (out.getSample (0, 0), 0.3f);
             expectLessThan (out.getMagnitude (0, 1, blockSize), 1.0e-6f);
             auto loudest = 1;
@@ -872,7 +893,7 @@ public:
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (params::Mode::tapeEcho));
+                h.set (params::algorithm, static_cast<float> (params::Algorithm::tapeEcho));
                 h.set (params::springLevel, 0.0f);
                 h.set (params::wowFlutter, 0.0f);
                 h.set (params::repeatRate, rate);
@@ -882,31 +903,31 @@ public:
                 for (int n = peakAt + 1; n < static_cast<int> (0.3 * test::sampleRate); ++n)
                     if (std::abs (out.getSample (0, n)) > std::abs (out.getSample (0, peakAt)))
                         peakAt = n;
-                const auto wanted = liv::dsp::headDistance (liv::modes::tapeEcho, 0) / liv::dsp::targetSpeed (liv::modes::tapeEcho, rate);
+                const auto wanted = liv::dsp::headDistance (liv::algorithms::tapeEcho, 0) / liv::dsp::targetSpeed (liv::algorithms::tapeEcho, rate);
                 expectWithinAbsoluteError (peakAt / test::sampleRate, wanted, 0.002);
             }
         }
 
-        beginTest ("the Gerzon mode takes the stereo input; the plate takes the mono sum");
+        beginTest ("the Gerzon algorithm takes the stereo input; the plate takes the mono sum");
         {
-            const auto rightEnergy = [] (params::Mode mode, float left, float right)
+            const auto rightEnergy = [] (params::Algorithm algorithm, float left, float right)
             {
                 Harness h;
                 h.set (params::mix, 1.0f);
-                h.set (params::mode, static_cast<float> (mode));
+                h.set (params::algorithm, static_cast<float> (algorithm));
                 h.set (params::spread, 0.0f);
                 h.set (params::width, 1.0f);
                 impulse (h, 60, 0.0f, 0.0f);   // past the fade-in, the Mix ramp and Spread's smoothing
                 return impulse (h, 50, left, right);
             };
-            const auto gerzonLeft = rightEnergy (params::Mode::gerzon, 1.0f, 0.0f);
+            const auto gerzonLeft = rightEnergy (params::Algorithm::gerzon, 1.0f, 0.0f);
             const auto early = static_cast<int> (0.05 * test::sampleRate);
             expectGreaterThan (gerzonLeft.getRMSLevel (0, 0, early), 100.0f * gerzonLeft.getRMSLevel (1, 0, early),
                                "at Spread 0 a left input stays left at first");
             expectGreaterThan (gerzonLeft.getRMSLevel (1, early, gerzonLeft.getNumSamples() - early), 0.0f, "then reaches the right");
 
-            const auto plateLeft = rightEnergy (params::Mode::plate, 1.0f, 0.0f);
-            const auto plateBoth = rightEnergy (params::Mode::plate, 0.5f, 0.5f);
+            const auto plateLeft = rightEnergy (params::Algorithm::plate, 1.0f, 0.0f);
+            const auto plateBoth = rightEnergy (params::Algorithm::plate, 0.5f, 0.5f);
             bool same = true;
             for (int c = 0; c < 2; ++c)
                 for (int n = 0; n < plateLeft.getNumSamples(); ++n)
@@ -951,7 +972,7 @@ public:
             a.set (params::bypass, 1.0f);
             a.set (params::grainShape, 0.8f);
             a.set (params::grainPitch, -5.0f);
-            a.set (params::mode, static_cast<float> (params::Mode::moorer));
+            a.set (params::algorithm, static_cast<float> (params::Algorithm::moorer));
             a.set (params::early, 0.25f);
             a.set (params::width, 0.6f);
             a.set (params::spread, 0.2f);
@@ -1018,7 +1039,7 @@ public:
             expectEquals (state.getRawParameterValue (params::bypass)->load(), 1.0f);
             expectEquals (state.getRawParameterValue (params::grainShape)->load(), 0.8f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainPitch)->load(), -5.0f, 1.0e-3f);
-            expectEquals (state.getRawParameterValue (params::mode)->load(), static_cast<float> (params::Mode::moorer));
+            expectEquals (state.getRawParameterValue (params::algorithm)->load(), static_cast<float> (params::Algorithm::moorer));
             expectWithinAbsoluteError (state.getRawParameterValue (params::early)->load(), 0.25f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::width)->load(), 0.6f, 1.0e-3f);
             expectWithinAbsoluteError (state.getRawParameterValue (params::spread)->load(), 0.2f, 1.0e-3f);

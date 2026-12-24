@@ -1,5 +1,5 @@
 #include "../Source/dsp/Ambient.h"
-#include "../Source/modes/Ambients.h"
+#include "../Source/algorithms/Ambients.h"
 #include "Signals.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -10,7 +10,7 @@
 #include <memory>
 #include <vector>
 
-// Tests for the ambient mode (docs/ambient.md, "Tests"). Category "dsp".
+// Tests for the ambient algorithm (docs/ambient.md, "Tests"). Category "dsp".
 
 using namespace liv::units;
 using namespace liv::dsp;
@@ -22,7 +22,7 @@ namespace
 
     std::unique_ptr<AmbientReverb> make (const AmbientSettings& s, double sampleRate = rate)
     {
-        auto r = std::make_unique<AmbientReverb> (liv::modes::ambientSpace);
+        auto r = std::make_unique<AmbientReverb> (liv::algorithms::ambientSpace);
         r->set (s);
         r->prepare ({ sampleRate, 64 });
         return r;
@@ -206,7 +206,7 @@ public:
             auto reference = 0.0;
             for (const auto seconds : { 0.0, 0.1, 0.5, 1.0, 2.0, 4.0 })
             {
-                Bloom b { liv::modes::ambientSpace.bloom[0] };
+                Bloom b { liv::algorithms::ambientSpace.bloom[0] };
                 b.setLength ({ seconds });
                 b.prepare ({ rate, 64 });
                 Random noise { 5 };
@@ -222,7 +222,7 @@ public:
 
         beginTest ("a new Bloom makes no step above the signal's own");
         {
-            Bloom b { liv::modes::ambientSpace.bloom[0] };
+            Bloom b { liv::algorithms::ambientSpace.bloom[0] };
             b.setLength ({ 1.0 });
             b.prepare ({ rate, 64 });
             std::vector<float> y;
@@ -238,7 +238,7 @@ public:
             auto own = 0.0f;   // the steepest the steady tone gets at any of the three
             for (const auto seconds : { 1.0, 3.0, 0.5 })
             {
-                Bloom steady { liv::modes::ambientSpace.bloom[0] };
+                Bloom steady { liv::algorithms::ambientSpace.bloom[0] };
                 steady.setLength ({ seconds });
                 steady.prepare ({ rate, 64 });
                 std::vector<float> x;
@@ -379,8 +379,8 @@ public:
                 r->processParts (0.35f * left.next(), 0.35f * right.next());
                 tank = std::max (tank, r->tankLevel());
             }
-            logMessage ("tank at most " + juce::String (tank, 2) + " of " + juce::String (liv::modes::ambientSpace.limitKnee, 2));
-            expectLessThan (tank, liv::modes::ambientSpace.limitKnee);
+            logMessage ("tank at most " + juce::String (tank, 2) + " of " + juce::String (liv::algorithms::ambientSpace.limitKnee, 2));
+            expectLessThan (tank, liv::algorithms::ambientSpace.limitKnee);
         }
     }
 };

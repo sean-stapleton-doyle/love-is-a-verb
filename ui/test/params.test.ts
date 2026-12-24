@@ -87,7 +87,7 @@ describe('initial values', () => {
     fire('__juce__comboBoxtapSync', { eventType: 'valueChanged', value: 5 / 8 })
   })
 
-  test('the taps\' values and the two modes\' read in their units', () => {
+  test('the taps\' values and the two algorithms\' read in their units', () => {
     const at = (id: string, value: number) => {
       fire(`__juce__slider${id}`, { eventType: 'valueChanged', value })
       return query(`output[data-param-value="${id}"]`).textContent
@@ -232,7 +232,7 @@ function visible(element: Element): boolean {
 }
 
 // A combo box's value is normalised: index / (choices - 1), so Moorer is 1/8 and Expanse 1.
-const showMode = (index: number) => { fire('__juce__comboBoxmode', { eventType: 'valueChanged', value: index / 8 }) }
+const showAlgorithm = (index: number) => { fire('__juce__comboBoxalgorithm', { eventType: 'valueChanged', value: index / 31 }) }
 
 /** The shown groups, each with the names on its controls, in page order. */
 function shownGroups(container: string): [string, string[]][] {
@@ -242,21 +242,28 @@ function shownGroups(container: string): [string, string[]][] {
   ])
 }
 
-describe('modes', () => {
-  test('the Mode selector lists the modes and shows the plugin\'s', () => {
-    const select = query('select[data-param="mode"]') as HTMLSelectElement
-    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient', 'Expanse'])
+describe('algorithms', () => {
+  test('the Algorithm selector lists the algorithms and shows the plugin\'s', () => {
+    const select = query('select[data-param="algorithm"]') as HTMLSelectElement
+    expect([...select.options].map((o) => o.textContent)).toEqual(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Expanse', 'Ambient', 'Spectral', 'Resonator'])
     expect(select.value).toBe('0')
   })
 
-  test('choosing Moorer sends its normalised index', () => {
-    const select = query('select[data-param="mode"]') as HTMLSelectElement
-    select.value = '1'
-    select.dispatchEvent(new Event('change'))
-    expect(sentTo('__juce__comboBoxmode')).toContainEqual({ eventType: 'valueChanged', value: 1 / 8 })
+  test('a spare place from the host shows as the plate', () => {
+    showAlgorithm(20)
+    expect((query('#algorithm') as HTMLSelectElement).selectedOptions[0]?.text).toBe('Plate')
+    expect(query('.stage').dataset.algorithm).toBe('plate')
+    showAlgorithm(0)
   })
 
-  // docs/ui.md, "Each mode's groups".
+  test('choosing Moorer sends its normalised index', () => {
+    const select = query('select[data-param="algorithm"]') as HTMLSelectElement
+    select.value = '1'
+    select.dispatchEvent(new Event('change'))
+    expect(sentTo('__juce__comboBoxalgorithm')).toContainEqual({ eventType: 'valueChanged', value: 1 / 31 })
+  })
+
+  // docs/ui.md, "Each algorithm's groups".
   const groups: [string, [string, string[]][]][] = [
     ['Plate', [['Input', ['Bandwidth', 'Diffusion']], ['Tank', ['Damping', 'Size']], ['Motion', ['Rate', 'Depth']]]],
     ['Moorer', [['Reflections', ['Early']], ['Combs', ['Damping', 'Size']], ['Stereo', ['Width']]]],
@@ -264,50 +271,50 @@ describe('modes', () => {
     ['Gerzon', [['Short unit', ['Spread']], ['Outer loop', ['Balance']], ['Tail', ['Damping', 'Size']], ['Stereo', ['Width']]]],
     ['Tape echo', [['Heads', ['Heads', 'Intensity']], ['Tape', ['Wow', 'Tape drive']], ['Tone', ['Bass', 'Treble']],
       ['Levels', ['Input', 'Echo', 'Spring']]]],
+    ['Expanse', [['Echo', ['Delay', 'Warp']], ['Spread', ['Density', 'Width']], ['Tail', ['Tone', 'Low cut']], ['Motion', ['Rate', 'Depth']]]],
+    ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut', 'Width']], ['Motion', ['Rate', 'Depth']]]],
     ['Spectral', [['Spectrum', ['Warp', 'Shift']], ['Blur', ['Phase', 'Refresh']], ['Tail', ['Damping', 'Width']]]],
     ['Resonator', [['Tuning', ['Pitch', 'Structure']], ['Tone', ['Brightness', 'Position']], ['Stereo', ['Width']]]],
-    ['Ambient', [['Swell', ['Bloom', 'Size']], ['Shimmer', ['Amount', 'Interval']], ['Tail', ['Tone', 'Low cut', 'Width']], ['Motion', ['Rate', 'Depth']]]],
-    ['Expanse', [['Echo', ['Delay', 'Warp']], ['Spread', ['Density', 'Width']], ['Tail', ['Tone', 'Low cut']], ['Motion', ['Rate', 'Depth']]]],
   ]
 
   test.each(groups.map(([name, expected], index) => [name, index, expected] as const))(
     '%s shows exactly its own groups, in order',
     (_name, index, expected) => {
-      showMode(index)
-      expect(shownGroups('.mode-groups')).toEqual(expected)
-      showMode(0)
+      showAlgorithm(index)
+      expect(shownGroups('.algorithm-groups')).toEqual(expected)
+      showAlgorithm(0)
     },
   )
 
   test('the Decay knob is "Late tail" in Gerzon, "Smear" in Spectral and "Decay" in the others, on screen and to a screen reader', () => {
     const hero = () => [...document.querySelectorAll('.hero-name')].filter(visible).map((e) => e.textContent)
-    for (const index of [0, 1, 2, 6]) {
-      showMode(index)
+    for (const index of [0, 1, 2, 8]) {
+      showAlgorithm(index)
       expect(hero()).toEqual(['Decay'])
       expect(query('.knob.big').getAttribute('aria-label')).toBe('Decay')
     }
-    showMode(3)
+    showAlgorithm(3)
     expect(hero()).toEqual(['Late tail'])
     expect(query('.knob.big').getAttribute('aria-label')).toBe('Late tail')
-    showMode(5)
+    showAlgorithm(7)
     expect(hero()).toEqual(['Smear'])
     expect(query('.knob.big').getAttribute('aria-label')).toBe('Smear')
-    showMode(0)
+    showAlgorithm(0)
   })
 
   test('the tape echo shows Repeat rate, as head 1\'s delay, in place of Decay', () => {
-    showMode(4)
+    showAlgorithm(4)
     const bigKnobs = [...document.querySelectorAll('.knob.big')].filter(visible)
     expect(bigKnobs.map((k) => k.getAttribute('aria-label'))).toEqual(['Repeat rate'])
     expect([...document.querySelectorAll('.hero-name')].filter(visible).map((e) => e.textContent)).toEqual(['Repeat rate'])
     // Repeat rate 0.5: head 1 at sqrt(69 x 177) ms.
     expect(query('output[data-param-value="repeatRate"]').textContent).toBe('111 ms')
-    showMode(0)
+    showAlgorithm(0)
     expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['decayTime'])
   })
 
   test('the tape echo\'s graph has a stem per chosen head, and the caption says when the loop sustains itself', () => {
-    showMode(4)
+    showAlgorithm(4)
     fire('__juce__sliderintensity', { eventType: 'valueChanged', value: 0 })
     fire('__juce__comboBoxtapeHeads', { eventType: 'valueChanged', value: 6 / 6 })
     const stems = query('.plot [data-part="stems"]').getAttribute('d') ?? ''
@@ -319,7 +326,7 @@ describe('modes', () => {
 
     fire('__juce__sliderintensity', { eventType: 'valueChanged', value: 0.3 })
     fire('__juce__comboBoxtapeHeads', { eventType: 'valueChanged', value: 0 })
-    showMode(0)
+    showAlgorithm(0)
   })
 
   test('the tape echo\'s levels read in percent and its gains in decibels', () => {
@@ -331,22 +338,22 @@ describe('modes', () => {
   })
 
   test('the FDN\'s Damping knob is named Half decay', () => {
-    showMode(2)
+    showAlgorithm(2)
     const shown = [...document.querySelectorAll('.knob[data-param="damping"]')].filter(visible)
     expect(shown.map((k) => k.getAttribute('aria-label'))).toEqual(['Half decay'])
-    showMode(0)
+    showAlgorithm(0)
   })
 
-  test('the menu names the mode, one line describes it, and the stage\'s colours follow it', () => {
-    for (const [index, mode, name] of [
+  test('the menu names the algorithm, one line describes it, and the stage\'s colours follow it', () => {
+    for (const [index, algorithm, name] of [
       [1, 'moorer', 'Moorer'], [2, 'fdn', 'FDN'], [3, 'gerzon', 'Gerzon'], [4, 'tape-echo', 'Tape echo'],
-      [5, 'spectral', 'Spectral'], [6, 'resonator', 'Resonator'],
-      [7, 'ambient', 'Ambient'], [8, 'expanse', 'Expanse'], [0, 'plate', 'Plate'],
+      [5, 'expanse', 'Expanse'], [6, 'ambient', 'Ambient'],
+      [7, 'spectral', 'Spectral'], [8, 'resonator', 'Resonator'], [0, 'plate', 'Plate'],
     ] as const) {
-      showMode(index)
-      expect(query('.stage').dataset.mode).toBe(mode)
-      const menu = query('#mode') as HTMLSelectElement
-      expect(menu.options[Number(menu.value)]?.text).toBe(name)
+      showAlgorithm(index)
+      expect(query('.stage').dataset.algorithm).toBe(algorithm)
+      const menu = query('#algorithm') as HTMLSelectElement
+      expect(menu.selectedOptions[0]?.text).toBe(name)
       expect([...document.querySelectorAll('.blurb')].filter(visible)).toHaveLength(1)
     }
   })
@@ -395,7 +402,7 @@ describe('the bands', () => {
       ['Shape', ['Shape', 'Reverse', 'Width', 'Diffusion']],
       ['Feedback', ['Feedback', 'Tone']],
     ])
-    expect(shownGroups('.mode-groups').map(([title]) => title)).toEqual(['Input', 'Tank', 'Motion'])
+    expect(shownGroups('.algorithm-groups').map(([title]) => title)).toEqual(['Input', 'Tank', 'Motion'])
   })
 
   test('Post moves the reverb above the grains in the document, and keeps the focus', () => {
@@ -433,39 +440,39 @@ describe('the bands', () => {
 })
 
 describe('the graph', () => {
-  test('its caption follows the mode and the values', () => {
+  test('its caption follows the algorithm and the values', () => {
     fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 3 })
-    showMode(0)
+    showAlgorithm(0)
     expect(query('.caption').textContent).toBe('The wobble is the tank’s modulation')
-    showMode(2)
+    showAlgorithm(2)
     fire('__juce__sliderdamping', { eventType: 'valueChanged', value: 6000 })
     expect(query('.caption').textContent).toBe('Highs at 6.0 kHz fade in 1.50 s')
-    showMode(3)
+    showAlgorithm(3)
     fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 0.5 })
     fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 0.5 })
     expect(query('.caption').textContent).toBe('Below this Balance’s floor: the tail is 0.92 s')
     fire('__juce__sliderbalance', { eventType: 'valueChanged', value: 1 })
     fire('__juce__sliderdecayTime', { eventType: 'valueChanged', value: 3 })
-    showMode(0)
+    showAlgorithm(0)
   })
 
   test('Spectral says when it is held, and the resonator counts its partials', () => {
-    showMode(5)
+    showAlgorithm(7)
     expect(query('.caption').textContent).toBe('Every bin fades on its own · 85 ms behind')
     fire('__juce__sliderspectralRefresh', { eventType: 'valueChanged', value: 0 })
     expect(query('.caption').textContent).toBe('Held: nothing new gets in')
     fire('__juce__sliderspectralRefresh', { eventType: 'valueChanged', value: 1 })
-    showMode(6)
+    showAlgorithm(8)
     expect(query('.caption').textContent).toBe('64 partials on C3')
-    showMode(0)
+    showAlgorithm(0)
   })
 
-  test('Ambient has its own Decay, and Hold beside the menu, shown in no other mode', () => {
+  test('Ambient has its own Decay, and Hold beside the menu, shown in no other algorithm', () => {
     const hold = query('button[data-param="ambientHold"]')
     expect(visible(hold)).toBe(false)
     fire('__juce__sliderambientBloom', { eventType: 'valueChanged', value: 0.8 })
     fire('__juce__sliderambientDecay', { eventType: 'valueChanged', value: 12 })
-    showMode(7)
+    showAlgorithm(6)
     expect(visible(hold)).toBe(true)
     expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['ambientDecay'])
     expect(query('.caption').textContent).toBe('Swells for 0.80 s, then fades over 12.0 s')
@@ -483,7 +490,7 @@ describe('the graph', () => {
     expect(query('.caption').textContent).toBe('Held: play over it')
     fire('__juce__toggleambientPlayOver', { eventType: 'valueChanged', value: false })
     fire('__juce__toggleambientHold', { eventType: 'valueChanged', value: false })
-    showMode(0)
+    showAlgorithm(0)
     expect(visible(over)).toBe(false)
   })
 
@@ -491,13 +498,13 @@ describe('the graph', () => {
     fire('__juce__sliderexpanseDecay', { eventType: 'valueChanged', value: 20 })
     fire('__juce__sliderexpanseDelay', { eventType: 'valueChanged', value: 0.6 })
     fire('__juce__sliderexpanseWarp', { eventType: 'valueChanged', value: 0 })
-    showMode(8)
+    showAlgorithm(5)
     expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['expanseDecay'])
     expect(query('.caption').textContent).toBe('An echo every 600 ms, fading over 20.0 s')
     fire('__juce__sliderexpanseDensity', { eventType: 'valueChanged', value: 0.8 })
     fire('__juce__sliderexpanseWarp', { eventType: 'valueChanged', value: 0.6 })
     expect(query('.caption').textContent).toBe('Echoes at 296 to 600 ms, gone in 20.0 s')
-    showMode(0)
+    showAlgorithm(0)
   })
 
   test('the plate draws its line and fill; the others\' parts stay empty', () => {

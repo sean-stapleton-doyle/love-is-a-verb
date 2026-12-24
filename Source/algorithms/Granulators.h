@@ -5,7 +5,7 @@
 // Granulator descriptions: data only (docs/domain-model.md, "Descriptions
 // and processors"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     // The diffuser's delays and coefficient are those of Mutable Instruments
     // Clouds (Copyright 2014 Emilie Gillet, MIT licence;

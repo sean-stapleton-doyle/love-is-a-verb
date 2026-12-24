@@ -73,10 +73,10 @@ by the element:
 - An element with `data-param-value` shows the value as text: the value and
   its unit, with as many decimals as the parameter's step.
 - A parameter can have more than one control. The page has a Damping knob
-  in each mode's panel, for example: each control moves the parameter, and
+  in each algorithm's panel, for example: each control moves the parameter, and
   every control and output follows it.
 
-Where a new control goes on the panel, in which mode's group and in which
+Where a new control goes on the panel, in which algorithm's group and in which
 colour, is in [docs/ui.md](../ui.md).
 
 To format a value differently, pass a formatter for its ID:

@@ -1,7 +1,7 @@
 # The page: grains above, reverb below
 
 The plugin's page is a neobrutalist panel in the order the sound flows: the
-grains in one band, the reverb in the other. Each mode and each grain engine
+grains in one band, the reverb in the other. Each algorithm and each grain engine
 keeps its own groups, labels and graph, so a control is named for what it does
 in that algorithm rather than shared across all of them.
 [clouds-rings-beads.md](clouds-rings-beads.md), "The page", says why it is
@@ -10,19 +10,19 @@ laid out this way.
 ## Goal
 
 - One fixed-proportion panel, 1040 × 852 design pixels, that scales with the window.
-- The controls every mode shares (Mix, Bypass, the grains, Order, Mode, Predelay) stay in the same place in every mode.
-- The rest of the reverb's band is the mode's own: its groups, its labels, its colours and a graph.
+- The controls every algorithm shares (Mix, Bypass, the grains, Order, Algorithm, Predelay) stay in the same place in every algorithm.
+- The rest of the reverb's band is the algorithm's own: its groups, its labels, its colours and a graph.
 
 ## Look
 
-- Ground: one bright flat colour per mode. Cards: off-white `#FFFDF5`. Ink: `#111111` for text, outlines, shadows and pointers.
+- Ground: one bright flat colour per algorithm. Cards: off-white `#FFFDF5`. Ink: `#111111` for text, outlines, shadows and pointers.
 - Every card, button and select has a 3 px ink outline, 8 to 12 px corners and a hard ink shadow offset 3 to 5 px down and right, with no blur.
 - A pressed button (Bypass, On, Freeze, an engine, an Order) turns ink with off-white text, loses its shadow and moves 3 px down and right. On the grains' ink band it turns yellow instead.
 - Group names are ink stickers with off-white capitals, each tilted a little (−2°, 1.5°, −1°, 2°).
 - Type: Archivo 900 for the title and the hero label, Archivo 700 in capitals for the labels, Archivo 500 for running text, Space Mono 700 for values.
 - Text is ink on light colours throughout, so every pair passes 4.5:1.
 
-| Mode | Ground | Colours, in order (hero, groups 1 to 4; Mix and Predelay use the last) |
+| Algorithm | Ground | Colours, in order (hero, groups 1 to 4; Mix and Predelay use the last) |
 | --- | --- | --- |
 | Plate | `#FFD84D` | `#FF6B9A` `#3DDC97` `#5EA8FF` `#B98AFF` `#FF9147` |
 | Moorer | `#7FE3B8` | `#FF9147` `#FFD84D` `#FF6B9A` `#5EA8FF` `#B98AFF` |
@@ -34,27 +34,27 @@ laid out this way.
 | Ambient | `#8DE8F2` | `#FF6B9A` `#FFD84D` `#B98AFF` `#3DDC97` `#FF9147` |
 | Expanse | `#FFBE6B` | `#5EA8FF` `#FF6B9A` `#FFD84D` `#3DDC97` `#B98AFF` |
 
-The grains' band has colours of its own, on ink, with the mode's ground as the cards' shadow.
+The grains' band has colours of its own, on ink, with the algorithm's ground as the cards' shadow.
 
-The panel carries `data-mode="<mode>"`, set by `modes.ts` with the hidden flags (a mode's name is its choice in lower case, with hyphens for spaces: `tape-echo`), and the stylesheet turns it into custom properties (`--ground`, `--c0` to `--c4`). A group takes its colour from its place in the row.
+The panel carries `data-algorithm="<algorithm>"`, set by `algorithms.ts` with the hidden flags (an algorithm's name is its choice in lower case, with hyphens for spaces: `tape-echo`), and the stylesheet turns it into custom properties (`--ground`, `--c0` to `--c4`). A group takes its colour from its place in the row.
 
 ## Layout
 
 From top to bottom:
 
-1. **Header**, 68 px, on the mode's ground: the title, then Mix, the output meter and Bypass.
+1. **Header**, 68 px, on the algorithm's ground: the title, then Mix, the output meter and Bypass.
 2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and Freeze on the right; under them the engine's cards.
 3. **Order strip**, 52 px, off-white: "Grains → Reverb" (Pre), "Reverb → Grains" (Post), "Side by side" (Parallel), and a line that says what the choice means.
-4. **Reverb**, 316 px, on the mode's ground: the heading, the Mode menu and the mode's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the mode's cards.
+4. **Reverb**, 316 px, on the algorithm's ground: the heading, the Algorithm menu and the algorithm's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the algorithm's cards.
 5. **LFOs**, 96 px, off-white: LFO 1 on the left and LFO 2 on the right, each with its curve, its Target and Shape menus, Rate and Amount.
 
 Post swaps the two bands; the LFOs stay at the bottom, since they move controls in both. `panel.ts` moves the elements in the document, so the Tab order follows what is seen; a focused control keeps its focus, and while a pointer is down the bands wait, so a drag can end.
 
 In the Standalone app the test player is a card under the panel, the full width, in the same style.
 
-### Each mode's groups
+### Each algorithm's groups
 
-| Mode | Hero label | Groups (knobs) |
+| Algorithm | Hero label | Groups (knobs) |
 | --- | --- | --- |
 | Plate | Decay | Input (Bandwidth, Diffusion) · Tank (Damping, Size) · Motion (Rate, Depth) |
 | Moorer | Decay | Reflections (Early) · Combs (Damping, Size) · Stereo (Width) |
@@ -66,12 +66,12 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Ambient | Decay | Swell (Bloom, Size) · Shimmer (Amount, Interval menu) · Tail (Tone, Low cut, Width) · Motion (Rate, Depth) |
 | Expanse | Decay | Echo (Delay, Warp) · Spread (Density, Width) · Tail (Tone, Low cut) · Motion (Rate, Depth) |
 
-- "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold and Play over buttons sit beside the Mode menu, in this mode only (docs/ambient.md, "Parameters"; docs/expanse.md, "Play over"). Expanse's Decay is its own too, `expanseDecay`.
+- "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold and Play over buttons sit beside the Algorithm menu, in this algorithm only (docs/ambient.md, "Parameters"; docs/expanse.md, "Play over"). Expanse's Decay is its own too, `expanseDecay`.
 - A card of three or four controls is twice as wide and carries the class `two`, which gives it two columns.
 - "Wow" is Wow and flutter, whose full name doesn't fit its card; its `aria-label` is the full name.
-- The tape echo has no Decay: its big knob is `repeatRate`, which reads as head 1's delay, 177 ms at 0 to 69 ms at 1 (docs/tape-echo.md, "Speeds and heads"). The Decay knob hides in this mode.
-- A parameter that shows in several modes (Damping, Size, Width and the rest) has one knob in each mode's markup, each marked `data-modes`. Every copy is bound, and every copy follows the same value.
-- A knob's visible label is the mode's word. Its `aria-label` is the same word, written in the markup; `bindKnob` sets the parameter's name only when the markup gives none.
+- The tape echo has no Decay: its big knob is `repeatRate`, which reads as head 1's delay, 177 ms at 0 to 69 ms at 1 (docs/tape-echo.md, "Speeds and heads"). The Decay knob hides in this algorithm.
+- A parameter that shows in several algorithms (Damping, Size, Width and the rest) has one knob in each algorithm's markup, each marked `data-algorithms`. Every copy is bound, and every copy follows the same value.
+- A knob's visible label is the algorithm's word. Its `aria-label` is the same word, written in the markup; `bindKnob` sets the parameter's name only when the markup gives none.
 - Balance reads "% wet" instead of "% reverb", so it fits a 116 px card. The value is the same: 1 − D², D = 0.8 (1 − Balance).
 
 ### Grains
@@ -93,7 +93,7 @@ In the Standalone app the test player is a card under the panel, the full width,
 - The curve is one cycle of the shape, with a dot where the LFO is. For Random it is the glide from the last value to the next.
 - A ring on the target's knob shows where the LFO has moved it. The knob itself stays where you put it. Two LFOs on one knob share one ring.
 - Rate reads as the length of a cycle ("20 s") up to 1 Hz, then in Hz. Amount reads with its sign.
-- An LFO that moves nothing greys, all but its Target menu, and says why in the curve's place: "Not in this mode", "Not in Taps", "Grains are off", "Set by Timing" or "Held".
+- An LFO that moves nothing greys, all but its Target menu, and says why in the curve's place: "Not in this reverb", "Not in Taps", "Grains are off", "Set by Timing" or "Held".
 
 ## Greyed controls
 
@@ -125,9 +125,9 @@ A new control that can be made useless by another belongs in this table and in `
 
 ## The graph and caption
 
-`plot.ts` draws the graph as SVG paths from the parameters' current values, listening to their slider states, on a 0 to −60 dB scale against time; Spectral and Resonator draw a spectrum instead. The curves illustrate the mode; they aren't measurements.
+`plot.ts` draws the graph as SVG paths from the parameters' current values, listening to their slider states, on a 0 to −60 dB scale against time; Spectral and Resonator draw a spectrum instead. The curves illustrate the algorithm; they aren't measurements.
 
-| Mode | Graph | Caption |
+| Algorithm | Graph | Caption |
 | --- | --- | --- |
 | Plate | the decay line from Predelay to Predelay + Decay, with a wobble of 3 dB × Depth at Rate, filled | "The wobble is the tank's modulation" |
 | Moorer | left: the 19 early taps of `moorerHall` as stems, height gain × Early, over the first Predelay + 100 ms; right: the comb tail | "19 early taps × Early, then the combs' tail" |
@@ -147,7 +147,7 @@ Gerzon's numbers in the page:
 
 ## The window
 
-- The panel is laid out at 1040 × 852 design pixels, 992 with the test player card. `panel.ts` scales it by the smaller of window width / 1040 and window height / design height, on load and on every resize, so it keeps its proportions; the spare space shows the mode's ground.
+- The panel is laid out at 1040 × 852 design pixels, 992 with the test player card. `panel.ts` scales it by the smaller of window width / 1040 and window height / design height, on load and on every resize, so it keeps its proportions; the spare space shows the algorithm's ground.
 - The scale is a CSS `transform`. With CSS `zoom`, WebKit draws no text under 9 px, so in a small window the labels outgrew their cards.
 - `defaultWidth` is 1040, `defaultHeight` 852 and `auditionHeight` 140. The resize limits are half to three times.
 - 992 px is too tall for many laptop screens, so the editor opens at the largest scale up to 1 that fits 85 % of the screen's usable height (`openingScale` in `Source/PluginEditor.h`).
@@ -161,11 +161,11 @@ Gerzon's numbers in the page:
 
 Page (Vitest), with the stand-in backend:
 
-- Each mode shows exactly its groups from the table above, in order, and hides the others' groups.
+- Each algorithm shows exactly its groups from the table above, in order, and hides the others' groups.
 - The hero label reads "Late tail" in Gerzon, "Smear" in Spectral and "Decay" in the others; the FDN's Damping knob reads "Half decay".
 - The tape echo shows Repeat rate in place of Decay, reading head 1's delay (111 ms at 0.5); its graph has one stem per chosen head at Intensity 0, and its caption says when the loop sustains itself.
 - Every copy of a parameter's knob shows the same value text, and moving one moves the others.
-- The panel's `data-mode` follows the Mode parameter.
+- The panel's `data-algorithm` follows the Algorithm parameter.
 - Grains: each engine shows its own cards; the Order buttons press and send; Post moves the reverb above the grains in the document and keeps the focus; the bands wait for a drag; the band is marked off until On; each value format.
 - LFOs: the menus, the value formats, the dot on its curve, the rings on the knobs, and each reason for moving nothing.
 - Greyed controls: every row of the table above.

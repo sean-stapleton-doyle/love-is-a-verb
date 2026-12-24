@@ -11,24 +11,24 @@
 #if ! JucePlugin_IsSynth && ! JucePlugin_IsMidiEffect
 using test::Harness;
 using params::LfoTarget;
-using params::Mode;
+using params::Algorithm;
 
 namespace
 {
-    constexpr std::array modeNames { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient", "Expanse" };
+    constexpr std::array algorithmNames { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Expanse", "Ambient", "Spectral", "Resonator" };
     constexpr std::array targetNames { "Off", "Mix", "Tone", "Low cut", "Width", "Echo density", "Shimmer", "Grain position", "Grain density", "Grain pitch" };
 
-    // Whether a mode has the control (docs/lfos.md, "Target").
-    bool has (Mode mode, LfoTarget target)
+    // Whether an algorithm has the control (docs/lfos.md, "Target").
+    bool has (Algorithm algorithm, LfoTarget target)
     {
         switch (target)
         {
             case LfoTarget::mix:
             case LfoTarget::tone: return true;
-            case LfoTarget::lowCut: return mode == Mode::ambient || mode == Mode::expanse;
-            case LfoTarget::width: return mode != Mode::plate && mode != Mode::tapeEcho;
-            case LfoTarget::echoDensity: return mode == Mode::expanse;
-            case LfoTarget::shimmer: return mode == Mode::ambient;
+            case LfoTarget::lowCut: return algorithm == Algorithm::ambient || algorithm == Algorithm::expanse;
+            case LfoTarget::width: return algorithm != Algorithm::plate && algorithm != Algorithm::tapeEcho;
+            case LfoTarget::echoDensity: return algorithm == Algorithm::expanse;
+            case LfoTarget::shimmer: return algorithm == Algorithm::ambient;
             case LfoTarget::off:
             case LfoTarget::grainPosition:
             case LfoTarget::grainDensity:
@@ -121,9 +121,9 @@ public:
 
     // The tape and its springs wander differently in each instance, so they
     // are still for the tests that compare two.
-    static void prepare (Harness& h, Mode mode)
+    static void prepare (Harness& h, Algorithm algorithm)
     {
-        h.set (params::mode, static_cast<float> (mode));
+        h.set (params::algorithm, static_cast<float> (algorithm));
         h.set (params::mix, 0.5f);
         h.set (params::wowFlutter, 0.0f);
         h.set (params::springLevel, 0.0f);
@@ -139,12 +139,12 @@ public:
             return static_cast<float> (0.3 * r.bipolar());
         };
 
-        beginTest ("each target moves its control in the modes that have it, and nothing in the others");
-        for (std::size_t m = 0; m < modeNames.size(); ++m)
+        beginTest ("each target moves its control in the algorithms that have it, and nothing in the others");
+        for (std::size_t m = 0; m < algorithmNames.size(); ++m)
         {
-            const auto mode = static_cast<Mode> (m);
+            const auto algorithm = static_cast<Algorithm> (m);
             Harness plain;
-            prepare (plain, mode);
+            prepare (plain, algorithm);
             // With both off, the LFOs' other settings make no difference.
             plain.set (params::lfo1Rate, 1.3f);
             plain.set (params::lfo2Amount, -1.0f);
@@ -152,12 +152,12 @@ public:
             for (const auto target : { LfoTarget::off, LfoTarget::mix, LfoTarget::tone, LfoTarget::lowCut, LfoTarget::width, LfoTarget::echoDensity, LfoTarget::shimmer })
             {
                 Harness h;
-                prepare (h, mode);
+                prepare (h, algorithm);
                 route (h, target);
                 const auto out = run (h, 1.0, noise);
                 // Each instance of the tape has a hiss of its own.
-                const auto same = mode == Mode::tapeEcho ? difference (out, still) < -40.0 : out == still;
-                expect (same != has (mode, target), juce::String (modeNames[m]) + ", " + targetNames[static_cast<std::size_t> (target)]);
+                const auto same = algorithm == Algorithm::tapeEcho ? difference (out, still) < -40.0 : out == still;
+                expect (same != has (algorithm, target), juce::String (algorithmNames[m]) + ", " + targetNames[static_cast<std::size_t> (target)]);
             }
         }
 
@@ -167,7 +167,7 @@ public:
             const auto grains = [&] (LfoTarget target)
             {
                 Harness h;
-                prepare (h, Mode::plate);
+                prepare (h, Algorithm::plate);
                 h.set (params::grainOn, 1.0f);
                 h.set (params::grainEngine, taps ? 1.0f : 0.0f);
                 route (h, target);
@@ -236,32 +236,32 @@ public:
             }
         }
 
-        beginTest ("no target clicks at full swing, nor does changing the target or the mode");
-        for (std::size_t m = 0; m < modeNames.size(); ++m)
+        beginTest ("no target clicks at full swing, nor does changing the target or the algorithm");
+        for (std::size_t m = 0; m < algorithmNames.size(); ++m)
         {
-            const auto mode = static_cast<Mode> (m);
+            const auto algorithm = static_cast<Algorithm> (m);
             const auto measure = [&] (LfoTarget target, const Change& change = {})
             {
                 Harness h;
-                prepare (h, mode);
+                prepare (h, algorithm);
                 h.set (params::mix, 1.0f);
                 route (h, target);
                 return above (run (h, 2.0, tone, test::blockSize, change));
             };
-            // Some modes make harmonics of their own; the tape's are loudest
+            // Some algorithms make harmonics of their own; the tape's are loudest
             // with Treble at its top.
             const auto alone = measure (LfoTarget::off, [&] (Harness& h, double)
             {
-                if (mode == Mode::tapeEcho)
+                if (algorithm == Algorithm::tapeEcho)
                     h.set (params::treble, params::ranges::trebleDb.max);
             });
             const auto check = [&] (const juce::String& what, double got)
             {
-                logMessage (juce::String (modeNames[m]) + ", " + what + ": " + juce::String (got, 1) + " dB above 3 kHz; still, " + juce::String (alone, 1));
-                expectLessThan (got, std::max (-60.0, alone + 3.0), juce::String (modeNames[m]) + ", " + what);
+                logMessage (juce::String (algorithmNames[m]) + ", " + what + ": " + juce::String (got, 1) + " dB above 3 kHz; still, " + juce::String (alone, 1));
+                expectLessThan (got, std::max (-60.0, alone + 3.0), juce::String (algorithmNames[m]) + ", " + what);
             };
             for (const auto target : { LfoTarget::mix, LfoTarget::tone, LfoTarget::lowCut, LfoTarget::width, LfoTarget::echoDensity, LfoTarget::shimmer })
-                if (has (mode, target))
+                if (has (algorithm, target))
                     check (targetNames[static_cast<std::size_t> (target)], measure (target));
             check ("changing target", measure (LfoTarget::tone, [] (Harness& h, double t)
             {
@@ -285,8 +285,8 @@ public:
             expectGreaterThan (std::abs (h.processor.lfoView (0).value) + std::abs (h.processor.lfoView (1).value), 0.0f);
         }
 
-        beginTest ("CPU time with both LFOs moving a mode (a measure, not a check)");
-        for (std::size_t m = 0; m < modeNames.size(); ++m)
+        beginTest ("CPU time with both LFOs moving an algorithm (a measure, not a check)");
+        for (std::size_t m = 0; m < algorithmNames.size(); ++m)
         {
             const auto cost = [&] (LfoTarget first, LfoTarget second)
             {
@@ -294,7 +294,7 @@ public:
                 for (int go = 0; go < 3; ++go)
                 {
                     Harness h;
-                    prepare (h, static_cast<Mode> (m));
+                    prepare (h, static_cast<Algorithm> (m));
                     h.set (params::grainOn, 1.0f);
                     route (h, first);
                     h.set (params::lfo2Target, static_cast<float> (second));
@@ -305,7 +305,7 @@ public:
                 return best / 20.0;
             };
             const auto off = cost (LfoTarget::off, LfoTarget::off), on = cost (LfoTarget::tone, LfoTarget::grainPitch);
-            logMessage ("LFO CPU, " + juce::String (modeNames[m]) + ": " + juce::String (off, 2) + " % of a core, " + juce::String (on - off, 2) + " more with both LFOs");
+            logMessage ("LFO CPU, " + juce::String (algorithmNames[m]) + ": " + juce::String (off, 2) + " % of a core, " + juce::String (on - off, 2) + " more with both LFOs");
         }
     }
 };

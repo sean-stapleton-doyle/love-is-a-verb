@@ -5,7 +5,7 @@
 // Moorer descriptions: data only (docs/domain-model.md, "Descriptions and
 // processors"; docs/moorer.md, "Description"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     using units::Coefficient;
     using units::Gain;

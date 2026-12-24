@@ -7,10 +7,10 @@ import { readSituation, targetOf, whyStill } from './lfos'
 import type { ParameterInfo } from './params'
 
 /** The IDs of the parameters that nothing would hear a change of. */
-export function idleParameters(mode: string): Set<string> {
+export function idleParameters(algorithm: string): Set<string> {
   const value = (id: string) => getSliderState(id).getScaledValue()
   const on = (id: string) => getToggleState(id).getValue()
-  const now = readSituation(mode)
+  const now = readSituation(algorithm)
   const idle = new Set<string>()
   const idleWhen = (condition: boolean, ...ids: string[]) => { if (condition) for (const id of ids) idle.add(id) }
 
@@ -42,18 +42,18 @@ export function idleParameters(mode: string): Set<string> {
   return idle
 }
 
-/** Keeps the greying up to date. Returns a refresh, for when the mode shown changes. */
-export function bindIdle(root: Document, parameters: ParameterInfo[], mode: () => string): () => void {
+/** Keeps the greying up to date. Returns a refresh, for when the algorithm shown changes. */
+export function bindIdle(root: Document, parameters: ParameterInfo[], algorithm: () => string): () => void {
   const controls = [...root.querySelectorAll<HTMLElement>('[data-param]')]
   const panel = root.querySelector('.stage')
 
   const show = () => {
-    const idle = idleParameters(mode())
+    const idle = idleParameters(algorithm())
     for (const element of controls) (element.closest('.control') ?? element).classList.toggle('idle', idle.has(element.dataset.param ?? ''))
     root.querySelector('#flow')?.classList.toggle('idle', idle.has('grainOrder'))
     panel?.classList.toggle('bypassed', getToggleState('bypass').getValue())
 
-    const now = readSituation(mode())
+    const now = readSituation(algorithm())
     for (const n of [1, 2]) {
       const strip = root.querySelector(`#lfo${String(n)}`)
       const target = targetOf(n)

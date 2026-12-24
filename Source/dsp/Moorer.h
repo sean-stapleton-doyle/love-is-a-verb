@@ -2,7 +2,7 @@
 
 #include "Combs.h"
 #include "DelayLine.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "Stages.h"
 
 #include <algorithm>

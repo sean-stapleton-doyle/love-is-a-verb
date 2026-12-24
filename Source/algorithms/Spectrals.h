@@ -2,10 +2,10 @@
 
 #include "../dsp/Spectral.h"
 
-// Spectral mode descriptions: data only (docs/clouds-rings-beads.md,
-// "Spectral mode"). Each is checked at compile time.
+// Spectral algorithm descriptions: data only (docs/clouds-rings-beads.md,
+// "Spectral algorithm"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     // Frames of at least 80 ms: long enough to hold a chord's notes apart,
     // and 4096 samples at 44.1 and 48 kHz, as in Mutable Instruments Clouds.

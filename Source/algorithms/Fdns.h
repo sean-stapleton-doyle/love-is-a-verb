@@ -6,13 +6,13 @@
 // FDN descriptions: data only (docs/domain-model.md, "Descriptions and
 // processors"; docs/fdn.md, "Description"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     // Sixteen lines from 30 to 100 ms, spaced geometrically and rounded to a
     // prime number of samples at 48 kHz. Derived for this plugin, not taken
     // from a source: Stautner and Puckette's four lines were 66 to 97 ms
     // (docs/fdn.md, "Delay lines"). The early reflections are the Moorer
-    // mode's; the excursion is the plate's 0.5 ms; the rate ratios spread
+    // algorithm's; the excursion is the plate's 0.5 ms; the rate ratios spread
     // from 0.7 to 1.3 so that no two lines move together.
     inline constexpr dsp::FdnDescription fdnHall {
         .early = moorerHall.early,

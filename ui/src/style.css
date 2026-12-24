@@ -14,17 +14,17 @@
   color: var(--ink);
 }
 
-/* Each mode's ground and colours: --c0 the big knob, --c1 to --c4 the
+/* Each algorithm's ground and colours: --c0 the big knob, --c1 to --c4 the
    groups in order, --c4 also Mix and Predelay. */
-[data-mode='plate'] { --ground: #ffd84d; --c0: #ff6b9a; --c1: #3ddc97; --c2: #5ea8ff; --c3: #b98aff; --c4: #ff9147; }
-[data-mode='moorer'] { --ground: #7fe3b8; --c0: #ff9147; --c1: #ffd84d; --c2: #ff6b9a; --c3: #5ea8ff; --c4: #b98aff; }
-[data-mode='fdn'] { --ground: #8fb8ff; --c0: #ffd84d; --c1: #3ddc97; --c2: #ff6b9a; --c3: #ff9147; --c4: #b98aff; }
-[data-mode='gerzon'] { --ground: #ff9e8f; --c0: #5ea8ff; --c1: #ffd84d; --c2: #3ddc97; --c3: #b98aff; --c4: #ff9147; }
-[data-mode='tape-echo'] { --ground: #c9b3ff; --c0: #ff9147; --c1: #ffd84d; --c2: #3ddc97; --c3: #ff6b9a; --c4: #5ea8ff; }
-[data-mode='spectral'] { --ground: #ffa6dc; --c0: #b98aff; --c1: #ffd84d; --c2: #3ddc97; --c3: #5ea8ff; --c4: #ff9147; }
-[data-mode='resonator'] { --ground: #c6ec6a; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #b98aff; --c4: #ff9147; }
-[data-mode='ambient'] { --ground: #8de8f2; --c0: #ff6b9a; --c1: #ffd84d; --c2: #b98aff; --c3: #3ddc97; --c4: #ff9147; }
-[data-mode='expanse'] { --ground: #ffbe6b; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #3ddc97; --c4: #b98aff; }
+[data-algorithm='plate'] { --ground: #ffd84d; --c0: #ff6b9a; --c1: #3ddc97; --c2: #5ea8ff; --c3: #b98aff; --c4: #ff9147; }
+[data-algorithm='moorer'] { --ground: #7fe3b8; --c0: #ff9147; --c1: #ffd84d; --c2: #ff6b9a; --c3: #5ea8ff; --c4: #b98aff; }
+[data-algorithm='fdn'] { --ground: #8fb8ff; --c0: #ffd84d; --c1: #3ddc97; --c2: #ff6b9a; --c3: #ff9147; --c4: #b98aff; }
+[data-algorithm='gerzon'] { --ground: #ff9e8f; --c0: #5ea8ff; --c1: #ffd84d; --c2: #3ddc97; --c3: #b98aff; --c4: #ff9147; }
+[data-algorithm='tape-echo'] { --ground: #c9b3ff; --c0: #ff9147; --c1: #ffd84d; --c2: #3ddc97; --c3: #ff6b9a; --c4: #5ea8ff; }
+[data-algorithm='spectral'] { --ground: #ffa6dc; --c0: #b98aff; --c1: #ffd84d; --c2: #3ddc97; --c3: #5ea8ff; --c4: #ff9147; }
+[data-algorithm='resonator'] { --ground: #c6ec6a; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #b98aff; --c4: #ff9147; }
+[data-algorithm='ambient'] { --ground: #8de8f2; --c0: #ff6b9a; --c1: #ffd84d; --c2: #b98aff; --c3: #3ddc97; --c4: #ff9147; }
+[data-algorithm='expanse'] { --ground: #ffbe6b; --c0: #5ea8ff; --c1: #ff6b9a; --c2: #ffd84d; --c3: #3ddc97; --c4: #b98aff; }
 
 html,
 body {
@@ -130,7 +130,7 @@ h3 {
   margin: 0;
 }
 
-/* The grains' band has its own colours, on ink, and the mode's ground as shadow. */
+/* The grains' band has its own colours, on ink, and the algorithm's ground as shadow. */
 .grains {
   height: 320px;
   padding: 14px 24px 20px;
@@ -303,7 +303,7 @@ h3 {
 }
 
 /* The reverb's cards can be narrow: "Reflections" has to fit in a fifth of the row. */
-.mode-groups .sticker {
+.algorithm-groups .sticker {
   padding: 3px 7px;
   font-size: 11px;
   letter-spacing: 0.03em;
@@ -484,7 +484,7 @@ output {
 .plot [data-part='grid'] { stroke: rgb(17 17 17 / 14%); stroke-width: 1; fill: none; }
 .plot [data-part='fill'] { fill: var(--c0); stroke: none; }
 /* The tape echo's springs: a faint wash behind the repeats. */
-[data-mode='tape-echo'] .plot [data-part='fill'] { opacity: 0.35; }
+[data-algorithm='tape-echo'] .plot [data-part='fill'] { opacity: 0.35; }
 .plot [data-part='cells'] { fill: var(--ink); stroke: none; }
 .plot [data-part='stems'] { stroke: var(--ink); stroke-width: 2; fill: none; }
 .plot [data-part='dashed'] { stroke: var(--ink); stroke-width: 2; stroke-dasharray: 4 3; fill: none; }
@@ -553,7 +553,7 @@ select {
 }
 
 /* "Octave down" has to fit in the narrowest card. */
-.mode-groups .group select {
+.algorithm-groups .group select {
   max-width: calc(100% + 6px);
   padding: 0 14px 0 5px;
   background-position: right 3px center;

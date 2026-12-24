@@ -4,7 +4,7 @@ Love Is A Verb is a JUCE 8 reverb effect (VST3, AU, Standalone), made from a
 template whose editor is a web page: TypeScript and Vite in `ui/`, embedded in
 the plugin and bound to its parameters through JUCE's WebView relays. The
 reverb's code follows the domain model in `docs/domain-model.md`: plain C++ in
-`Source/dsp/` and `Source/modes/`, with `PluginProcessor` as the adapter.
+`Source/dsp/` and `Source/algorithms/`, with `PluginProcessor` as the adapter.
 
 ## Is this a fresh copy?
 
@@ -40,12 +40,12 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator, its grains and its taps, the host's transport, the FFT, the spectral mode, the resonator, the ambient reverb with its bloom and pitch shifter, Expanse, the movement of their delay lines, the LFOs, the mode crossfade |
-| `Source/modes/` | Mode descriptions: data only, checked at compile time |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator, its grains and its taps, the host's transport, the FFT, the spectral algorithm, the resonator, the ambient reverb with its bloom and pitch shifter, Expanse, the movement of their delay lines, the LFOs, the algorithm crossfade |
+| `Source/algorithms/` | Algorithm descriptions: data only, checked at compile time |
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `modes.ts` (each mode's controls), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `algorithms.ts` (each algorithm's controls), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/fonts-OFL.txt` | The licences of the bundled fonts, Archivo and Space Mono |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
@@ -85,15 +85,16 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/agents/testing.md`: the tests, and how to add them
 - `docs/agents/parameters-and-page.md`: adding parameters, controls, events and native functions
 - `docs/agents/architecture.md`: how the page reaches the plugin, and the pitfalls
-- `docs/ui.md`: the page's panel: its look, each mode's groups, the graph and the window
+- `docs/ui.md`: the page's panel: its look, each algorithm's groups, the graph and the window
 - `docs/audition.md`: the Standalone app's test player, and its real-time rules
-- `docs/moorer.md`: the Moorer reverb, the Mode parameter and switching between modes
+- `docs/moorer.md`: the Moorer reverb, the Algorithm parameter and switching between algorithms
 - `docs/fdn.md`: the FDN reverb, its Jot absorption filters and the half-decay Damping
 - `docs/gerzon.md`: Gerzon's two-stage network, its stereo input and its measured decay table
-- `docs/tape-echo.md`: the tape echo mode: its transport, tape curve, loop and springs
+- `docs/tape-echo.md`: the tape echo algorithm: its transport, tape curve, loop and springs
 - `docs/grains.md`: the granulator: On, Order (Pre, Post, Parallel), feedback, reverse and freeze
 - `docs/grain-wash.md`: the grains' stereo history, feedback Tone, Diffusion and Freeze send
-- `docs/clouds-rings-beads.md`: the spectral and resonator modes, and the grains' Shape, Width, Timing and Taps
-- `docs/ambient.md`: the ambient mode: its bloom, drifting tank, shimmer and Hold
-- `docs/expanse.md`: the Expanse mode, the turning matrix, and playing over a hold in the ambient mode
+- `docs/clouds-rings-beads.md`: the spectral and resonator algorithms, and the grains' Shape, Width, Timing and Taps
+- `docs/ambient.md`: the ambient algorithm: its bloom, drifting tank, shimmer and Hold
+- `docs/expanse.md`: the Expanse algorithm, the turning matrix, and playing over a hold in the ambient algorithm
+- `docs/algorithms-and-styles.md`: the Algorithm menu, its families and spare places, and Expanse's styles
 - `docs/lfos.md`: the two LFOs and their targets, and Rate and Depth in Ambient and Expanse

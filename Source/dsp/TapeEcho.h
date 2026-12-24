@@ -3,7 +3,7 @@
 #include "Concepts.h"
 #include "DelayLine.h"
 #include "Filters.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "Random.h"
 #include "Saturation.h"
 #include "Spring.h"
@@ -73,7 +73,7 @@ namespace liv::dsp
     // How long the tail lasts after the input stops: the longest chosen
     // head's repeats falling 60 dB, plus the springs' decay; infinite when
     // the loop sustains itself. Predelay isn't counted: the adapter adds it,
-    // as for every mode.
+    // as for every algorithm.
     inline units::Seconds tapeEchoTail (const TapeEchoDescription& d, const TapeEchoSettings& s)
     {
         auto springs = 0.0;
@@ -95,7 +95,7 @@ namespace liv::dsp
     }
 
     //==========================================================================
-    // The mode
+    // The algorithm
     //==========================================================================
 
     class TapeEcho

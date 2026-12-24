@@ -6,7 +6,7 @@
 // "Descriptions and processors"; docs/gerzon.md, "Description"). Each is
 // checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     // Gerzon, "Synthetic stereo reverberation, part two", Studio Sound,
     // January 1972, fig. 5, in its simplest stereo form: two channels, four

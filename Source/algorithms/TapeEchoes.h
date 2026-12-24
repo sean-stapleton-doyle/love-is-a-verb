@@ -5,7 +5,7 @@
 // Tape echo descriptions: data only (docs/domain-model.md, "Descriptions and
 // processors"; docs/tape-echo.md, "Description"). Checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     using namespace units::literals;
 

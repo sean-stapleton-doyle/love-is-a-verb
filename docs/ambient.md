@@ -2,9 +2,9 @@
 
 ## Goal
 
-An eighth mode for soundscapes. A note swells in slowly, circulates in a wide tank that never quite sits still, and climbs in octaves as it fades.
+An eighth algorithm for soundscapes. A note swells in slowly, circulates in a wide tank that never quite sits still, and climbs in octaves as it fades.
 
-The other seven modes start at once, keep the pitch they are given and stop at 30 s. They also share one Decay whose default is 2 s, so switching to any of them first sounds like a room. This mode has its own Decay and Tone, so it sounds like itself as soon as it is chosen.
+The other seven algorithms start at once, keep the pitch they are given and stop at 30 s. They also share one Decay whose default is 2 s, so switching to any of them first sounds like a room. This algorithm has its own Decay and Tone, so it sounds like itself as soon as it is chosen.
 
 ### In scope
 
@@ -17,7 +17,7 @@ The other seven modes start at once, keep the pitch they are given and stop at 3
 
 ### Out of scope
 
-- Changes to the other modes, the grains or Mix. Mix stays at its 30 % default: turn it up for a wash.
+- Changes to the other algorithms, the grains or Mix. Mix stays at its 30 % default: turn it up for a wash.
 - Presets.
 - Following the level of the input (ducking, or a swell on each note). Bloom is a fixed response, the same for every sound.
 
@@ -97,7 +97,7 @@ That is Hold with **Play over** off. With it on, the default, only half of the t
 
 | Parameter | ID | Range | Default | Shown |
 | --- | --- | --- | --- | --- |
-| Mode | `mode` | adds Ambient at the end | Plate | |
+| Algorithm | `algorithm` | adds Ambient | Plate | |
 | Decay | `ambientDecay` (new) | 1 to 60 s, skewed, centre 10 | 12 s | s |
 | Bloom | `ambientBloom` (new) | 0 to 4 s, skewed, centre 1 | 0.8 s | "at once", ms, s |
 | Shimmer | `ambientShimmer` (new) | 0 to 1 | 0.25 | % |
@@ -123,7 +123,7 @@ The tail length is Predelay + Bloom + Decay, and infinite while Hold is on.
 | Graph | the level rising over Bloom and falling over Decay, filled; dashed, the shifted part growing under it |
 | Caption | "Swells for 0.80 s, then fades over 12.0 s", or "Held: nothing new gets in" |
 
-Hold and Play over sit beside the Mode menu and show in this mode only. Held with Play over on, the caption reads "Held: play over it".
+Hold and Play over sit beside the Algorithm menu and show in this algorithm only. Held with Play over on, the caption reads "Held: play over it".
 
 ## Tests
 
@@ -140,7 +140,7 @@ Hold and Play over sit beside the Mode menu and show in this mode only. Held wit
 | Stereo | Width 0 gives both sides the same; a left-only input starts louder on the left |
 | All | no NaN, denormal or growth over the ranges, at 44.1, 48, 96 and 192 kHz |
 
-`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail lengths; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
+`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other algorithm doesn't click; the tail lengths; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
 
 Page: the cards, the big knob, Hold, the value formats, the graph and both captions.
 

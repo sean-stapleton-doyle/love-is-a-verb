@@ -4,7 +4,7 @@
 #include "Fdn.h"
 #include "Filters.h"
 #include "LineMotion.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "PitchShifter.h"
 #include "Saturation.h"
 

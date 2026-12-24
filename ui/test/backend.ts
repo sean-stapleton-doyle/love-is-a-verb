@@ -15,10 +15,14 @@ function skewFor(min: number, max: number, centre: number): number {
 
 const frequencySkew = skewFor(1000, 20000, 4500)
 
+/** A menu's choices, then spares up to its fixed length, as Source/Parameters.cpp makes them. */
+const withSpares = (choices: string[], places: number) =>
+  [...choices, ...Array.from({ length: places - choices.length }, (_, i) => `Spare ${String(choices.length + i + 1)}`)]
+
 export const parameters: ParameterInfo[] = [
   { id: 'bypass', name: 'Bypass', kind: 'toggle', min: 0, max: 1, skew: 1, interval: 1, def: 0, label: '' },
-  { id: 'mode', name: 'Mode', kind: 'choice', min: 0, max: 8, skew: 1, interval: 1, def: 0, label: '',
-    choices: ['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Spectral', 'Resonator', 'Ambient', 'Expanse'] },
+  { id: 'algorithm', name: 'Algorithm', kind: 'choice', min: 0, max: 31, skew: 1, interval: 1, def: 0, label: '',
+    choices: withSpares(['Plate', 'Moorer', 'FDN', 'Gerzon', 'Tape echo', 'Expanse', 'Ambient', 'Spectral', 'Resonator'], 32) },
   { id: 'predelay', name: 'Predelay', kind: 'slider', min: 0, max: 500, skew: 1, interval: 0.1, def: 0, label: 'ms' },
   { id: 'bandwidth', name: 'Bandwidth', kind: 'slider', min: 1000, max: 20000, skew: frequencySkew, interval: 1, def: 20000, label: 'Hz' },
   { id: 'inputDiffusion', name: 'Input diffusion', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 1, label: '' },

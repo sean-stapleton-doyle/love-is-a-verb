@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Concepts.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "Saturation.h"
 #include "Stages.h"
 #include "Units.h"
@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <numbers>
 
-// The resonator mode (docs/clouds-rings-beads.md, "Resonator mode"): a bank
+// The resonator algorithm (docs/clouds-rings-beads.md, "Resonator algorithm"): a bank
 // of band-pass filters, one a partial, struck by the input. After the modal
 // resonator of Mutable Instruments Rings (Copyright 2015 Emilie Gillet, MIT
 // licence; rings/dsp/resonator.cc). The spacing of the partials and their

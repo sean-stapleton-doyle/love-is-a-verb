@@ -94,22 +94,23 @@ public:
                 expect (false, "decayTime is missing");
             }
 
-            if (const auto* mode = findParameter (info, params::mode); mode != nullptr)
+            if (const auto* algorithm = findParameter (info, params::algorithm); algorithm != nullptr)
             {
-                expectEquals ((*mode)["kind"].toString(), juce::String ("choice"));
-                expectEquals ((*mode)["name"].toString(), juce::String ("Mode"));
-                const auto* choices = (*mode)["choices"].getArray();
-                expect (choices != nullptr && choices->size() == 9, "mode has nine choices");
-                if (choices != nullptr && choices->size() == 9)
+                expectEquals ((*algorithm)["kind"].toString(), juce::String ("choice"));
+                expectEquals ((*algorithm)["name"].toString(), juce::String ("Algorithm"));
+                const auto* choices = (*algorithm)["choices"].getArray();
+                expect (choices != nullptr && choices->size() == params::algorithmPlaces, "algorithm has nine choices and its spares");
+                if (choices != nullptr && choices->size() == params::algorithmPlaces)
                 {
                     expectEquals ((*choices)[4].toString(), juce::String ("Tape echo"));
-                    expectEquals ((*choices)[7].toString(), juce::String ("Ambient"));
-                    expectEquals ((*choices)[8].toString(), juce::String ("Expanse"));
+                    expectEquals ((*choices)[5].toString(), juce::String ("Expanse"));
+                    expectEquals ((*choices)[8].toString(), juce::String ("Resonator"));
+                    expectEquals ((*choices)[9].toString(), juce::String ("Spare 10"));
                 }
             }
             else
             {
-                expect (false, "mode is missing");
+                expect (false, "algorithm is missing");
             }
 
             // docs/grains.md, "Ranges and defaults".
@@ -130,7 +131,7 @@ public:
                 expect (false, "grainOrder is missing");
             }
 
-            // docs/tape-echo.md, "The mode parameter".
+            // docs/tape-echo.md, "The algorithm parameter".
             if (const auto* heads = findParameter (info, params::tapeHeads); heads != nullptr)
             {
                 expectEquals ((*heads)["kind"].toString(), juce::String ("choice"));

@@ -2,7 +2,7 @@
 
 #include "DelayLine.h"
 #include "Fdn.h"
-#include "ModeCrossfade.h"
+#include "AlgorithmCrossfade.h"
 #include "Moorer.h"
 #include "Stages.h"
 
@@ -263,7 +263,7 @@ namespace liv::dsp
         return { units::Seconds { std::exp (logInner) * size }, units::Seconds { late * size } };
     }
 
-    // Shares the Moorer mode's limits: Size, predelay, buffer lengths and
+    // Shares the Moorer algorithm's limits: Size, predelay, buffer lengths and
     // the shortest loop.
     constexpr bool isValid (const GerzonDescription& d)
     {

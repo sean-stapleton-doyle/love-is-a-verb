@@ -40,7 +40,7 @@ Each is made at the device's sample rate, peaks at −6 dBFS, and starts and end
 | Noise burst | white noise under a 2 ms attack and 30 ms exponential decay | 50 ms | the tail's colour and smoothness, like a clap |
 | Drums | kick, snare and hi-hat, one bar at 100 BPM, synthesised | 2.4 s | how the reverb sits behind rhythm |
 | Pluck | Karplus–Strong plucked string, a four-note arpeggio | 2.4 s | pitched material: metallic ringing and modulation |
-| Electric piano | a held C major ninth chord on a tine piano, each note a sine bent by itself, let go over the last 0.6 s | 4 s | sustained harmony: the ambient mode's swell, shimmer and Hold |
+| Electric piano | a held C major ninth chord on a tine piano, each note a sine bent by itself, let go over the last 0.6 s | 4 s | sustained harmony: the ambient algorithm's swell, shimmer and Hold |
 
 ## Files
 

@@ -5,7 +5,7 @@
 // Expanse descriptions: data only (docs/expanse.md). Derived for this plugin,
 // not taken from a source.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     inline constexpr dsp::ExpanseDescription expanseWide {
         // Uneven steps that differ between the sides, so that few echoes meet.

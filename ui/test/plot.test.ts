@@ -22,9 +22,9 @@ function lastPoint(d: string): [number, number] {
 const count = (d: string) => (d.match(/M/g) ?? []).length
 
 describe('plot', () => {
-  test.each(['plate', 'moorer', 'fdn'])('the %s line reaches -60 dB at Predelay + Decay', (mode) => {
+  test.each(['plate', 'moorer', 'fdn'])('the %s line reaches -60 dB at Predelay + Decay', (algorithm) => {
     const v = { ...defaults, predelay: 120, decayTime: 3 }
-    const p = plot(mode, v)
+    const p = plot(algorithm, v)
     expect(p.end).toBeCloseTo(0.12 + 3, 9)
     expect(lastPoint(p.line)[1]).toBeCloseTo(yOf(-60), 1)
   })
@@ -56,7 +56,7 @@ describe('plot', () => {
     expect(plot('gerzon', defaults).dial).toMatch(/A64 64/)
   })
 
-  test('the plate fills under its line and draws no other mode\'s parts', () => {
+  test('the plate fills under its line and draws no other algorithm\'s parts', () => {
     const p = plot('plate', defaults)
     expect(p.fill).toMatch(/Z$/)
     expect([p.cells, p.stems, p.dashed, p.dial]).toEqual(['', '', '', ''])
@@ -131,7 +131,7 @@ describe('the Gerzon floor', () => {
 })
 
 describe('caption', () => {
-  test('each mode\'s line', () => {
+  test('each algorithm\'s line', () => {
     expect(caption('plate', defaults)).toBe('The wobble is the tank’s modulation')
     expect(caption('moorer', defaults)).toBe('19 early taps × Early, then the combs’ tail')
     expect(caption('fdn', { ...defaults, damping: 6000 })).toBe('Highs at 6.0 kHz fade in 1.00 s')
@@ -145,7 +145,7 @@ describe('caption', () => {
   })
 })
 
-describe('the spectral mode', () => {
+describe('the spectral algorithm', () => {
   test('24 bars, fewer when Shift moves some past the top', () => {
     expect(count(plot('spectral', defaults).cells)).toBe(24)
     expect(count(plot('spectral', { ...defaults, shift: 12 }).cells)).toBeLessThan(14)
@@ -163,7 +163,7 @@ describe('the spectral mode', () => {
   })
 })
 
-describe('the ambient mode', () => {
+describe('the ambient algorithm', () => {
   const heights = (d: string) => [...d.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]))
 
   test('the level swells to the top over Bloom, then falls over its own Decay', () => {

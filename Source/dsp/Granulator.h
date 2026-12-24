@@ -172,7 +172,7 @@ namespace liv::dsp
         // (docs/grain-wash.md, "Diffusion"). It moves there over up to 20 ms.
         void setDiffusion (float d) { wantedDiffusion = std::clamp (d, 0.0f, 1.0f); }
 
-        // The share of the cloud the caller sends into the mode while the
+        // The share of the cloud the caller sends into the algorithm while the
         // history is frozen: Feedback, faded with Freeze over 10 ms
         // (docs/grain-wash.md, "Freeze send"). It ignores setMuted.
         float freezeSend() const { return freezeLevel * sendFeedback; }

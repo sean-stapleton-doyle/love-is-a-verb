@@ -2,14 +2,14 @@
 #include "../Source/dsp/DelayLine.h"
 #include "../Source/dsp/Fdn.h"
 #include "../Source/dsp/Gerzon.h"
-#include "../Source/dsp/ModeCrossfade.h"
+#include "../Source/dsp/AlgorithmCrossfade.h"
 #include "../Source/dsp/Loop.h"
 #include "../Source/dsp/Modulators.h"
 #include "../Source/dsp/Stages.h"
-#include "../Source/modes/Fdns.h"
-#include "../Source/modes/Gerzons.h"
-#include "../Source/modes/Moorers.h"
-#include "../Source/modes/Plates.h"
+#include "../Source/algorithms/Fdns.h"
+#include "../Source/algorithms/Gerzons.h"
+#include "../Source/algorithms/Moorers.h"
+#include "../Source/algorithms/Plates.h"
 #include "../Source/dsp/Units.h"
 
 #include <juce_core/juce_core.h>
@@ -337,8 +337,8 @@ public:
     {
         beginTest ("At Dattorro's rate the first output arrives at the published tap times");
         {
-            Plate p (liv::modes::dattorroPlate);
-            p.prepare ({ liv::modes::dattorroRate, 512 });
+            Plate p (liv::algorithms::dattorroPlate);
+            p.prepare ({ liv::algorithms::dattorroRate, 512 });
             p.set (still());
             const auto [l, r] = impulse (p, 2000);
             // Left's earliest tap is loop B delay 1 at 266; right's is loop A delay 1 at 353.
@@ -350,16 +350,16 @@ public:
         for (const auto size : { 0.5, 1.0, 1.5 })
             for (const auto t : { 0.5, 2.0, 10.0 })
             {
-                const auto g = decayGainFor (liv::modes::dattorroPlate, Seconds { t }, size);
-                expectWithinAbsoluteError (estimatedDecayTime (liv::modes::dattorroPlate, g, size).value, t, 1.0e-4 * t);
+                const auto g = decayGainFor (liv::algorithms::dattorroPlate, Seconds { t }, size);
+                expectWithinAbsoluteError (estimatedDecayTime (liv::algorithms::dattorroPlate, g, size).value, t, 1.0e-4 * t);
             }
-        expectEquals (decayGainFor (liv::modes::dattorroPlate, Seconds { 1000.0 }, 1.0), maxDecayGain);
-        expectEquals (decayGainFor (liv::modes::dattorroPlate, Seconds { 0.0 }, 1.0), 0.0f);
+        expectEquals (decayGainFor (liv::algorithms::dattorroPlate, Seconds { 1000.0 }, 1.0), maxDecayGain);
+        expectEquals (decayGainFor (liv::algorithms::dattorroPlate, Seconds { 0.0 }, 1.0), 0.0f);
 
         beginTest ("The tail falls 60 dB in the decay time set, within 20%");
         for (const auto decayTime : { 1.0, 2.0, 5.0 })
         {
-            Plate p (liv::modes::dattorroPlate);
+            Plate p (liv::algorithms::dattorroPlate);
             p.prepare ({ 48000.0, 512 });
             auto s = still();
             s.decayTime = Seconds { decayTime };
@@ -389,7 +389,7 @@ public:
 
         beginTest ("Silent 30 s after an impulse at the default 2 s decay time");
         {
-            Plate p (liv::modes::dattorroPlate);
+            Plate p (liv::algorithms::dattorroPlate);
             p.prepare ({ 48000.0, 512 });
             p.set (PlateSettings {});
             const auto [l, r] = impulse (p, 48000 * 30);
@@ -406,7 +406,7 @@ public:
                 for (const auto size : { 0.5, 1.0, 1.5 })
                     for (const auto depth : { 0.0f, 1.0f })
                     {
-                        Plate p (liv::modes::dattorroPlate);
+                        Plate p (liv::algorithms::dattorroPlate);
                         p.prepare ({ 48000.0, 512 });
                         PlateSettings s;
                         s.decayTime = Seconds { decayTime };
@@ -435,7 +435,7 @@ public:
 
         beginTest ("Settings can change every block without allocating or breaking");
         {
-            Plate p (liv::modes::dattorroPlate);
+            Plate p (liv::algorithms::dattorroPlate);
             p.prepare ({ 48000.0, 512 });
             PlateSettings s;
             float l = 0.0f, r = 0.0f;
@@ -582,12 +582,12 @@ public:
 
     void runTest() override
     {
-        using liv::modes::moorerHall;
+        using liv::algorithms::moorerHall;
 
         beginTest ("The cutoffs are Moorer's poles at 25 kHz, as -ln(g1) 25000 / 2 pi");
         for (std::size_t i = 0; i < moorerCombs; ++i)
         {
-            const auto expected = -std::log (liv::modes::moorerPoles[i]) * liv::modes::moorerPoleRate / (2.0 * std::numbers::pi);
+            const auto expected = -std::log (liv::algorithms::moorerPoles[i]) * liv::algorithms::moorerPoleRate / (2.0 * std::numbers::pi);
             expectWithinAbsoluteError (moorerHall.combs[i].damping.value, expected, 0.1);
         }
 
@@ -700,7 +700,7 @@ public:
 
     void runTest() override
     {
-        using liv::modes::moorerHall;
+        using liv::algorithms::moorerHall;
 
         beginTest ("At Size 1 with damping off, the first late echo arrives at the last tap time");
         for (const auto size : { 1.0, 1.5 })
@@ -837,30 +837,30 @@ public:
     }
 };
 
-class ModeCrossfadeTests : public juce::UnitTest
+class AlgorithmCrossfadeTests : public juce::UnitTest
 {
 public:
-    ModeCrossfadeTests() : UnitTest ("Mode crossfade", "dsp") {}
+    AlgorithmCrossfadeTests() : UnitTest ("Algorithm crossfade", "dsp") {}
 
     void runTest() override
     {
-        constexpr int none = ModeCrossfade::none;
+        constexpr int none = AlgorithmCrossfade::none;
 
-        beginTest ("The same mode changes nothing; a new one is reset, then fades in");
+        beginTest ("The same algorithm changes nothing; a new one is reset, then fades in");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (0);
             expectEquals (x.begin (0), none);
             expect (! x.isFading());
-            expectEquals (x.begin (1), 1, "the mode fading in from silence is the one to reset");
+            expectEquals (x.begin (1), 1, "the algorithm fading in from silence is the one to reset");
             expectEquals (x.active(), 1);
             expectEquals (x.fadingOut(), 0);
         }
 
-        beginTest ("The fade is equal power, and the old mode stops after 50 ms");
+        beginTest ("The fade is equal power, and the old algorithm stops after 50 ms");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (0);
             x.begin (1);
@@ -888,25 +888,25 @@ public:
 
         beginTest ("Switching back mid-fade turns the fade round, without a reset");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (0);
             x.begin (1);
             float a = 0.0f, b = 0.0f;
             for (int n = 0; n < 600; ++n)
-                x.next (a, b);   // a quarter of the way: mode 1 at sin(pi/8)
+                x.next (a, b);   // a quarter of the way: algorithm 1 at sin(pi/8)
 
-            expectEquals (x.begin (0), none, "mode 0 never stopped, so it keeps its tail");
+            expectEquals (x.begin (0), none, "algorithm 0 never stopped, so it keeps its tail");
             expectEquals (x.active(), 0);
             expectEquals (x.fadingOut(), 1);
             float back = 0.0f, out = 0.0f;
             x.next (back, out);
-            expectWithinAbsoluteError (back, std::cos (static_cast<float> (std::numbers::pi) / 8.0f), 1.0e-4f, "mode 0 carries on from its gain");
+            expectWithinAbsoluteError (back, std::cos (static_cast<float> (std::numbers::pi) / 8.0f), 1.0e-4f, "algorithm 0 carries on from its gain");
         }
 
-        beginTest ("A third mode waits for the fade to end");
+        beginTest ("A third algorithm waits for the fade to end");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (0);
             x.begin (1);
@@ -923,13 +923,13 @@ public:
 class FadePartsTests : public juce::UnitTest
 {
 public:
-    FadePartsTests() : UnitTest ("Mode crossfade parts", "dsp") {}
+    FadePartsTests() : UnitTest ("Algorithm crossfade parts", "dsp") {}
 
     void runTest() override
     {
         beginTest ("Across a fade, the linear gains sum to 1 and the equal-power gains keep power");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (1);
             x.begin (2);
@@ -944,9 +944,9 @@ public:
             expectEquals (after.oldLinear, 0.0f);
         }
 
-        beginTest ("The same early reflections in both modes pass through a fade unchanged");
+        beginTest ("The same early reflections in both algorithms pass through a fade unchanged");
         {
-            ModeCrossfade x;
+            AlgorithmCrossfade x;
             x.prepare (48000.0);
             x.jumpTo (1);
             x.begin (2);
@@ -1074,7 +1074,7 @@ public:
 
     static FdnReverb prepared (const FdnSettings& s)
     {
-        FdnReverb f (liv::modes::fdnHall);
+        FdnReverb f (liv::algorithms::fdnHall);
         f.prepare ({ rate, 512 });
         f.set (s);
         f.reset();
@@ -1278,7 +1278,7 @@ public:
         beginTest ("CPU time against the plate (a measure, not a check)");
         {
             auto f = prepared ({});
-            Plate plate (liv::modes::dattorroPlate);
+            Plate plate (liv::algorithms::dattorroPlate);
             plate.prepare ({ rate, 512 });
             juce::Random rng (3);
             std::vector<float> noise (48000 * 10);
@@ -1385,7 +1385,7 @@ public:
 
     static GerzonNetwork prepared (const GerzonSettings& s)
     {
-        GerzonNetwork g (liv::modes::gerzonStereo);
+        GerzonNetwork g (liv::algorithms::gerzonStereo);
         g.prepare ({ rate, 512 });
         g.set (s);
         g.reset();
@@ -1610,7 +1610,7 @@ static FeedbackModificationTests feedbackModificationTests;
 static FdnReverbTests fdnReverbTests;
 static FdnMatrixTests fdnMatrixTests;
 static FadePartsTests fadePartsTests;
-static ModeCrossfadeTests modeCrossfadeTests;
+static AlgorithmCrossfadeTests algorithmCrossfadeTests;
 static MoorerReverbTests moorerReverbTests;
 static MoorerDescriptionTests moorerDescriptionTests;
 static CombTests combTests;

@@ -6,22 +6,22 @@
 #include <cmath>
 #include <numbers>
 
-// Switching between modes (docs/moorer.md, "Switching").
+// Switching between algorithms (docs/moorer.md, "Switching").
 //
-// Every mode's processor is prepared up front; this decides which run and how
-// loud each is. When the wanted mode changes, the new mode fades in and the
+// Every algorithm's processor is prepared up front; this decides which run and how
+// loud each is. When the wanted algorithm changes, the new algorithm fades in and the
 // old one fades out over the fade time, with equal-power gains
-// (sin² + cos² = 1); then the old one stops. A mode that fades in from
+// (sin² + cos² = 1); then the old one stops. An algorithm that fades in from
 // silence must be reset first: begin() says which.
 //
-// The early reflections of the Moorer and FDN modes are the same signal in
+// The early reflections of the Moorer and FDN algorithms are the same signal in
 // both, so across a fade between them they add as one: they fade linearly
 // (the gains sum to 1), and the late tails, which are unrelated, fade with
 // equal power (docs/fdn.md, "Switching").
 
 namespace liv::dsp
 {
-    // One sample of a mode's wet output, in the parts the fade treats apart.
+    // One sample of an algorithm's wet output, in the parts the fade treats apart.
     struct WetParts
     {
         float early = 0.0f;   // the same on both channels
@@ -42,7 +42,7 @@ namespace liv::dsp
         outRight = early + g.active * active.right + g.old * old.right;
     }
 
-    class ModeCrossfade
+    class AlgorithmCrossfade
     {
     public:
         static constexpr int none = -1;
@@ -53,22 +53,22 @@ namespace liv::dsp
             done = fadeSamples;
         }
 
-        // Makes `mode` the only one running, at once: after prepare and bypass.
-        void jumpTo (int mode)
+        // Makes `algorithm` the only one running, at once: after prepare and bypass.
+        void jumpTo (int algorithm)
         {
-            current = mode;
+            current = algorithm;
             previous = none;
             done = fadeSamples;
         }
 
-        // Call once per block, before the samples, with the mode the
-        // parameter asks for. Returns the mode to reset before it runs, or
+        // Call once per block, before the samples, with the algorithm the
+        // parameter asks for. Returns the algorithm to reset before it runs, or
         // `none`.
         //
-        // - The same mode as now: nothing changes.
-        // - The mode that is fading out: the fade turns round from where it
-        //   is. That mode is still running, so it isn't reset.
-        // - Another mode, while a fade runs: it waits for the fade to end,
+        // - The same algorithm as now: nothing changes.
+        // - The algorithm that is fading out: the fade turns round from where it
+        //   is. That algorithm is still running, so it isn't reset.
+        // - Another algorithm, while a fade runs: it waits for the fade to end,
         //   and a later block asks again.
         int begin (int wanted)
         {
@@ -93,12 +93,12 @@ namespace liv::dsp
 
         int active() const { return current; }
 
-        // The mode fading out, or `none`.
+        // The algorithm fading out, or `none`.
         int fadingOut() const { return isFading() ? previous : none; }
         bool isFading() const { return previous != none && done < fadeSamples; }
 
         // One sample's gains, then a step along the fade. Once the fade ends
-        // the old mode's gains are 0 and fadingOut() is `none`.
+        // the old algorithm's gains are 0 and fadingOut() is `none`.
         FadeGains nextGains()
         {
             if (! isFading())

@@ -1,4 +1,4 @@
-# Grains first: a new page, spectral and resonator modes, and the Beads grains
+# Grains first: a new page, spectral and resonator algorithms, and the Beads grains
 
 ## Goal
 
@@ -6,8 +6,8 @@ Lay the page out in the order the sound flows, grains and then reverb, and add f
 
 | Feature | From | Becomes |
 | --- | --- | --- |
-| Spectral cloud | Clouds, `clouds/dsp/pvoc/` | the sixth mode, "Spectral" |
-| Resonator | Rings, `rings/dsp/resonator.cc` | the seventh mode, "Resonator" |
+| Spectral cloud | Clouds, `clouds/dsp/pvoc/` | the sixth algorithm, "Spectral" |
+| Resonator | Rings, `rings/dsp/resonator.cc` | the seventh algorithm, "Resonator" |
 | Grain controls | Beads, `beads/dsp/grain_envelope.h` | Shape, a Width that follows density, and grains locked to the host's tempo |
 | Multitap delay | Beads, `beads/dsp/multitap_delay.h`, `tap.h` | a second grains engine, "Taps" |
 
@@ -25,7 +25,7 @@ The code is written afresh from those designs. Comments name the file, the autho
 - Rings' other two models (sympathetic strings and FM), its internal exciter and its polyphony.
 - Beads' uneven second tap (0.77 of the time), tap tempo, clock input, and slices while frozen.
 - Swing, and tempo sync of anything but grain onsets and tap times.
-- Changing any other mode's sound.
+- Changing any other algorithm's sound.
 
 ## Glossary
 
@@ -35,10 +35,10 @@ New rows for [domain-model.md](domain-model.md):
 | --- | --- | --- | --- |
 | Frame | One windowed stretch of input, transformed at once | samples | window, block |
 | Hop | The distance between two frames, a quarter of a frame | samples | step |
-| Smear | How long a bin's magnitude takes to fall 60 dB (Decay, in the spectral mode) | s | spectral blur |
+| Smear | How long a bin's magnitude takes to fall 60 dB (Decay, in the spectral algorithm) | s | spectral blur |
 | Warp | How far the spectrum is bent, keeping its two ends in place | −1 to 1 | — |
 | Refresh | The share of bins that hear the input in each frame; at 0 the spectrum is held | 0 to 1 | — |
-| Partial | One band-pass filter of the resonator | — | mode; we keep Mode for the reverb's |
+| Partial | One band-pass filter of the resonator | — | mode |
 | Structure | How the partials are spaced: squeezed, harmonic or stretched | 0 to 1 | stiffness, inharmonicity |
 | Engine | What reads the grains' history: Cloud or Taps | — | — |
 | Shape | The grain's envelope, as one number | 0 to 1 | window |
@@ -61,10 +61,10 @@ So Amount, Feedback, Tone, Diffusion, Freeze, On and Order work the same for bot
 
 The panel is 1040 × 756 design pixels, and 896 with the test player. From top to bottom:
 
-1. **Header**, 68 px, on the mode's ground: the title, then on the right Mix (a 50 px knob with its label and value beside it), the output meter (two horizontal bars) and Bypass.
+1. **Header**, 68 px, on the algorithm's ground: the title, then on the right Mix (a 50 px knob with its label and value beside it), the output meter (two horizontal bars) and Bypass.
 2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and Freeze on the right; under them the engine's cards.
 3. **Order strip**, 52 px, off-white: three buttons, "Grains → Reverb" (Pre), "Reverb → Grains" (Post) and "Side by side" (Parallel), and a line that says what it means.
-4. **Reverb**, 316 px, on the mode's ground: the heading, the Mode menu and the mode's one-line description; under them the big knob, the graph with its caption and Predelay (50 px) under it, and the mode's cards.
+4. **Reverb**, 316 px, on the algorithm's ground: the heading, the Algorithm menu and the algorithm's one-line description; under them the big knob, the graph with its caption and Predelay (50 px) under it, and the algorithm's cards.
 
 - **Post swaps the bands**: the reverb moves above the strip and the grains below it. The elements move in the document, so the Tab order follows what is seen. A focused control keeps its focus.
 - The line reads "The reverb hears the grains", "The grains hear the reverb" or "Both hear the input".
@@ -82,14 +82,14 @@ The panel is 1040 × 756 design pixels, and 896 with the test player. From top t
 - Density is greyed while Timing is a note length, and Time while Sync is one, since the tempo then sets them. They keep their values.
 - Shape reads "Square", "Decay", "Bell" or "Reverse" within 0.02 of 0, 1/3, 0.5 and 1, else a percentage.
 
-### New modes
+### New algorithms
 
-| Mode | Big knob | Cards | Ground; colours |
+| Algorithm | Big knob | Cards | Ground; colours |
 | --- | --- | --- | --- |
 | Spectral | Smear | Spectrum (Warp, Shift) · Blur (Phase, Refresh) · Tail (Damping, Width) | `#FFA6DC`; `#B98AFF #FFD84D #3DDC97 #5EA8FF #FF9147` |
 | Resonator | Decay | Tuning (Pitch, Structure) · Tone (Brightness, Position) · Stereo (Width) | `#C6EC6A`; `#5EA8FF #FF6B9A #FFD84D #B98AFF #FF9147` |
 
-| Mode | Graph | Caption |
+| Algorithm | Graph | Caption |
 | --- | --- | --- |
 | Spectral | 24 bars falling from left to right, moved by Warp and Shift | "Every bin fades on its own · 85 ms behind", or "Held: nothing new gets in" at Refresh 0 |
 | Resonator | a stem for each partial below 20 kHz on a log frequency axis, as high as Position and Brightness make it | "64 partials on C3", with the count and note as they are |
@@ -99,7 +99,7 @@ The panel is 1040 × 756 design pixels, and 896 with the test player. From top t
 - `defaultWidth` stays 1040, `defaultHeight` becomes 756, `auditionHeight` stays 140. The resize limits stay at half to three times.
 - 896 px is too tall for a 900 px laptop screen, so the editor opens at the largest scale up to 1 that fits 85 % of the screen's usable height. The page zooms to fit, as it does now.
 
-## Spectral mode
+## Spectral algorithm
 
 A stereo phase vocoder, one a side.
 
@@ -107,7 +107,7 @@ A stereo phase vocoder, one a side.
 - **Latency**: the wet sound comes N samples late, 85 ms at 48 kHz, plus Predelay. It isn't reported to the host: the dry sound isn't late, and a wet delay is a predelay. The caption says it.
 - **FFT**: a radix-2 real transform of our own in `Source/dsp/Fft.h`. `Source/dsp` is plain C++, without JUCE. Tables are made in `prepare`.
 - **Magnitudes**: in each frame, a bin that is refreshed takes M ← max (|X|, g · M), with g = 10^(−3 · hop / (T · sampleRate)). T is Decay, shortened above Damping's frequency f_d to T · f_d / f. A bin that isn't refreshed keeps M.
-- **Refresh**: each bin is refreshed with probability Refresh in each frame, from the seeded `Random`. At 0 every bin is held: that is the mode's freeze, and its tail never ends. Between, the Smear is longer by 1 / Refresh.
+- **Refresh**: each bin is refreshed with probability Refresh in each frame, from the seeded `Random`. At 0 every bin is held: that is the algorithm's freeze, and its tail never ends. Between, the Smear is longer by 1 / Refresh.
 - **Warp and Shift**: output bin k reads its magnitude at input frequency m(k), between bins:
   - Shift: m = k / 2^(shift/12), ±12 semitones.
   - Warp: with u the frequency over half the sample rate, u → u^(2^(warp/2)). At 0 it changes nothing.
@@ -116,7 +116,7 @@ A stereo phase vocoder, one a side.
 - **Width**: 0 is the mean of the two sides, 1 the two sides.
 - Both sides' transforms fall on the same sample, once a hop. The build measures that block; if it is too long, the work is spread over the hop, at the cost of a hop more latency.
 
-## Resonator mode
+## Resonator algorithm
 
 A bank of 64 band-pass filters in parallel, struck by the input.
 
@@ -182,7 +182,7 @@ A multitap delay on the grains' history, in place of the grains.
 
 | Parameter | ID | Range | Default | Shown |
 | --- | --- | --- | --- | --- |
-| Mode | `mode` | adds Spectral and Resonator at the end | Plate | |
+| Algorithm | `algorithm` | adds Spectral and Resonator | Plate | |
 | Engine | `grainEngine` (new) | Cloud, Taps | Cloud | |
 | Shape | `grainShape` (new) | 0 to 1 | 0.5 | name or % |
 | Timing | `grainTiming` | the ten choices above | Random | |
@@ -199,7 +199,7 @@ A multitap delay on the grains' history, in place of the grains.
 | Brightness | `resonatorBrightness` (new) | 0 to 1 | 0.5 | % |
 | Position | `resonatorPosition` (new) | 0 to 1 | 0.3 | % |
 
-`grainEnvelope` goes. That makes 42 − 1 + 14 = 55 parameters. The two new modes also use Predelay, Decay and Width, and Spectral uses Damping.
+`grainEnvelope` goes. That makes 42 − 1 + 14 = 55 parameters. The two new algorithms also use Predelay, Decay and Width, and Spectral uses Damping.
 
 A session saved by an earlier build opens with Shape at its default, and its stored Timing index now names a different choice (0 was Synchronous and is now Random). That is accepted, as nothing is released.
 
@@ -219,15 +219,15 @@ A session saved by an earlier build opens with Shape at its default, and its sto
 | Engine | switching either way, with Feedback up, gives no step above the signal's own |
 | Every new part | no NaN, denormal or growth over its range, at 44.1, 48, 96 and 192 kHz |
 
-`render`: every new parameter is saved and restored; two renders of each new mode and engine are sample-identical; switching between every pair of modes doesn't click; the wet Spectral sound is N samples late and the dry isn't.
+`render`: every new parameter is saved and restored; two renders of each new algorithm and engine are sample-identical; switching between every pair of algorithms doesn't click; the wet Spectral sound is N samples late and the dry isn't.
 
 `bindings`: 55 parameters.
 
-Page: each band's cards for both engines and all seven modes; Post moves the reverb above the grains, in the document as well, and keeps the focus; Mix, the meter and Bypass are in the header; the greyed knobs; each new value format; the graphs and captions of the two modes; the zoom for 1040 × 756 and 1040 × 896.
+Page: each band's cards for both engines and all seven algorithms; Post moves the reverb above the grains, in the document as well, and keeps the focus; Mix, the meter and Bypass are in the header; the greyed knobs; each new value format; the graphs and captions of the two algorithms; the zoom for 1040 × 756 and 1040 × 896.
 
 ## Changes to other docs
 
-- [ui.md](ui.md): the layout, the grain cards, the two modes, the window. The Grains view goes.
+- [ui.md](ui.md): the layout, the grain cards, the two algorithms, the window. The Grains view goes.
 - [domain-model.md](domain-model.md): the glossary rows, the envelopes, the emitter's timing, the engine, the parameter table.
 - [grains.md](grains.md): Envelope, Timing and "Out of scope" (tempo sync); the page section points to ui.md.
 - [grain-wash.md](grain-wash.md): the signal flow points here for the engine.
@@ -236,19 +236,19 @@ Page: each band's cards for both engines and all seven modes; Post moves the rev
 ## Done means
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
-- At 48 kHz in Release, each new mode costs under 5 % of one core, and so do the taps with eight shifted taps. In the spectral mode no block of 64 samples takes more than half its time.
-- The page is looked at in a rendered picture, at full size and at half, for every mode and both engines: no cut-off text, no overlap.
-- In the Standalone app: the page reads grains then reverb, and swaps for Post; the spectral mode blurs and holds a chord; the resonator rings a drum loop at its pitch; Shape goes from clicks to swells; the taps repeat in time, and climb with Pitch at 12.
+- At 48 kHz in Release, each new algorithm costs under 5 % of one core, and so do the taps with eight shifted taps. In the spectral algorithm no block of 64 samples takes more than half its time.
+- The page is looked at in a rendered picture, at full size and at half, for every algorithm and both engines: no cut-off text, no overlap.
+- In the Standalone app: the page reads grains then reverb, and swaps for Post; the spectral algorithm blurs and holds a chord; the resonator rings a drum loop at its pitch; Shape goes from clicks to swells; the taps repeat in time, and climb with Pitch at 12.
 
 ## Built: what changed, and what was measured
 
 Changes from the plan:
 
 - **Level of the resonator**: the gain is worked out from the bank itself, not a table: the power that pink noise leaves in the partials, with each pair's overlap counted, since wide neighbours cancel. It is redone only while a setting moves.
-- **Level of the spectral mode**: random phases keep 3/8 of the power, which Phase's gain makes up. Holding each bin's loudest moment also lifts noise, more the longer the Smear, so half of that rise is taken off.
+- **Level of the spectral algorithm**: random phases keep 3/8 of the power, which Phase's gain makes up. Holding each bin's loudest moment also lifts noise, more the longer the Smear, so half of that rise is taken off.
 - **Shift** leaves a tone 2 to 4 dB quieter than unshifted, because a moved peak is wider or narrower than the window made it. It isn't made up.
 - **Taps**: the feedback gain counts the taps' pans as well as their gains.
-- **Switching modes**: with seven modes the test allows a step of √(a² + b²), the most that an equal-power fade of two sounds can add up to, rather than the larger of the two.
+- **Switching algorithms**: with seven algorithms the test allows a step of √(a² + b²), the most that an equal-power fade of two sounds can add up to, rather than the larger of the two.
 
 Measured at 48 kHz in Release, on an Apple silicon Mac:
 
@@ -261,4 +261,4 @@ Measured at 48 kHz in Release, on an Apple silicon Mac:
 | White noise through Spectral, Smear 0.2 to 30 s, any Phase | −2.6 to +0.5 dB | ±3 dB |
 | Pink noise through the resonator, Decay 0.2 to 30 s | −9.5 to −5.7 dB | −12 to 0 dB |
 
-At 192 kHz a frame takes most of a 64-sample block, and sometimes more than all of it, so blocks that small can drop out in the spectral mode there. Spreading the frame's work over the hop would fix it, at the cost of a hop more latency. At 96 kHz it takes under half.
+At 192 kHz a frame takes most of a 64-sample block, and sometimes more than all of it, so blocks that small can drop out in the spectral algorithm there. Spreading the frame's work over the hop would fix it, at the cost of a hop more latency. At 96 kHz it takes under half.

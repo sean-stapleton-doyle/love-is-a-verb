@@ -1,16 +1,16 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "Parameters.h"
-#include "modes/Ambients.h"
-#include "modes/Expanses.h"
-#include "modes/Fdns.h"
-#include "modes/Gerzons.h"
-#include "modes/Moorers.h"
-#include "modes/Plates.h"
-#include "modes/Granulators.h"
-#include "modes/Resonators.h"
-#include "modes/Spectrals.h"
-#include "modes/TapeEchoes.h"
+#include "algorithms/Ambients.h"
+#include "algorithms/Expanses.h"
+#include "algorithms/Fdns.h"
+#include "algorithms/Gerzons.h"
+#include "algorithms/Moorers.h"
+#include "algorithms/Plates.h"
+#include "algorithms/Granulators.h"
+#include "algorithms/Resonators.h"
+#include "algorithms/Spectrals.h"
+#include "algorithms/TapeEchoes.h"
 
 #include <limits>
 
@@ -22,16 +22,16 @@ namespace
     }
 
     // The choices' stored indices are the liv::dsp enums' values.
-    // The mode indices the processor switches on.
-    static_assert (static_cast<int> (params::Mode::plate) == 0);
-    constexpr int moorerMode = static_cast<int> (params::Mode::moorer);
-    constexpr int fdnMode = static_cast<int> (params::Mode::fdn);
-    constexpr int gerzonMode = static_cast<int> (params::Mode::gerzon);
-    constexpr int tapeEchoMode = static_cast<int> (params::Mode::tapeEcho);
-    constexpr int spectralMode = static_cast<int> (params::Mode::spectral);
-    constexpr int resonatorMode = static_cast<int> (params::Mode::resonator);
-    constexpr int ambientMode = static_cast<int> (params::Mode::ambient);
-    constexpr int expanseMode = static_cast<int> (params::Mode::expanse);
+    // The algorithm indices the processor switches on.
+    static_assert (static_cast<int> (params::Algorithm::plate) == 0);
+    constexpr int moorerAlgorithm = static_cast<int> (params::Algorithm::moorer);
+    constexpr int fdnAlgorithm = static_cast<int> (params::Algorithm::fdn);
+    constexpr int gerzonAlgorithm = static_cast<int> (params::Algorithm::gerzon);
+    constexpr int tapeEchoAlgorithm = static_cast<int> (params::Algorithm::tapeEcho);
+    constexpr int spectralAlgorithm = static_cast<int> (params::Algorithm::spectral);
+    constexpr int resonatorAlgorithm = static_cast<int> (params::Algorithm::resonator);
+    constexpr int ambientAlgorithm = static_cast<int> (params::Algorithm::ambient);
+    constexpr int expanseAlgorithm = static_cast<int> (params::Algorithm::expanse);
     static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
 
     // Each instance's flutter, noise and springs from a seed of its own, so
@@ -45,7 +45,7 @@ namespace
 
     // The FDN has no controls of its own: it takes the plate's smoothed
     // shared settings and modulation, and the Moorer's Early and Width
-    // (docs/fdn.md, "The mode parameter").
+    // (docs/fdn.md, "The algorithm parameter").
     liv::dsp::FdnSettings fdnSettingsFrom (const liv::dsp::PlateSettings& plate, const liv::dsp::MoorerSettings& moorer)
     {
         liv::dsp::FdnSettings s;
@@ -61,7 +61,7 @@ namespace
     }
 
     // Gerzon's network: the shared settings, the Moorer's Width, and its own
-    // Spread and Balance (docs/gerzon.md, "The mode parameter").
+    // Spread and Balance (docs/gerzon.md, "The algorithm parameter").
     liv::dsp::GerzonSettings gerzonSettingsFrom (const liv::dsp::PlateSettings& plate, const liv::dsp::MoorerSettings& moorer,
                                                  float spread, float balance)
     {
@@ -104,7 +104,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
     : AudioProcessor (busesForKind()),
       state (*this, nullptr, "PARAMETERS", params::createLayout()),
       values { valueOf (state, params::bypass),
-               valueOf (state, params::mode),
+               valueOf (state, params::algorithm),
                valueOf (state, params::predelay),
                valueOf (state, params::bandwidth),
                valueOf (state, params::inputDiffusion),
@@ -185,16 +185,16 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::lfo2Amount),
                valueOf (state, params::lfo2Target) },
       tapeSeed (nextTapeSeed()),
-      granulator (liv::modes::granulator),
-      plate (liv::modes::dattorroPlate),
-      moorer (liv::modes::moorerHall),
-      fdn (liv::modes::fdnHall),
-      gerzon (liv::modes::gerzonStereo),
-      tapeEcho (liv::modes::tapeEcho, tapeSeed),
-      spectral (liv::modes::spectralCloud),
-      resonator (liv::modes::resonatorBank),
-      ambient (liv::modes::ambientSpace),
-      expanse (liv::modes::expanseWide),
+      granulator (liv::algorithms::granulator),
+      plate (liv::algorithms::dattorroPlate),
+      moorer (liv::algorithms::moorerHall),
+      fdn (liv::algorithms::fdnHall),
+      gerzon (liv::algorithms::gerzonStereo),
+      tapeEcho (liv::algorithms::tapeEcho, tapeSeed),
+      spectral (liv::algorithms::spectralCloud),
+      resonator (liv::algorithms::resonatorBank),
+      ambient (liv::algorithms::ambientSpace),
+      expanse (liv::algorithms::expanseWide),
       knobs { state.getParameterRange (params::mix), state.getParameterRange (params::damping),
               state.getParameterRange (params::resonatorBrightness), state.getParameterRange (params::treble),
               state.getParameterRange (params::ambientTone), state.getParameterRange (params::expanseTone),
@@ -253,7 +253,7 @@ liv::dsp::TapeEchoSettings PluginProcessor::targetTapeSettings() const
     return s;
 }
 
-// The two modes' own settings, straight from the parameters, and the shared
+// The two algorithms' own settings, straight from the parameters, and the shared
 // ones smoothed: spectral frames overlap, and the resonator's bank moves with
 // a 50 ms time constant of its own.
 liv::dsp::SpectralSettings PluginProcessor::spectralSettings() const
@@ -304,7 +304,7 @@ liv::dsp::AmbientSettings PluginProcessor::ambientSettings() const
     return s;
 }
 
-// As the ambient mode's.
+// As the ambient algorithm's.
 liv::dsp::ExpanseSettings PluginProcessor::expanseSettings() const
 {
     liv::dsp::ExpanseSettings s;
@@ -368,16 +368,16 @@ void PluginProcessor::advanceLfos (double seconds)
         mix.setTargetValue (moved (values.mix.load(), Target::mix, knobs.mix));
     if (changed (Target::tone, Target::shimmer))
     {
-        setMode (modes.active());
-        if (modes.fadingOut() != liv::dsp::ModeCrossfade::none)
-            setMode (modes.fadingOut());
+        setAlgorithm (algorithms.active());
+        if (algorithms.fadingOut() != liv::dsp::AlgorithmCrossfade::none)
+            setAlgorithm (algorithms.fadingOut());
     }
     if (changed (Target::grainPosition, Target::grainPitch))
         setGrains();
 }
 
-// Hands a mode its settings: the smoothed ones, with the LFOs' pushes.
-void PluginProcessor::setMode (int mode)
+// Hands an algorithm its settings: the smoothed ones, with the LFOs' pushes.
+void PluginProcessor::setAlgorithm (int algorithm)
 {
     auto shared = smoothed;
     shared.damping.value = moved (static_cast<float> (shared.damping.value), Target::tone, knobs.damping);
@@ -385,25 +385,25 @@ void PluginProcessor::setMode (int mode)
     stereo.damping = shared.damping;
     stereo.width = moved (stereo.width, Target::width, knobs.width);
 
-    if (mode == moorerMode)
+    if (algorithm == moorerAlgorithm)
         moorer.set (stereo);
-    else if (mode == fdnMode)
+    else if (algorithm == fdnAlgorithm)
         fdn.set (fdnSettingsFrom (shared, stereo));
-    else if (mode == gerzonMode)
+    else if (algorithm == gerzonAlgorithm)
         gerzon.set (gerzonSettingsFrom (shared, stereo, smoothedSpread, smoothedBalance));
-    else if (mode == tapeEchoMode)
+    else if (algorithm == tapeEchoAlgorithm)
     {
         auto tape = smoothedTape;
         tape.trebleDb = moved (static_cast<float> (tape.trebleDb), Target::tone, knobs.treble);
         tapeEcho.set (tape);
     }
-    else if (mode == spectralMode)
+    else if (algorithm == spectralAlgorithm)
         spectral.set (spectralSettings());
-    else if (mode == resonatorMode)
+    else if (algorithm == resonatorAlgorithm)
         resonator.set (resonatorSettings());
-    else if (mode == ambientMode)
+    else if (algorithm == ambientAlgorithm)
         ambient.set (ambientSettings());
-    else if (mode == expanseMode)
+    else if (algorithm == expanseAlgorithm)
         expanse.set (expanseSettings());
     else
         plate.set (shared);
@@ -417,52 +417,54 @@ void PluginProcessor::setGrains()
     granulator.setTaps (taps);
 }
 
-int PluginProcessor::wantedMode() const
+int PluginProcessor::wantedAlgorithm() const
 {
-    return static_cast<int> (choiceOf (values.mode, params::Mode::expanse));
+    // A spare place is the plate.
+    const auto index = juce::roundToInt (values.algorithm.load());
+    return index >= 0 && index < params::algorithmCount ? index : static_cast<int> (params::Algorithm::plate);
 }
 
-void PluginProcessor::resetMode (int mode)
+void PluginProcessor::resetAlgorithm (int algorithm)
 {
-    if (mode == moorerMode)
+    if (algorithm == moorerAlgorithm)
         moorer.reset();
-    else if (mode == fdnMode)
+    else if (algorithm == fdnAlgorithm)
         fdn.reset();
-    else if (mode == gerzonMode)
+    else if (algorithm == gerzonAlgorithm)
         gerzon.reset();
-    else if (mode == tapeEchoMode)
+    else if (algorithm == tapeEchoAlgorithm)
         tapeEcho.reset();
-    else if (mode == spectralMode)
+    else if (algorithm == spectralAlgorithm)
         spectral.reset();
-    else if (mode == resonatorMode)
+    else if (algorithm == resonatorAlgorithm)
         resonator.reset();
-    else if (mode == ambientMode)
+    else if (algorithm == ambientAlgorithm)
         ambient.reset();
-    else if (mode == expanseMode)
+    else if (algorithm == expanseAlgorithm)
         expanse.reset();
     else
         plate.reset();
 }
 
-liv::dsp::WetParts PluginProcessor::processMode (int mode, float left, float right)
+liv::dsp::WetParts PluginProcessor::processAlgorithm (int algorithm, float left, float right)
 {
-    if (mode == gerzonMode)
+    if (algorithm == gerzonAlgorithm)
         return gerzon.processParts (left, right);
-    if (mode == spectralMode)
+    if (algorithm == spectralAlgorithm)
         return spectral.processParts (left, right);
-    if (mode == ambientMode)
+    if (algorithm == ambientAlgorithm)
         return ambient.processParts (left, right);
-    if (mode == expanseMode)
+    if (algorithm == expanseAlgorithm)
         return expanse.processParts (left, right);
 
     const auto mono = 0.5f * (left + right);
-    if (mode == tapeEchoMode)
+    if (algorithm == tapeEchoAlgorithm)
         return tapeEcho.processParts (mono);
-    if (mode == resonatorMode)
+    if (algorithm == resonatorAlgorithm)
         return resonator.processParts (mono);
-    if (mode == moorerMode)
+    if (algorithm == moorerAlgorithm)
         return moorer.processParts (mono);
-    if (mode == fdnMode)
+    if (algorithm == fdnAlgorithm)
         return fdn.processParts (mono);
 
     // The plate has no early reflections apart from its tail.
@@ -580,8 +582,8 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     expanse.set (expanseSettings());
     expanse.prepare ({ sampleRate, samplesPerBlock });
 
-    modes.prepare (sampleRate);
-    modes.jumpTo (wantedMode());
+    algorithms.prepare (sampleRate);
+    algorithms.jumpTo (wantedAlgorithm());
 
     // One block's step towards a 50 ms time constant.
     blockSmoothing = static_cast<float> (1.0 - std::exp (-static_cast<double> (samplesPerBlock) / (0.05 * sampleRate)));
@@ -608,47 +610,47 @@ bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 double PluginProcessor::getTailLengthSeconds() const
 {
-    // The active mode's. The plate's is the time it can really give, as its
+    // The active algorithm's. The plate's is the time it can really give, as its
     // gain is clamped; the Moorer's and the FDN's tails start after their
     // early reflections.
     const auto size = static_cast<double> (values.size.load());
     const auto wanted = liv::units::Seconds { values.decayTime.load() };
-    const auto mode = wantedMode();
+    const auto algorithm = wantedAlgorithm();
     // Gerzon's late tail can't fall below its Balance's floor.
-    auto decayTime = mode == moorerMode ? wanted + liv::modes::moorerHall.early.back().time * size
-                         : mode == fdnMode    ? wanted + liv::modes::fdnHall.early.back().time * size
-                         : mode == gerzonMode ? liv::dsp::gerzonDecayFor (liv::modes::gerzonStereo.decay, wanted, values.balance.load(), size).late
-                         : mode == tapeEchoMode ? liv::dsp::tapeEchoTail (liv::modes::tapeEcho, targetTapeSettings())
-                                              : liv::dsp::estimatedDecayTime (liv::modes::dattorroPlate,
-                                                                              liv::dsp::decayGainFor (liv::modes::dattorroPlate, wanted, size), size);
+    auto decayTime = algorithm == moorerAlgorithm ? wanted + liv::algorithms::moorerHall.early.back().time * size
+                         : algorithm == fdnAlgorithm    ? wanted + liv::algorithms::fdnHall.early.back().time * size
+                         : algorithm == gerzonAlgorithm ? liv::dsp::gerzonDecayFor (liv::algorithms::gerzonStereo.decay, wanted, values.balance.load(), size).late
+                         : algorithm == tapeEchoAlgorithm ? liv::dsp::tapeEchoTail (liv::algorithms::tapeEcho, targetTapeSettings())
+                                              : liv::dsp::estimatedDecayTime (liv::algorithms::dattorroPlate,
+                                                                              liv::dsp::decayGainFor (liv::algorithms::dattorroPlate, wanted, size), size);
 
-    // The spectral mode falls more slowly the fewer bins it refreshes, holds
+    // The spectral algorithm falls more slowly the fewer bins it refreshes, holds
     // for ever at none, and starts a frame late. The resonator's fundamental
     // falls in Decay.
-    if (mode == spectralMode)
+    if (algorithm == spectralAlgorithm)
     {
         const auto refresh = static_cast<double> (values.spectralRefresh.load());
         const auto rate = getSampleRate() > 0.0 ? getSampleRate() : 48000.0;
-        decayTime = refresh > 0.0 ? liv::units::Seconds { wanted.value / refresh + static_cast<double> (liv::dsp::spectralFrame (liv::modes::spectralCloud, rate)) / rate }
+        decayTime = refresh > 0.0 ? liv::units::Seconds { wanted.value / refresh + static_cast<double> (liv::dsp::spectralFrame (liv::algorithms::spectralCloud, rate)) / rate }
                                   : liv::units::Seconds { std::numeric_limits<double>::infinity() };
     }
-    else if (mode == resonatorMode)
+    else if (algorithm == resonatorAlgorithm)
     {
         decayTime = wanted;
     }
-    else if (mode == ambientMode)   // it swells, then falls; or it is held
+    else if (algorithm == ambientAlgorithm)   // it swells, then falls; or it is held
     {
         decayTime = { values.ambientHold.load() >= 0.5f ? std::numeric_limits<double>::infinity()
                                                         : static_cast<double> (values.ambientBloom.load() + values.ambientDecay.load()) };
     }
-    else if (mode == expanseMode)
+    else if (algorithm == expanseAlgorithm)
     {
         decayTime = { static_cast<double> (values.expanseDecay.load()) };
     }
 
-    const auto modeTail = decayTime.value + values.predelay.load() / 1000.0;
+    const auto algorithmTail = decayTime.value + values.predelay.load() / 1000.0;
     if (grainShare() <= 0.0f)
-        return modeTail;
+        return algorithmTail;
 
     // The grains' own tail (docs/grains.md, "Tail length"): a grain can start
     // as far back as the reach and last its duration; with feedback, each
@@ -658,15 +660,15 @@ double PluginProcessor::getTailLengthSeconds() const
     const auto reach = choiceOf (values.grainEngine, liv::dsp::Engine::taps) == liv::dsp::Engine::taps
         ? values.tapCount.load() * tapSeconds()
         : (values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()) / 1000.0;
-    const auto perPass = static_cast<double> (liv::modes::granulator.largestFeedbackGain * values.grainFeedback.load());
+    const auto perPass = static_cast<double> (liv::algorithms::granulator.largestFeedbackGain * values.grainFeedback.load());
     const auto grainTail = values.grainFreeze.load() >= 0.5f || perPass >= 1.0 ? std::numeric_limits<double>::infinity()
                          : perPass > 1.0e-3 ? std::min (60.0, reach * std::max (1.0, 3.0 / -std::log10 (perPass)))
                                             : static_cast<double> (reach);
 
     // Pre and Post: one after the other; Parallel: side by side.
     return choiceOf (values.grainOrder, params::GrainOrder::parallel) == params::GrainOrder::parallel
-        ? std::max (modeTail, grainTail)
-        : modeTail + grainTail;
+        ? std::max (algorithmTail, grainTail)
+        : algorithmTail + grainTail;
 }
 
 void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -701,7 +703,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             expanse.reset();
         }
         wasBypassed = true;
-        modes.jumpTo (wantedMode());
+        algorithms.jumpTo (wantedAlgorithm());
         mix.setCurrentAndTargetValue (values.mix.load());
         grainAmount.setCurrentAndTargetValue (grainShare());
         grainOrder = choiceOf (values.grainOrder, params::GrainOrder::parallel);
@@ -751,12 +753,12 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         smoothedTape.wowFlutter = toward (smoothedTape.wowFlutter, tapeTarget.wowFlutter);
 
         readLfos();
-        for (int mode = static_cast<int> (params::Mode::plate); mode <= expanseMode; ++mode)
-            setMode (mode);
+        for (int algorithm = static_cast<int> (params::Algorithm::plate); algorithm <= expanseAlgorithm; ++algorithm)
+            setAlgorithm (algorithm);
 
-        // A mode that fades in starts from silence.
-        if (const auto fadingIn = modes.begin (wantedMode()); fadingIn != liv::dsp::ModeCrossfade::none)
-            resetMode (fadingIn);
+        // An algorithm that fades in starts from silence.
+        if (const auto fadingIn = algorithms.begin (wantedAlgorithm()); fadingIn != liv::dsp::AlgorithmCrossfade::none)
+            resetAlgorithm (fadingIn);
 
         mix.setTargetValue (moved (values.mix.load(), Target::mix, knobs.mix));
         grainAmount.setTargetValue (grainShare());
@@ -806,7 +808,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
             // The granulator runs once a sample, where Order puts it
             // (docs/grains.md, "Signal flow"). Pre: in stereo, before the
-            // modes; the mono modes take the average of its outputs
+            // algorithms; the mono algorithms take the average of its outputs
             // (docs/gerzon.md, "Stereo input").
             float inLeft = left[i], inRight = right[i];
             if (grainOrder != params::GrainOrder::post)
@@ -817,7 +819,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 inRight = (1.0f - share) * inRight + share * cloudRight;
             }
 
-            // Frozen, Feedback sends the cloud into the mode as well
+            // Frozen, Feedback sends the cloud into the algorithm as well
             // (docs/grain-wash.md, "Freeze send"); in Post, the last
             // sample's cloud.
             if (const auto send = granulator.freezeSend(); send > 0.0f)
@@ -826,15 +828,15 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 inRight += send * cloudRight;
             }
 
-            const auto fadingOut = modes.fadingOut();
-            const auto active = processMode (modes.active(), inLeft, inRight);
+            const auto fadingOut = algorithms.fadingOut();
+            const auto active = processAlgorithm (algorithms.active(), inLeft, inRight);
 
             // Both run, both fed the input, until the fade ends.
-            const auto old = fadingOut != liv::dsp::ModeCrossfade::none ? processMode (fadingOut, inLeft, inRight) : liv::dsp::WetParts {};
+            const auto old = fadingOut != liv::dsp::AlgorithmCrossfade::none ? processAlgorithm (fadingOut, inLeft, inRight) : liv::dsp::WetParts {};
             float wetLeft = 0.0f, wetRight = 0.0f;
-            liv::dsp::mixFade (active, old, modes.nextGains(), wetLeft, wetRight);
+            liv::dsp::mixFade (active, old, algorithms.nextGains(), wetLeft, wetRight);
 
-            // Post: the grains read the modes' output. Post and Parallel
+            // Post: the grains read the algorithms' output. Post and Parallel
             // blend the cloud into the wet by the share.
             if (grainOrder == params::GrainOrder::post)
                 granulator.processCloud (wetLeft, wetRight, share > 0.0f, cloudLeft, cloudRight);

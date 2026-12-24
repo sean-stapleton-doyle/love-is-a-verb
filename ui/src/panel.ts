@@ -1,5 +1,5 @@
 // The panel's own behaviour (docs/ui.md): zooming it to fit the window, the
-// two bands in the order the sound flows, and what follows a change of mode.
+// two bands in the order the sound flows, and what follows a change of algorithm.
 
 import { getComboBoxState, getToggleState } from './juce/index.js'
 
@@ -21,8 +21,8 @@ export function milliseconds(value: number): string {
 export const flows = ['The reverb hears the grains', 'The grains hear the reverb', 'Both hear the input'] as const
 
 export interface Panel {
-  /** Call when the mode changes: names the Decay knob for the mode (the tape echo hides it). */
-  modeChanged(): void
+  /** Call when the algorithm changes: names the Decay knob for the algorithm (the tape echo hides it). */
+  algorithmChanged(): void
   /** Zooms the panel to the window; call after anything that changes its height. */
   fit(): void
 }
@@ -101,8 +101,8 @@ export function bindPanel(root: Document): Panel {
   fit()
 
   return {
-    modeChanged() {
-      // The Decay knob is named as its label shows it for this mode.
+    algorithmChanged() {
+      // The Decay knob is named as its label shows it for this algorithm.
       const name = [...heroControl.querySelectorAll<HTMLElement>('.hero-name')].find((element) => !element.hidden)
       hero.setAttribute('aria-label', name?.textContent ?? 'Decay')
     },

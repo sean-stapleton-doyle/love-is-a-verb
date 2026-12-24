@@ -841,13 +841,13 @@ public:
             expect (same);
         }
 
-        beginTest ("Two renders in the tape echo mode are sample-identical too");
+        beginTest ("Two renders in the tape echo algorithm are sample-identical too");
         {
             // Its flutter and springs are random, from a seed the render's
             // copy takes from this instance (docs/tape-echo.md).
-            auto* mode = s.processor->getState().getParameter (params::mode);
-            const auto before = mode->getValue();
-            mode->setValueNotifyingHost (mode->convertTo0to1 (static_cast<float> (params::Mode::tapeEcho)));
+            auto* algorithm = s.processor->getState().getParameter (params::algorithm);
+            const auto before = algorithm->getValue();
+            algorithm->setValueNotifyingHost (algorithm->convertTo0to1 (static_cast<float> (params::Algorithm::tapeEcho)));
 
             std::array<juce::AudioBuffer<float>, 2> renders;
             for (auto& r : renders)
@@ -865,7 +865,7 @@ public:
                     same = juce::exactlyEqual (renders[0].getSample (c, i), renders[1].getSample (c, i));
             expect (same);
             expect (renders[0].getMagnitude (0, 0, renders[0].getNumSamples()) > 0.01f, "not silent");
-            mode->setValueNotifyingHost (before);
+            algorithm->setValueNotifyingHost (before);
         }
 
         beginTest ("Two renders with the grains on, feedback, reverse, Tone and Diffusion are sample-identical");

@@ -15,7 +15,7 @@
 namespace params
 {
     inline constexpr auto bypass = "bypass";                    // bool
-    inline constexpr auto mode = "mode";                        // choice: Mode
+    inline constexpr auto algorithm = "algorithm";                        // choice: Algorithm
     inline constexpr auto predelay = "predelay";                // ms
     inline constexpr auto bandwidth = "bandwidth";              // Hz, input lowpass
     inline constexpr auto inputDiffusion = "inputDiffusion";    // 0..1
@@ -26,11 +26,11 @@ namespace params
     inline constexpr auto size = "size";                        // scales the tank's times
     inline constexpr auto mix = "mix";                          // 0 dry .. 1 wet
 
-    // The Moorer and FDN modes (docs/moorer.md, docs/fdn.md).
+    // The Moorer and FDN algorithms (docs/moorer.md, docs/fdn.md).
     inline constexpr auto early = "early";                      // 0..1, early reflections' gain
     inline constexpr auto width = "width";                      // 0 mono .. 1 each channel its own bank or taps
 
-    // The spectral and resonator modes (docs/clouds-rings-beads.md).
+    // The spectral and resonator algorithms (docs/clouds-rings-beads.md).
     inline constexpr auto spectralWarp = "spectralWarp";                  // -1..1, bends the frequencies
     inline constexpr auto spectralShift = "spectralShift";                // semitones
     inline constexpr auto spectralPhase = "spectralPhase";                // 0..1, how random
@@ -40,7 +40,7 @@ namespace params
     inline constexpr auto resonatorBrightness = "resonatorBrightness";    // 0..1
     inline constexpr auto resonatorPosition = "resonatorPosition";        // 0..1
 
-    // The ambient mode (docs/ambient.md). Its Decay and Tone are its own, so
+    // The ambient algorithm (docs/ambient.md). Its Decay and Tone are its own, so
     // that it sounds like itself as soon as it is chosen.
     inline constexpr auto ambientDecay = "ambientDecay";                  // s
     inline constexpr auto ambientBloom = "ambientBloom";                  // s, 0 at once
@@ -53,7 +53,7 @@ namespace params
     inline constexpr auto ambientHold = "ambientHold";                    // on/off
     inline constexpr auto ambientPlayOver = "ambientPlayOver";            // on/off: a hold leaves half the tank live (docs/expanse.md)
 
-    // The Expanse mode (docs/expanse.md), with a Decay and Tone of its own too.
+    // The Expanse algorithm (docs/expanse.md), with a Decay and Tone of its own too.
     inline constexpr auto expanseDecay = "expanseDecay";                  // s
     inline constexpr auto expanseDelay = "expanseDelay";                  // s, the longest line
     inline constexpr auto expanseWarp = "expanseWarp";                    // 0 equal lines .. 1
@@ -73,11 +73,11 @@ namespace params
     inline constexpr auto lfo2Amount = "lfo2Amount";
     inline constexpr auto lfo2Target = "lfo2Target";
 
-    // The Gerzon mode (docs/gerzon.md).
+    // The Gerzon algorithm (docs/gerzon.md).
     inline constexpr auto spread = "spread";                    // 0..1: the short unit's angle, 0° to 45°
     inline constexpr auto balance = "balance";                  // 0 Gerzon's 36% reverb .. 1 all reverb
 
-    // The tape echo mode (docs/tape-echo.md).
+    // The tape echo algorithm (docs/tape-echo.md).
     inline constexpr auto tapeHeads = "tapeHeads";              // choice: Heads
     inline constexpr auto repeatRate = "repeatRate";            // 0 slowest tape .. 1 fastest
     inline constexpr auto intensity = "intensity";              // 0..1, feedback; the loop sustains above 2/3
@@ -117,8 +117,11 @@ namespace params
 
     // The order of the choices; the stored value is the index. These match
     // the liv::dsp enums of the same names, which PluginProcessor checks.
-    // Modes are appended; an index never changes once released.
-    enum class Mode { plate, moorer, fdn, gerzon, tapeEcho, spectral, resonator, ambient, expanse };
+    // An algorithm added later takes the first spare place, so no index moves
+    // and the list keeps its length: hosts record a choice as a share of it
+    // (docs/algorithms-and-styles.md, "Room to grow").
+    enum class Algorithm { plate, moorer, fdn, gerzon, tapeEcho, expanse, ambient, spectral, resonator };
+    inline constexpr int algorithmCount = 9, algorithmPlaces = 32;
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
     enum class Interval { octaveUp, fifthUp, octaveAndFifth, octaveDown };

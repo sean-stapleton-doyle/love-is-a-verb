@@ -5,7 +5,7 @@
 // Plate descriptions: data only (docs/domain-model.md, "Descriptions and
 // processors"). Each is checked at compile time.
 
-namespace liv::modes
+namespace liv::algorithms
 {
     using dsp::PlateLoop;
     using dsp::PlateStage;

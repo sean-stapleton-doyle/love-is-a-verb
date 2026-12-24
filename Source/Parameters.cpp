@@ -38,6 +38,15 @@ namespace params
         }
     }
 
+    // A menu's choices, then spare places up to its fixed length
+    // (docs/algorithms-and-styles.md, "Room to grow").
+    static juce::StringArray withSpares (juce::StringArray choices, int places)
+    {
+        while (choices.size() < places)
+            choices.add ("Spare " + juce::String (choices.size() + 1));
+        return choices;
+    }
+
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -45,8 +54,8 @@ namespace params
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { bypass, version }, "Bypass", false));
         layout.add (std::make_unique<juce::AudioParameterChoice> (
-            juce::ParameterID { mode, version }, "Mode",
-            juce::StringArray { "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Spectral", "Resonator", "Ambient", "Expanse" }, static_cast<int> (Mode::plate)));
+            juce::ParameterID { algorithm, version }, "Algorithm",
+            withSpares ({ "Plate", "Moorer", "FDN", "Gerzon", "Tape echo", "Expanse", "Ambient", "Spectral", "Resonator" }, algorithmPlaces), static_cast<int> (Algorithm::plate)));
 
         layout.add (makeFloat (predelay, "Predelay", ranges::predelayMs, linear (ranges::predelayMs, 0.1f), "ms", 1));
         layout.add (makeFloat (bandwidth, "Bandwidth", ranges::bandwidthHz, frequency (ranges::bandwidthHz), "Hz", 0));
@@ -99,7 +108,7 @@ namespace params
         layout.add (makeFloat (tapCount, "Taps", ranges::tapCount, linear (ranges::tapCount, 1.0f), "", 0));
         layout.add (makeFloat (tapFilter, "Tap filter", ranges::tapFilter, linear (ranges::tapFilter, 0.001f), "", 3));
 
-        // The spectral and resonator modes (docs/clouds-rings-beads.md).
+        // The spectral and resonator algorithms (docs/clouds-rings-beads.md).
         layout.add (makeFloat (spectralWarp, "Spectral warp", ranges::spectralWarp, linear (ranges::spectralWarp, 0.001f), "", 3));
         layout.add (makeFloat (spectralShift, "Spectral shift", ranges::spectralShift, linear (ranges::spectralShift, 0.01f), "st", 2));
         layout.add (makeFloat (spectralPhase, "Spectral phase", ranges::spectralPhase, linear (ranges::spectralPhase, 0.001f), "", 3));
@@ -109,7 +118,7 @@ namespace params
         layout.add (makeFloat (resonatorBrightness, "Resonator brightness", ranges::resonatorBrightness, linear (ranges::resonatorBrightness, 0.001f), "", 3));
         layout.add (makeFloat (resonatorPosition, "Resonator position", ranges::resonatorPosition, linear (ranges::resonatorPosition, 0.001f), "", 3));
 
-        // The ambient mode (docs/ambient.md).
+        // The ambient algorithm (docs/ambient.md).
         layout.add (makeFloat (ambientDecay, "Ambient decay", ranges::ambientDecayS, skewed (ranges::ambientDecayS, 0.1f, 10.0f), "s", 1));
         layout.add (makeFloat (ambientBloom, "Ambient bloom", ranges::ambientBloomS, skewed (ranges::ambientBloomS, 0.01f, 1.0f), "s", 2));
         layout.add (makeFloat (ambientShimmer, "Ambient shimmer", ranges::ambientShimmer, linear (ranges::ambientShimmer, 0.001f), "", 3));
@@ -125,7 +134,7 @@ namespace params
         layout.add (std::make_unique<juce::AudioParameterBool> (
             juce::ParameterID { ambientPlayOver, version }, "Ambient play over", true));
 
-        // The Expanse mode (docs/expanse.md).
+        // The Expanse algorithm (docs/expanse.md).
         layout.add (makeFloat (expanseDecay, "Expanse decay", ranges::expanseDecayS, skewed (ranges::expanseDecayS, 0.1f, 15.0f), "s", 1));
         layout.add (makeFloat (expanseDelay, "Expanse delay", ranges::expanseDelayS, skewed (ranges::expanseDelayS, 0.001f, 0.5f), "s", 3));
         layout.add (makeFloat (expanseWarp, "Expanse warp", ranges::expanseWarp, linear (ranges::expanseWarp, 0.001f), "", 3));
@@ -151,7 +160,7 @@ namespace params
             juce::ParameterID { lfo2Target, version }, "LFO 2 target",
             juce::StringArray { "Off", "Mix", "Tone", "Low cut", "Width", "Echo density", "Shimmer", "Grain position", "Grain density", "Grain pitch" }, 0));
 
-        // The tape echo (docs/tape-echo.md, "The mode parameter").
+        // The tape echo (docs/tape-echo.md, "The algorithm parameter").
         layout.add (std::make_unique<juce::AudioParameterChoice> (
             juce::ParameterID { tapeHeads, version }, "Heads",
             juce::StringArray { "1", "2", "3", "1+2", "2+3", "1+3", "1+2+3" }, static_cast<int> (Heads::one)));

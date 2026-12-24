@@ -19,7 +19,7 @@ Long, sustained sounds should keep changing without a hand on a knob. Two additi
 - An LFO on Expanse's Delay or Warp. Each change of those crossfades for 100 ms, so an LFO would step instead of glide. Depth moves the delay times smoothly.
 - An LFO on Decay, on a switch or on a menu.
 - More than one target for each LFO, one LFO moving another, and envelopes or level followers.
-- Rate and Depth in the other modes. Plate and the FDN have them already.
+- Rate and Depth in the other algorithms. Plate and the FDN have them already.
 - New characters for Expanse, such as a slow attack or double echoes.
 
 ## Glossary
@@ -43,7 +43,7 @@ flowchart LR
   lfos["LFO 1 and LFO 2"] --> targets["Targets<br/>the knob's value plus the LFO's push"]
   params["Parameters<br/>the knobs"] --> targets
   targets --> grains["Grains<br/>Position, Pitch, Density"]
-  targets --> modes["The active mode<br/>Tone, Low cut, Width, Density, Shimmer"]
+  targets --> algorithms["The active algorithm<br/>Tone, Low cut, Width, Density, Shimmer"]
   targets --> mix["Mix"]
   lfos -->|30 times a second| page["Motion band<br/>and the moving mark on the knob"]
   motion["Rate and Depth"] --> lines["Ambient's and Expanse's delay lines"]
@@ -96,7 +96,7 @@ The LFO moves its target around where the knob is set. At ±100 % it swings by h
 
 ### Target
 
-The list is the same in every mode. A target means the control that does that job in the mode you're in:
+The list is the same in every algorithm. A target means the control that does that job in the algorithm you're in:
 
 | Target | Moves |
 | --- | --- |
@@ -104,14 +104,14 @@ The list is the same in every mode. A target means the control that does that jo
 | Mix | Mix |
 | Tone | Tone in Ambient and Expanse; Damping, or Half decay, in Plate, Moorer, FDN, Gerzon and Spectral; Brightness in Resonator; Treble in Tape echo |
 | Low cut | Low cut in Ambient and Expanse |
-| Width | Width, in the modes that have it |
+| Width | Width, in the algorithms that have it |
 | Echo density | Density in Expanse |
 | Shimmer | Shimmer's Amount in Ambient |
 | Grain position | the grains' Position, in the Cloud engine |
 | Grain density | the grains' Density, in the Cloud engine |
 | Grain pitch | the grains' Pitch, in both engines |
 
-- Where the mode or the engine doesn't have the control, the LFO does nothing, and the page says so.
+- Where the algorithm or the engine doesn't have the control, the LFO does nothing, and the page says so.
 - **Two LFOs on one target** add up, and the sum stops at the ends of the range.
 - **A new Target or Shape** fades the LFO out over 20 ms, changes, and fades it back in, as Order does.
 - Each grain takes the position and pitch of the moment it starts, and keeps them. A cloud therefore spreads across the swing instead of sliding with it.
@@ -119,8 +119,8 @@ The list is the same in every mode. A target means the control that does that jo
 ### Timing
 
 - The LFOs move the settings every 64 samples, counted across the host's blocks. The sound doesn't depend on the block size.
-- They run freely and start from 0 when playback is prepared. Changing the mode doesn't restart them. Bypass pauses them.
-- While two modes crossfade, both follow the LFOs.
+- They run freely and start from 0 when playback is prepared. Changing the algorithm doesn't restart them. Bypass pauses them.
+- While two algorithms crossfade, both follow the LFOs.
 - They don't write to the parameters. The knob stays where you put it, the host records no automation, and automating the knob moves the centre of the swing.
 - With both targets Off the present code path runs, and the output is the same as without LFOs.
 
@@ -146,7 +146,7 @@ The plugin isn't released, so the two IDs can go. A project saved before this op
 - **Ambient and Expanse**: the Space card becomes **Motion** (Rate, Depth), as in Plate and the FDN. Width joins the Tail card in Ambient (Tone, Low cut, Width) and the Spread card in Expanse (Density, Width).
 - **Motion band**: a new band under the other two, 96 px high, with LFO 1 on the left and LFO 2 on the right. Each has its Target menu, Shape menu, Rate and Amount, and a small mark that shows where it is in its swing.
 - **On the target's knob**, a mark on the ring moves with the LFO. The knob itself doesn't turn.
-- Where a target does nothing, the LFO's half of the band greys and says why: "Not in this mode", "Not in Taps", "Grains are off", "Set by Timing" or "Held". Controls that do nothing are now grey over the whole page: [ui.md](ui.md), "Greyed controls".
+- Where a target does nothing, the LFO's half of the band greys and says why: "Not in this reverb", "Not in Taps", "Grains are off", "Set by Timing" or "Held". Controls that do nothing are now grey over the whole page: [ui.md](ui.md), "Greyed controls".
 - The panel grows from 756 to 852 px, and from 896 to 992 px with the test player. It still opens at the largest size that fits the screen, so on a laptop everything is a little smaller.
 - The positions reach the page with the output meter's event, 30 times a second.
 
@@ -160,7 +160,7 @@ Each stage leaves a plugin that builds, passes every check and could be merged a
 | --- | --- | --- | --- |
 | 1. Rate and Depth | The four new parameters in place of Drift, in both reverbs and on their cards | the defaults match the old Drift within −100 dB; the pitch limit holds | hear and **merge** it |
 | 2. The LFO | `Source/dsp/Lfo.h`: three shapes, on its own, with its tests | rate, range, smoothness and repeatability pass | nothing to hear yet |
-| 3. Targets | Eight parameters, the target table, and the 64-sample updates in the processor | every target moves its control in every mode; Off changes nothing; no clicks | use it through the host's own controls |
+| 3. Targets | Eight parameters, the target table, and the 64-sample updates in the processor | every target moves its control in every algorithm; Off changes nothing; no clicks | use it through the host's own controls |
 | 4. The Motion band | A picture first, for your yes; then the band and the moving marks | page tests and pictures, at full size and at half | use it on the page |
 | 5. Finish | CPU in Release, the other docs, clips, the defaults set by ear | you have listened | **merge** it |
 
@@ -180,26 +180,26 @@ Each stage leaves a plugin that builds, passes every check and could be merged a
 | Part | Test |
 | --- | --- |
 | Off | with both targets Off, the output is identical to that without the LFOs, whatever the other LFO settings |
-| Every target | in every mode that has it, the setting swings as far as Amount says; elsewhere the output is unchanged |
+| Every target | in every algorithm that has it, the setting swings as far as Amount says; elsewhere the output is unchanged |
 | Block size | blocks of 32, 64, 441 and 2048 samples give the same LFO positions at the same sample |
-| Clicks | each target at 2 Hz and 100 %, and changes of Target and Shape leave nothing above 3 kHz in a 220 Hz tone louder than −60 dB, or than 3 dB over what the mode makes by itself; for Tape echo, by itself with Treble at its top |
+| Clicks | each target at 2 Hz and 100 %, and changes of Target and Shape leave nothing above 3 kHz in a 220 Hz tone louder than −60 dB, or than 3 dB over what the algorithm makes by itself; for Tape echo, by itself with Treble at its top |
 | Parameters | the LFOs leave every parameter's value alone; the new ones are saved and restored |
 
 The 220 Hz test doesn't suit grain Position, Density and Pitch, whose grains change the tone by design. They are checked for jumps between samples instead.
 
-`bindings`: 81 parameters. Page: the band, the menus, the value formats, "Not in this mode", and the moving marks.
+`bindings`: 81 parameters. Page: the band, the menus, the value formats, "Not in this reverb", and the moving marks.
 
 ## Risks
 
-- **CPU.** Today a mode's settings are worked out once a block. With an LFO on, the active mode's are worked out every 64 samples. Stage 3 measures it before the page is built.
-- **Block size.** Some settings in the older modes are smoothed once a block, by an amount that depends on its size. The LFO's push has to go in after that smoothing.
+- **CPU.** Today an algorithm's settings are worked out once a block. With an LFO on, the active algorithm's are worked out every 64 samples. Stage 3 measures it before the page is built.
+- **Block size.** Some settings in the older algorithms are smoothed once a block, by an amount that depends on its size. The LFO's push has to go in after that smoothing.
 - **Tap pitch.** The taps take a new pitch at once. The test for clicks may show that it needs smoothing.
 - **Space.** 96 px more panel makes everything smaller on a small screen.
 
 ## Done means
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
-- The LFOs add less than 1 % of one core at 48 kHz in Release, in every mode.
+- The LFOs add less than 1 % of one core at 48 kHz in Release, in every algorithm.
 - The page is looked at in a rendered picture, at full size and at half.
 - You listen, with the test player's electric piano: a held Ambient chord and an Expanse wash both keep moving for a minute, with no clicks and no seasickness.
 - The other docs follow: [ambient.md](ambient.md), [expanse.md](expanse.md), [ui.md](ui.md), [domain-model.md](domain-model.md), AGENTS.md.
@@ -216,7 +216,7 @@ At 48 kHz, in Release, on the machine it was built on:
 | The same while Rate jumps | 2.8 % | — |
 | Target Mix at Amount 100 %, from the middle | 0.014 to 0.986 | 0 to 1 |
 | A new Target, until it changes | 21 ms | 20 ms, in steps of 64 samples |
-| Above 3 kHz in a 220 Hz tone, any target at 2 Hz and 100 % | −64 dB or less; −56 dB for Tone in Tape echo, which makes −55 dB by itself with Treble at its top | −60 dB, or 3 dB over the mode's own |
+| Above 3 kHz in a 220 Hz tone, any target at 2 Hz and 100 % | −64 dB or less; −56 dB for Tone in Tape echo, which makes −55 dB by itself with Treble at its top | −60 dB, or 3 dB over the algorithm's own |
 
 - The defaults, 0.167 and 0.156 Hz, are Drift's 0.166875 and 0.15575 Hz rounded. The movement sounds the same, but a long render won't match the old one sample for sample.
 - On the page, Random's curve is the glide it is on now, from its last value to its next, since what comes after isn't known yet.

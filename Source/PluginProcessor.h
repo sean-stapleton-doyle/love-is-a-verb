@@ -10,7 +10,7 @@
 #include "dsp/Lfo.h"
 #include "dsp/Fdn.h"
 #include "dsp/Gerzon.h"
-#include "dsp/ModeCrossfade.h"
+#include "dsp/AlgorithmCrossfade.h"
 #include "dsp/Moorer.h"
 #include "dsp/Plate.h"
 #include "dsp/Granulator.h"
@@ -21,13 +21,13 @@
 //==============================================================================
 // Love Is A Verb: the adapter between the host and liv:: (docs/domain-model.md,
 // "Layers"). It reads the parameters once per block, turns them into
-// settings, runs the granulator into the active mode (the plate, the
+// settings, runs the granulator into the active algorithm (the plate, the
 // Moorer reverb, the FDN or Gerzon's network) and mixes it with the dry
-// input. Switching Mode crossfades the old mode and the new
+// input. Switching Algorithm crossfades the old algorithm and the new
 // (docs/moorer.md, "Switching"). Gerzon's network takes the stereo input;
 // the others take its mono sum (docs/gerzon.md, "Stereo input"), apart from
-// the spectral, ambient and Expanse modes. The tape
-// echo (docs/tape-echo.md) is the fifth mode.
+// the spectral, ambient and Expanse algorithms. The tape
+// echo (docs/tape-echo.md) is the fifth algorithm.
 //
 // The template this came from supports instruments and MIDI effects too; this
 // plugin is an effect only (PLUGIN_KIND effect).
@@ -109,14 +109,14 @@ private:
     liv::dsp::ResonatorSettings resonatorSettings() const;
     liv::dsp::AmbientSettings ambientSettings() const;
     liv::dsp::ExpanseSettings expanseSettings() const;
-    void setMode (int mode);
+    void setAlgorithm (int algorithm);
     void setGrains();
     void readLfos();
     void advanceLfos (double seconds);
     float moved (float value, liv::dsp::LfoTarget target, const juce::NormalisableRange<float>& range) const;
-    int wantedMode() const;
-    void resetMode (int mode);
-    liv::dsp::WetParts processMode (int mode, float left, float right);
+    int wantedAlgorithm() const;
+    void resetAlgorithm (int algorithm);
+    liv::dsp::WetParts processAlgorithm (int algorithm, float left, float right);
     liv::dsp::EmitterSettings grainSettings() const;
     liv::dsp::TapSettings tapSettings() const;
     double tapSeconds() const;
@@ -127,7 +127,7 @@ private:
     struct ParameterValues
     {
         std::atomic<float>& bypass;
-        std::atomic<float>& mode;
+        std::atomic<float>& algorithm;
         std::atomic<float>& predelay;
         std::atomic<float>& bandwidth;
         std::atomic<float>& inputDiffusion;
@@ -226,7 +226,7 @@ private:
     liv::dsp::Resonator resonator;
     liv::dsp::AmbientReverb ambient;
     liv::dsp::ExpanseReverb expanse;
-    liv::dsp::ModeCrossfade modes;
+    liv::dsp::AlgorithmCrossfade algorithms;
 
     // Settings move towards their targets once per block (50 ms time
     // constant), so decay and damping changes don't zipper.
@@ -278,7 +278,7 @@ private:
     liv::dsp::Transport transport;
     std::atomic<double> lastTempo { liv::dsp::Transport {}.tempo };
 
-    // The last sample's cloud. In Post the cloud is made after the mode, so
+    // The last sample's cloud. In Post the cloud is made after the algorithm, so
     // the Freeze send takes this one (docs/grain-wash.md, "Freeze send").
     float cloudLeft = 0.0f, cloudRight = 0.0f;
     float grainShare() const;

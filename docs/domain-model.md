@@ -4,10 +4,10 @@ Dec 20, 2026 · draft for review
 
 ## Goal
 
-Model the reverb and granular domain in code, in the vocabulary the literature uses, so that each reverb mode is a description written in that vocabulary, not a new piece of hand-written DSP. The first two features built on the model are:
+Model the reverb and granular domain in code, in the vocabulary the literature uses, so that each reverb algorithm is a description written in that vocabulary, not a new piece of hand-written DSP. The first two features built on the model are:
 
 1. **The plate**, after Dattorro's tank ([Reverb_Design_Research.md](Reverb_Design_Research.md), "Griesinger and Dattorro").
-2. **The granular pre-diffuser**: grains read from the input's recent history, fed into the plate's input. It is now the granulator, which can also sit after or beside the mode: see [grains.md](grains.md).
+2. **The granular pre-diffuser**: grains read from the input's recent history, fed into the plate's input. It is now the granulator, which can also sit after or beside the algorithm: see [grains.md](grains.md).
 
 The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Research.md). This document defines the terms, the types and the rules; it does not repeat the research.
 
@@ -17,14 +17,14 @@ The research behind both is in [Reverb_Design_Research.md](Reverb_Design_Researc
 - The layers of the code and the rule for what may depend on what.
 - The C++ concepts that name each role.
 - The descriptions of the plate and the granulator.
-- The Moorer reverb and switching between modes, specified in [moorer.md](moorer.md).
+- The Moorer reverb and switching between algorithms, specified in [moorer.md](moorer.md).
 - The FDN reverb, specified in [fdn.md](fdn.md).
 - Gerzon's two-stage network, with stereo input, specified in [gerzon.md](gerzon.md).
 - What makes each piece done.
 
 ### Out of scope for now
 
-- Other modes. The model has to allow them, and the [Extension check](#extension-check) shows that it does.
+- Other algorithms. The model has to allow them, and the [Extension check](#extension-check) shows that it does.
 - Era colour. The model keeps every time in seconds so that a tank can later run at 20 or 32 kHz, but no era profile is built.
 - The page's design beyond a control for each new parameter.
 - Granular synthesis from stored files and time-shrinking. (Freeze is now built: see [grains.md](grains.md).)
@@ -55,7 +55,7 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Bandwidth | A one-pole lowpass at the tank's input | cutoff in hertz | bandwidth (Dattorro gives a filter coefficient) |
 | Damping | A one-pole lowpass inside a loop, so that high frequencies decay faster | cutoff in hertz | damping, absorption, loop filter |
 | Decay | The gain applied once per pass around a loop | gain in [0, 1) | decay, loop gain, feedback, g |
-| Decay time | The time for the tail to fall by 60 dB. The Decay control sets it; each mode derives its decays from it and its loop lengths | seconds | T60, RT60, reverb time |
+| Decay time | The time for the tail to fall by 60 dB. The Decay control sets it; each algorithm derives its decays from it and its loop lengths | seconds | T60, RT60, reverb time |
 | Stage | One element of a loop: a delay, an allpass, a damping filter or a decay gain | — | — |
 | Loop | Stages in order, whose output returns to the tank | — | recirculating path, tank half |
 | Tank | The loops and the way they connect | — | reverberator core, network |
@@ -64,7 +64,7 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | FDN | Delay lines whose outputs return to their inputs through a feedback matrix ([fdn.md](fdn.md)) | — | feedback delay network, Jot reverb |
 | Hadamard matrix | An orthogonal matrix whose entries are all ±1/√N; every line feeds every other equally | — | — |
 | Absorption filter | The filter on one FDN line that sets its loss per pass at each frequency, so that every line falls at the same rate per second | gain, hertz | attenuation filter, G_i(z) |
-| Half-decay frequency | The frequency at which the decay time is half the Decay control's time: what Damping sets in the FDN and Gerzon modes | hertz | — |
+| Half-decay frequency | The frequency at which the decay time is half the Decay control's time: what Damping sets in the FDN and Gerzon algorithms | hertz | — |
 | Unitary circuit | An N-channel circuit that keeps the energy of every input: the N-channel version of an allpass ([gerzon.md](gerzon.md)) | — | unitary network, lossless, colourless |
 | Feedback modification | A unitary circuit wrapped in a loop of gain g, output −g·input plus the loop: the result is unitary. Gerzon's boxes 2, 4 and 5 | — | Schroeder–Logan allpass, generalised allpass |
 | Spread | The angle of the Gerzon short unit's rotation: how fast echoes leave their input channel | 0 to 1, as 0° to 45° | θ, cross-coupling |
@@ -94,14 +94,17 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
 | Fill factor | density × grain duration: under 0.5 sparse, about 1 covered, over 1 packed | — | — |
 | Granulator | The history, emitter and cloud together, wherever they sit in the chain | — | granular delay, granular processor |
-| Order | Where the granulator sits relative to the mode: Pre, Post or Parallel | — | routing, placement |
+| Algorithm | One reverb: its code and its knobs. It was called a mode ([algorithms-and-styles.md](algorithms-and-styles.md)) | — | mode, type, program |
+| Family | A heading in the Algorithm menu. It has no code of its own | — | category, bank |
+| Style | A set of numbers inside one algorithm that changes its character and leaves its knobs alone | — | mode, variation |
+| Order | Where the granulator sits relative to the algorithm: Pre, Post or Parallel | — | routing, placement |
 | Grain feedback | How much of the cloud is written back into the history with the source | 0 to 1 | regeneration |
 | Reverse | The chance that a grain reads backwards | 0 to 1 | reverse probability |
 | Freeze | Recording into the history stops; grains read what it holds | — | hold, capture |
 | Reach | The furthest back a grain can start: Position plus its spray | s | — |
 | Tone | The cutoff of the low-pass in the grains' feedback path | Hz | feedback filter, damping |
 | Diffusion (grains) | How much of the cloud passes through the allpass diffuser | 0 to 1 | texture, smear |
-| Freeze send | While frozen, the share of the cloud sent into the mode as well | 0 to 1 | — |
+| Freeze send | While frozen, the share of the cloud sent into the algorithm as well | 0 to 1 | — |
 
 ### Spectral, resonator and taps
 
@@ -111,10 +114,10 @@ From [clouds-rings-beads.md](clouds-rings-beads.md).
 | --- | --- | --- | --- |
 | Frame | One windowed stretch of input, transformed at once | samples | window, block |
 | Hop | The distance between two frames, a quarter of a frame | samples | step |
-| Smear | How long a bin's magnitude takes to fall 60 dB (Decay, in the spectral mode) | s | spectral blur |
+| Smear | How long a bin's magnitude takes to fall 60 dB (Decay, in the spectral algorithm) | s | spectral blur |
 | Warp | How far the spectrum is bent, keeping its two ends in place | −1 to 1 | — |
 | Refresh | The share of bins that hear the input in each frame; at 0 the spectrum is held | 0 to 1 | — |
-| Partial | One band-pass filter of the resonator | — | mode; we keep Mode for the reverb's |
+| Partial | One band-pass filter of the resonator | — | mode |
 | Structure | How the partials are spaced: squeezed, harmonic or stretched | 0 to 1 | stiffness, inharmonicity |
 | Note length | A time as a fraction of a bar in the host's tempo | — | division |
 
@@ -180,28 +183,28 @@ From [tape-echo.md](tape-echo.md).
 ```
 liv::units        Seconds, Samples, Hertz, Gain, Coefficient, conversions, literals
 liv::dsp          domain types: DelayLine, Tap, Allpass, Loop, Tank, Grain, Cloud, ...
-liv::modes        descriptions: PlateDescription, GranulatorDescription, checks
+liv::algorithms        descriptions: PlateDescription, GranulatorDescription, checks
 Source/ (JUCE)    PluginProcessor and Parameters: the adapter between the host and liv::
 ```
 
 Rules:
 
 1. `liv::` code includes no JUCE header. It uses the standard library only, so it can be tested without a host and reused.
-2. Dependencies point down the list: modes use dsp, dsp uses units. Nothing in `liv::` knows about parameters, the page or the host.
+2. Dependencies point down the list: algorithms use dsp, dsp uses units. Nothing in `liv::` knows about parameters, the page or the host.
 3. The adapter in `Source/` reads parameters, turns them into description values or processor settings, and calls `process`.
-4. New code lives in `Source/dsp/` (headers, mostly inline) and `Source/modes/`.
-5. Description *types* (such as `PlateDescription`) live in `liv::dsp` beside the processor that reads them, because `dsp` may not depend on `modes`. `liv::modes` holds only the description *values*, such as `dattorroPlate`: a mode is data.
+4. New code lives in `Source/dsp/` (headers, mostly inline) and `Source/algorithms/`.
+5. Description *types* (such as `PlateDescription`) live in `liv::dsp` beside the processor that reads them, because `dsp` may not depend on `algorithms`. `liv::algorithms` holds only the description *values*, such as `dattorroPlate`: an algorithm is data.
 
 ## Descriptions and processors
 
 Every feature has two halves:
 
-- A **description** is plain data: times in seconds, coefficients, gains, tap lists. It can be `constexpr`. It says what a mode is.
-- A **processor** is built from a description at prepare time. It owns the buffers, converts seconds to samples for the current rate, and runs per sample. It says how the mode runs.
+- A **description** is plain data: times in seconds, coefficients, gains, tap lists. It can be `constexpr`. It says what an algorithm is.
+- A **processor** is built from a description at prepare time. It owns the buffers, converts seconds to samples for the current rate, and runs per sample. It says how the algorithm runs.
 
 Why the split:
 
-- A mode is a description, so a new mode is new data, checked by the compiler, not new DSP.
+- An algorithm is a description, so a new algorithm is new data, checked by the compiler, not new DSP.
 - Descriptions are checked once, at compile time where possible (see [Checks on descriptions](#checks-on-descriptions)).
 - Processors can be statically composed, with no virtual calls on the per-sample path.
 - The same description can be prepared at any sample rate, which keeps the door open for era colour.
@@ -279,7 +282,7 @@ There is no implicit conversion between these types. A description stores `Secon
 These apply to everything a processor does after `prepare`:
 
 1. No allocation, no locks, no waits, no exceptions on the audio thread. Buffers are sized in `prepare` for the longest time the description and the parameter ranges allow.
-2. No virtual calls per sample. Runtime choice (which mode, which engine) happens at most once per block, through `std::variant` or a switch.
+2. No virtual calls per sample. Runtime choice (which algorithm, which engine) happens at most once per block, through `std::variant` or a switch.
 3. The cloud has a fixed capacity. When it is full, a new grain is dropped and a counter records it; the oldest grain is never cut off, because that clicks.
 4. Randomness comes from a small seeded generator owned by the processor, so a render with a given seed is repeatable in tests.
 5. Parameter changes are smoothed per block before they reach a loop, to avoid zipper noise in decay and damping.
@@ -348,15 +351,15 @@ The plugin is not released, so the template's example parameters `gain` and `cha
 
 ### Signal flow
 
-The granulator sits before, after or beside the mode, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze; [grain-wash.md](grain-wash.md) gives the stereo history, Tone, Diffusion and the Freeze send; [clouds-rings-beads.md](clouds-rings-beads.md) gives Shape, Width, Timing and the Taps engine, a multitap delay that reads the history in place of the cloud. In Pre, the order this section first described:
+The granulator sits before, after or beside the algorithm, by the Order parameter, and runs only while Grains On is on. [grains.md](grains.md) gives the three signal flows, the feedback through a soft limit, Reverse and Freeze; [grain-wash.md](grain-wash.md) gives the stereo history, Tone, Diffusion and the Freeze send; [clouds-rings-beads.md](clouds-rings-beads.md) gives Shape, Width, Timing and the Taps engine, a multitap delay that reads the history in place of the cloud. In Pre, the order this section first described:
 
 ```
 input L, R → History (a delay line a side)
 History → Cloud (up to N grains, each a moving read with an envelope and a pan)
-Cloud L, R → blended with the dry input by Grain amount → the mode
+Cloud L, R → blended with the dry input by Grain amount → the algorithm
 ```
 
-The mono modes take the average of the cloud's left and right outputs; Gerzon's network takes both ([gerzon.md](gerzon.md)).
+The mono algorithms take the average of the cloud's left and right outputs; Gerzon's network takes both ([gerzon.md](gerzon.md)).
 
 ### Invariants
 
@@ -396,7 +399,7 @@ The cloud's capacity is fixed at 128 grains. Above that fill factor, a new grain
 
 ## Checks on descriptions
 
-A `consteval bool isValid (const PlateDescription&)` checks, and `static_assert` enforces for every built-in mode:
+A `consteval bool isValid (const PlateDescription&)` checks, and `static_assert` enforces for every built-in algorithm:
 
 - every time is positive and below the buffer limit;
 - every allpass coefficient lies in (−1, 1);
@@ -420,7 +423,7 @@ A new test category, `dsp`, runs without a host. Each type has a property test:
 | Envelope | zero at both ends for every Shape; the bell is symmetric |
 | Granulator | Grain amount 0, or Grains On off, is bit-identical to the plate alone; the three orders and the rest in [grains.md](grains.md), "Tests" |
 
-The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the mode crossfade's are in [moorer.md](moorer.md), "Tests". The FDN's are in [fdn.md](fdn.md), "Tests". Gerzon's network's are in [gerzon.md](gerzon.md), "Tests".
+The existing `render` tests keep checking the plugin end to end. The Moorer reverb's tests and the algorithm crossfade's are in [moorer.md](moorer.md), "Tests". The FDN's are in [fdn.md](fdn.md), "Tests". Gerzon's network's are in [gerzon.md](gerzon.md), "Tests".
 
 ## Extension check
 
@@ -429,10 +432,10 @@ To show the model is not plate-specific, these must be expressible without chang
 - Moorer's reverb: an early-reflection tap list into six loops, each a delay, a damping and a decay, summed, then an allpass. Built: see [moorer.md](moorer.md).
 - An FDN: loops of one delay and an absorption filter each, coupled by a feedback matrix. Built with 16 lines and a Hadamard matrix: see [fdn.md](fdn.md).
 - Gerzon's two-stage network: two units of delays and a matrix, each in a feedback modification, in series inside a third. Built in its two-channel form: see [gerzon.md](gerzon.md).
-- A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth mode, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
-- A phase vocoder and a bank of resonators: the sixth and seventh modes, `SpectralReverb` and `Resonator`, each a description and a processor with the same functions as the others. They have no loops or tanks, so they too are outside those types: see [clouds-rings-beads.md](clouds-rings-beads.md).
-- An ambient reverb: the FDN's matrix and absorption filters round longer, drifting lines, with a swell before the tank and a pitch shifter inside its loop. Built as the eighth mode, `AmbientReverb`: see [ambient.md](ambient.md).
-- A network of delays of up to 2 s whose matrix can be turned from separate lines to the full Hadamard mix. Built as the ninth mode, `ExpanseReverb`: see [expanse.md](expanse.md).
+- A tape echo with a spring: a delay whose read positions follow a moving tape, a static curve in its loop, and two loops of stretched allpass chains. Built as the fifth algorithm, with new types in `liv::dsp` for the transport, the tape delay, the curve and the spring: see [tape-echo.md](tape-echo.md). It is an echo, not a reverb, so it is outside the model's tank and loop types rather than a test of them.
+- A phase vocoder and a bank of resonators: the sixth and seventh algorithms, `SpectralReverb` and `Resonator`, each a description and a processor with the same functions as the others. They have no loops or tanks, so they too are outside those types: see [clouds-rings-beads.md](clouds-rings-beads.md).
+- An ambient reverb: the FDN's matrix and absorption filters round longer, drifting lines, with a swell before the tank and a pitch shifter inside its loop. Built as the eighth algorithm, `AmbientReverb`: see [ambient.md](ambient.md).
+- A network of delays of up to 2 s whose matrix can be turned from separate lines to the full Hadamard mix. Built as the ninth algorithm, `ExpanseReverb`: see [expanse.md](expanse.md).
 
 ## Done means
 
@@ -443,6 +446,6 @@ To show the model is not plate-specific, these must be expressible without chang
 
 ## Open questions
 
-1. **Decay control.** Answered: a decay time in seconds (`decayTime`), which each mode converts to its loop gains from its loop lengths and Size. Tempo sync will add new IDs and convert a note value to seconds in the adapter ([moorer.md](moorer.md), "Decay").
+1. **Decay control.** Answered: a decay time in seconds (`decayTime`), which each algorithm converts to its loop gains from its loop lengths and Size. Tempo sync will add new IDs and convert a note value to seconds in the adapter ([moorer.md](moorer.md), "Decay").
 2. **True stereo.** The plate takes a mono sum. A later stereo-in version could feed each loop from one channel. Leave for later?
-3. **Description loading.** Built-in descriptions are `constexpr` and checked at compile time. Loading them at run time (user-editable modes) would need the same checks run on load. Leave for later?
+3. **Description loading.** Built-in descriptions are `constexpr` and checked at compile time. Loading them at run time (user-editable algorithms) would need the same checks run on load. Leave for later?

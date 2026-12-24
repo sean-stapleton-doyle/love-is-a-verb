@@ -1,7 +1,7 @@
 // The graph under the Decay knob, and its caption (docs/ui.md, "The graph
-// and caption"). Each mode draws what Decay does in it, on a 0 to -60 dB
+// and caption"). Each algorithm draws what Decay does in it, on a 0 to -60 dB
 // scale against time, from the parameters' current values. The curves
-// illustrate the mode; they aren't measurements.
+// illustrate the algorithm; they aren't measurements.
 
 import { getComboBoxState, getSliderState, getToggleState } from './juce/index.js'
 
@@ -30,7 +30,7 @@ export interface PlotValues {
   /** Decibels. */
   bass: number
   treble: number
-  /** The spectral mode's: Warp, Shift in semitones, and Refresh. */
+  /** The spectral algorithm's: Warp, Shift in semitones, and Refresh. */
   warp: number
   shift: number
   refresh: number
@@ -39,7 +39,7 @@ export interface PlotValues {
   structure: number
   brightness: number
   position: number
-  /** The ambient mode's: Decay and Bloom in seconds, and Shimmer 0 to 1. */
+  /** The ambient algorithm's: Decay and Bloom in seconds, and Shimmer 0 to 1. */
   ambientDecay: number
   bloom: number
   shimmer: number
@@ -76,7 +76,7 @@ export const plotParameters = [
   'expanseDecay', 'expanseDelay', 'expanseWarp', 'expanseDensity',
 ] as const
 
-// The tape echo, as in tapeEcho (Source/modes/TapeEchoes.h) and headChoices
+// The tape echo, as in tapeEcho (Source/algorithms/TapeEchoes.h) and headChoices
 // (Source/dsp/TapeEcho.h): each head's delay at the fastest speed, in
 // seconds; the slowest speed takes head 1 to 177 ms.
 export const tapeHeadDelays = [0.069, 0.131, 0.189] as const
@@ -132,7 +132,7 @@ export function echoTrain(v: PlotValues, step = 0.001): number[] {
 }
 
 // Moorer's 19-tap Boston Symphony Hall pattern, as in moorerHall
-// (Source/modes/Moorers.h): time in seconds, gain.
+// (Source/algorithms/Moorers.h): time in seconds, gain.
 const moorerTaps: readonly (readonly [number, number])[] = [
   [0, 1], [0.0043, 0.841], [0.0215, 0.504], [0.0225, 0.491], [0.0268, 0.379], [0.027, 0.38], [0.0298, 0.346],
   [0.0458, 0.289], [0.0485, 0.272], [0.0572, 0.192], [0.0587, 0.193], [0.0595, 0.217], [0.0612, 0.181], [0.0707, 0.18],
@@ -185,11 +185,11 @@ export function gerzonEarly(balance: number, size: number): number {
   return t * size
 }
 
-/** The spectral mode's bars, and how late its sound comes: a frame of 4096 samples at 48 kHz. */
+/** The spectral algorithm's bars, and how late its sound comes: a frame of 4096 samples at 48 kHz. */
 const spectralBars = 24
 const spectralLatency = 4096 / 48000
 
-/** Where a frequency goes, both as shares of half the sample rate (docs/clouds-rings-beads.md, "Spectral mode"). */
+/** Where a frequency goes, both as shares of half the sample rate (docs/clouds-rings-beads.md, "Spectral algorithm"). */
 export function warped(u: number, warp: number, shift: number): number {
   return 2 ** (shift / 12) * u ** (2 ** (-warp / 2))
 }
@@ -247,7 +247,7 @@ const gridLines = (x0: number, x1: number) =>
   [-20, -40].map((db) => `M${String(x0)} ${fixed(yOf(db))} H${String(x1)}`).join(' ')
 
 /**
- * How much of the ambient mode's tail has climbed after some seconds in the
+ * How much of the ambient algorithm's tail has climbed after some seconds in the
  * tank: each pass, 135 ms on average, moves up to an eighth of what is left
  * (docs/ambient.md, "Shimmer").
  */
@@ -257,7 +257,7 @@ export function climbed(shimmer: number, size: number, time: number): number {
 }
 
 // Expanse's lines at Warp 1, as shares of Delay, and how much its output
-// listens across: expanseWide in Source/modes/Expanses.h.
+// listens across: expanseWide in Source/algorithms/Expanses.h.
 const expanseRatios = [
   [1, 0.8713, 0.7391, 0.6317, 0.5279, 0.4457, 0.3691, 0.3083],
   [1, 0.9287, 0.8039, 0.6833, 0.5741, 0.4871, 0.4073, 0.3347],
@@ -325,15 +325,15 @@ export function expanseEchoes(v: PlotValues): number[] {
 /** A span of time as the captions read it: "600 ms", "1.20 s". */
 const span = (time: number) => (time < 0.9995 ? `${String(Math.round(time * 1000))} ms` : seconds(time))
 
-/** The graph's paths for a mode. */
-export function plot(mode: string, v: PlotValues): PlotPaths {
+/** The graph's paths for an algorithm. */
+export function plot(algorithm: string, v: PlotValues): PlotPaths {
   const p: PlotPaths = { grid: '', fill: '', cells: '', stems: '', dashed: '', line: '', dial: '', dialBase: '', end: 0 }
   const pd = v.predelay / 1000
   const t = v.decayTime
   const tMax = Math.max(0.5, (pd + t) * 1.1)
   const decay = (from: number) => (time: number) => (-60 * (time - from)) / t
 
-  if (mode === 'moorer') {
+  if (algorithm === 'moorer') {
     p.grid = `${gridLines(left, 96)} ${gridLines(112, right)}`
     if (v.early > 0)
       p.stems = moorerTaps
@@ -344,7 +344,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
         .join(' ')
     p.line = curve(decay(pd), pd, pd + t, 112, right, tMax).d
     p.end = pd + t
-  } else if (mode === 'fdn') {
+  } else if (algorithm === 'fdn') {
     // The 16 x 16 Hadamard matrix: a square where the sign is +.
     const cells: string[] = []
     for (let i = 0; i < 16; i++)
@@ -363,7 +363,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     // The highs at the Damping frequency decay in half the time (docs/fdn.md, "Damping").
     if (dampingOn(v)) p.dashed = curve((time) => (-120 * (time - pd)) / t, pd, pd + t / 2, 104, right, tMax).d
     p.end = pd + t
-  } else if (mode === 'gerzon') {
+  } else if (algorithm === 'gerzon') {
     const early = gerzonEarly(v.balance, v.size)
     const late = Math.max(t, gerzonFloor(v.balance, v.size))
     const knee = early / 6 // where the early slope has fallen 10 dB
@@ -389,7 +389,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     p.dialBase = `M${String(cx)} ${String(cy)} H${String(cx + r)} M${String(cx)} ${String(cy)} L${fixed(cx + r * Math.SQRT1_2)} ${fixed(cy - r * Math.SQRT1_2)}`
     p.dial = `M${String(cx)} ${String(cy)} L${ex} ${ey} M${String(cx + r)} ${String(cy)} A${String(r)} ${String(r)} 0 0 0 ${ex} ${ey}`
     p.end = end
-  } else if (mode === 'tape-echo') {
+  } else if (algorithm === 'tape-echo') {
     // Each repeat a stem at its time, scaled by Echo; the springs a faint
     // wash under them, scaled by Spring, fading over their 2 s.
     const xOf = (time: number) => left + (time / tapeWindow) * (right - left)
@@ -414,7 +414,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     const [, heads] = tapeHeads(v)
     const longest = Math.max(...heads.map((head) => headDelay(head, v.repeatRate)))
     p.end = g >= 1 ? Infinity : pd + longest * Math.max(1, g > 1e-6 ? 3 / -Math.log10(g) : 1)
-  } else if (mode === 'spectral') {
+  } else if (algorithm === 'spectral') {
     // A falling spectrum of bars, each moved to where Warp and Shift take it.
     const width = (right - left) / spectralBars
     const bars: string[] = []
@@ -427,7 +427,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     p.cells = bars.join(' ')
     p.grid = gridLines(left, right)
     p.end = v.refresh > 0 ? pd + spectralLatency + t / v.refresh : Infinity
-  } else if (mode === 'resonator') {
+  } else if (algorithm === 'resonator') {
     // Each partial at its frequency, 20 Hz to 20 kHz, evenly by octave.
     p.stems = partials(v)
       .map(({ frequency, level }) => {
@@ -439,7 +439,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
       .map((f) => `M${fixed(left + (Math.log(f / 20) / Math.log(1000)) * (right - left))} ${String(top)} V${String(bottom)}`)
       .join(' ')
     p.end = pd + t
-  } else if (mode === 'ambient') {
+  } else if (algorithm === 'ambient') {
     // The taps' gains rise in a straight line, so the power gathered rises
     // with the cube of the time; then it falls, or is held.
     const peak = pd + v.bloom
@@ -458,7 +458,7 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
     if (v.shimmer > 0 && !v.hold)
       p.dashed = curve((time) => Math.max(-60, level(time) + 10 * Math.log10(Math.max(1e-6, climbed(v.shimmer, v.size, time - pd)))), pd, until, left, right, longest).d
     p.end = v.hold ? Infinity : until
-  } else if (mode === 'expanse') {
+  } else if (algorithm === 'expanse') {
     // The first echoes of a click, a stem each, under the line of the decay.
     const window = pd + expanseDelays * v.expanseDelay
     const xOf = (time: number) => left + (time / window) * (right - left)
@@ -489,37 +489,37 @@ export function plot(mode: string, v: PlotValues): PlotPaths {
 }
 
 /** The line under the graph. */
-export function caption(mode: string, v: PlotValues): string {
-  if (mode === 'moorer') return '19 early taps × Early, then the combs’ tail'
-  if (mode === 'fdn')
+export function caption(algorithm: string, v: PlotValues): string {
+  if (algorithm === 'moorer') return '19 early taps × Early, then the combs’ tail'
+  if (algorithm === 'fdn')
     return dampingOn(v)
       ? `Highs at ${hertz(v.damping)} fade in ${seconds(v.decayTime / 2)}`
       : 'Damping off: every frequency fades alike'
-  if (mode === 'gerzon') {
+  if (algorithm === 'gerzon') {
     const floor = gerzonFloor(v.balance, v.size)
     return v.decayTime < floor
       ? `Below this Balance’s floor: the tail is ${seconds(floor)}`
       : 'Fixed start, then the late tail · dial: Spread'
   }
-  if (mode === 'tape-echo') {
+  if (algorithm === 'tape-echo') {
     const g = tapeGainPerPass(v.intensity, v.bass, v.treble)
     const [name] = tapeHeads(v)
     if (g >= 1) return 'Past the threshold: the loop sustains itself'
     if (g < 1e-3) return `Heads ${name} · one repeat each`
     return `Heads ${name} · each repeat −${(-20 * Math.log10(g)).toFixed(1)} dB`
   }
-  if (mode === 'spectral')
+  if (algorithm === 'spectral')
     return v.refresh > 0 ? 'Every bin fades on its own · 85 ms behind' : 'Held: nothing new gets in'
-  if (mode === 'resonator') {
+  if (algorithm === 'resonator') {
     const count = partials(v).length
     return `${String(count)} partial${count === 1 ? '' : 's'} on ${noteName(v.pitch)}`
   }
-  if (mode === 'ambient') {
+  if (algorithm === 'ambient') {
     if (v.hold) return v.playOver ? 'Held: play over it' : 'Held: nothing new gets in'
     const swells = v.bloom < 0.005 ? 'Starts at once' : `Swells for ${seconds(v.bloom)}`
     return `${swells}, then fades over ${seconds(v.ambientDecay)}`
   }
-  if (mode === 'expanse') {
+  if (algorithm === 'expanse') {
     if (v.expanseWarp < 0.005 || v.density < 0.005) return `An echo every ${span(v.expanseDelay)}, fading over ${seconds(v.expanseDecay)}`
     const from = span(v.expanseDelay * (expanseRatios[0][7] ** v.expanseWarp))
     const to = span(v.expanseDelay)
@@ -532,9 +532,9 @@ export function caption(mode: string, v: PlotValues): string {
 /**
  * Draws the graph into `svg` (its paths marked data-part) and the caption
  * into `text`, now and whenever a value it reads changes. Returns the redraw,
- * for a change of mode.
+ * for a change of algorithm.
  */
-export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, dampingMax: number): () => void {
+export function bindPlot(svg: Element, text: HTMLElement, algorithm: () => string, dampingMax: number): () => void {
   const states = Object.fromEntries(plotParameters.map((id) => [id, getSliderState(id)]))
   const heads = getComboBoxState('tapeHeads')
   const hold = getToggleState('ambientHold')
@@ -559,13 +559,13 @@ export function bindPlot(svg: Element, text: HTMLElement, mode: () => string, da
 
   const draw = () => {
     const v = values()
-    const paths = plot(mode(), v)
+    const paths = plot(algorithm(), v)
     for (const part of svg.querySelectorAll('[data-part]')) {
       const name = part.getAttribute('data-part') as keyof PlotPaths
       const d = paths[name]
       part.setAttribute('d', typeof d === 'string' ? d : '')
     }
-    text.textContent = caption(mode(), v)
+    text.textContent = caption(algorithm(), v)
   }
 
   for (const state of [...Object.values(states), heads, hold, playOver]) {

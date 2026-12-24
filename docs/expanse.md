@@ -4,14 +4,14 @@
 
 Two additions for soundscapes that share one new part, a mixing matrix that can be turned like a knob.
 
-1. **Expanse**, a ninth mode. Sixteen delays of up to 2 s feed each other. At one end it is a clean, repeating echo; at the other, a vast wash that takes seconds to gather. Ambient swells and climbs; Expanse repeats, scatters and dissolves.
-2. **Play over**, in the Ambient mode. Hold keeps the chord in one half of the tank, and what you play next gets a live reverb of its own in the other half. Today Hold lets nothing in.
+1. **Expanse**, a ninth algorithm. Sixteen delays of up to 2 s feed each other. At one end it is a clean, repeating echo; at the other, a vast wash that takes seconds to gather. Ambient swells and climbs; Expanse repeats, scatters and dissolves.
+2. **Play over**, in the Ambient algorithm. Hold keeps the chord in one half of the tank, and what you play next gets a live reverb of its own in the other half. Today Hold lets nothing in.
 
 Valhalla Supermassive is the best-known reverb of the first kind. Its insides aren't published, so this is a design of our own with the same kinds of control, and it won't sound identical.
 
 ### In scope
 
-- The Expanse mode: Decay, Delay, Warp, Density, Rate, Depth, Tone, Low cut, and its page.
+- The Expanse algorithm: Decay, Delay, Warp, Density, Rate, Depth, Tone, Low cut, and its page.
 - Play over: one new button beside Hold.
 - The turning matrix, shared by both.
 
@@ -20,7 +20,7 @@ Valhalla Supermassive is the best-known reverb of the first kind. Its insides ar
 - Delay locked to the host's tempo. It can follow later: the plugin already reads the tempo for the grains' taps.
 - Hold in Expanse. Its Decay goes up to 120 s instead.
 - Sparkles (single notes picked from the tail and shifted up). A later spec.
-- Changes to the other modes, the grains or Mix.
+- Changes to the other algorithms, the grains or Mix.
 
 ## Glossary
 
@@ -83,13 +83,13 @@ Density turns three of the matrix's four steps from 0° to 45°. The fourth alwa
 
 ### The rest
 
-- **Decay** is a time, as in the other modes, not a feedback amount: each line's gain is worked out from its length, so changing Delay or Warp doesn't change how long the tail lasts.
+- **Decay** is a time, as in the other algorithms, not a feedback amount: each line's gain is worked out from its length, so changing Delay or Warp doesn't change how long the tail lasts.
 - **Tone** halves the decay at its frequency, with Ambient's absorption filter.
 - **Rate and Depth** move each line on its own slow sine, by up to 8 ms, or a tenth of the line if that is less, as in Ambient. They replaced one knob, Drift ([lfos.md](lfos.md)). Even at Warp 0 the echoes then come slowly apart, more so on every pass.
 - **Level**: a longer Decay or a shorter Delay piles up more sound. The input makes up for half of that, in decibels, as in Ambient.
 - **A soft limit** guards the loop, as in Ambient.
 - **Moving lines** cost the top octave a little on every pass, so at the longest Decay the very highest sounds fade sooner.
-- **Memory**: sixteen lines of 2 s take about 8 MB at 48 kHz and 34 MB at 192 kHz, allocated when the plugin is prepared, whatever the mode. Clearing that much on the audio thread would take too long, so a reset only marks where the new sound starts, and nothing older is read.
+- **Memory**: sixteen lines of 2 s take about 8 MB at 48 kHz and 34 MB at 192 kHz, allocated when the plugin is prepared, whatever the algorithm. Clearing that much on the audio thread would take too long, so a reset only marks where the new sound starts, and nothing older is read.
 
 ## Play over
 
@@ -111,7 +111,7 @@ Releasing Hold turns everything back: the halves mix again, and it all fades at 
 
 | Parameter | ID | Range | Default | Shown |
 | --- | --- | --- | --- | --- |
-| Mode | `mode` | adds Expanse at the end | Plate | |
+| Algorithm | `algorithm` | adds Expanse | Plate | |
 | Decay | `expanseDecay` (new) | 1 to 120 s, skewed, centre 15 | 20 s | s |
 | Delay | `expanseDelay` (new) | 0.05 to 2 s, skewed, centre 0.5 | 0.6 s | ms, s |
 | Warp | `expanseWarp` (new) | 0 to 1 | 0.6 | % |
@@ -158,7 +158,7 @@ In Ambient, a **Play over** button sits beside Hold. While held with it on, the 
 | Ambient unchanged | with Hold off, and with Hold alone, the output matches the version before Play over within −100 dB (compared once, while building) |
 | All | no NaN, denormal or growth over the ranges, at 44.1, 48, 96 and 192 kHz, with loud noise for 60 s at the longest Decay |
 
-`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other mode doesn't click; the tail length; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
+`render`: the new parameters are saved and restored; two renders are identical; switching to and from every other algorithm doesn't click; the tail length; the level at the defaults is within 6 dB of the plate's. `bindings`: every parameter.
 
 Page: the cards, the big knob, Play over, the value formats, the graph and the captions.
 
@@ -179,7 +179,7 @@ The 5 s is why Smear was added.
 ## Done means
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
-- Under 5 % of one core at 48 kHz in Release for each mode.
+- Under 5 % of one core at 48 kHz in Release for each algorithm.
 - The page is looked at in a rendered picture, at full size and at half.
 - You listen, with the test player's electric piano: Expanse goes from a clean echo to a wash as Warp and Density rise, and a held chord stays put in Ambient while you play over it. The defaults are a first guess, set by ear before the merge.
 - The other docs follow: [ambient.md](ambient.md), "Hold", [ui.md](ui.md), [domain-model.md](domain-model.md), AGENTS.md.

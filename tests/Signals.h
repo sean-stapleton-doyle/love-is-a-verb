@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Source/dsp/ModeCrossfade.h"
+#include "../Source/dsp/AlgorithmCrossfade.h"
 #include "../Source/dsp/Random.h"
 
 #include <algorithm>
@@ -87,18 +87,18 @@ namespace liv::testing
         std::vector<float> left, right;
     };
 
-    template <typename Mode>
-    Stereo play (Mode& mode, double seconds, double rate, const std::function<std::pair<float, float> (double, int)>& input)
+    template <typename Algorithm>
+    Stereo play (Algorithm& algorithm, double seconds, double rate, const std::function<std::pair<float, float> (double, int)>& input)
     {
         Stereo out;
         for (int n = 0; n < static_cast<int> (seconds * rate); ++n)
         {
             const auto [l, r] = input (n / rate, n);
             WetParts p;
-            if constexpr (requires { mode.processParts (l, r); })
-                p = mode.processParts (l, r);
+            if constexpr (requires { algorithm.processParts (l, r); })
+                p = algorithm.processParts (l, r);
             else
-                p = mode.processParts (0.5f * (l + r));
+                p = algorithm.processParts (0.5f * (l + r));
             out.left.push_back (p.left);
             out.right.push_back (p.right);
         }

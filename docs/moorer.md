@@ -1,18 +1,18 @@
-# Modes and the Moorer reverb
+# Algorithms and the Moorer reverb
 
 ## Goal
 
-Add a second reverb, Moorer's 1979 design, and a **Mode** control that picks between it and the plate. The mode parameter, the shared controls and the switching are built so that the FDN and Gerzon's network, which come next, drop in the same way.
+Add a second reverb, Moorer's 1979 design, and an **Algorithm** control that picks between it and the plate. The algorithm parameter, the shared controls and the switching are built so that the FDN and Gerzon's network, which come next, drop in the same way.
 
 The research is in [Reverb_Design_Research.md](Reverb_Design_Research.md), "Moorer: lowpass combs, early reflections and noise". The terms, layers and rules are those of [domain-model.md](domain-model.md); this document adds to them and doesn't repeat them.
 
 ### In scope
 
-- A `mode` choice parameter: Plate or Moorer, switched without a click.
-- Decay as a time in seconds for every mode, replacing the plate's decay gain.
+- An `algorithm` choice parameter: Plate or Moorer, switched without a click.
+- Decay as a time in seconds for every algorithm, replacing the plate's decay gain.
 - The Moorer reverb: early reflections, two banks of six lowpass combs (one per channel), an allpass per channel.
 - Its controls: Early and Width.
-- The page: a mode selector, and only the active mode's own controls shown.
+- The page: an algorithm selector, and only the active algorithm's own controls shown.
 
 ### Out of scope for now
 
@@ -20,7 +20,7 @@ The research is in [Reverb_Design_Research.md](Reverb_Design_Research.md), "Moor
 - Moorer's 7-tap early pattern. Only the 19-tap Boston Symphony Hall set is built; another pattern is a new description.
 - Moorer's noise-burst impulse response (convolution).
 - The FDN and Gerzon's network.
-- Tuning by ear. It waits until more modes exist.
+- Tuning by ear. It waits until more algorithms exist.
 
 ## Glossary
 
@@ -28,54 +28,54 @@ Added to [domain-model.md](domain-model.md), "Glossary":
 
 | Term | Meaning | Unit | Literature also says |
 | --- | --- | --- | --- |
-| Mode | Which reverb runs: Plate or Moorer, later FDN and Gerzon | — | algorithm, program |
+| Algorithm | Which reverb runs: Plate or Moorer, later FDN and Gerzon | — | algorithm, program |
 | Early reflections | A tapped delay line whose taps model a hall's first reflections | tap times in seconds, gains | early pattern, FIR, ER |
 | Lowpass comb | A loop of a delay, a damping lowpass and a decay gain, whose output is also the comb's output | seconds, hertz, gain | comb with lowpass, LBCF, filtered feedback comb |
 | Comb bank | Lowpass combs in parallel, fed the same input, outputs summed | — | parallel combs |
 | Late delay | A delay before the comb bank, so the first late echo follows the last early tap | seconds | — |
 | Width | How far apart the two channels' late reverb is: 0 is the same on both, 1 is each channel's own bank | 0 to 1 | stereo width, spread |
 | Stereo spread | How much longer the right bank's delays are than the left's | seconds | stereospread |
-| Crossfade | The short equal-power fade between modes when Mode changes | seconds | — |
+| Crossfade | The short equal-power fade between algorithms when Algorithm changes | seconds | — |
 
 **Decay** keeps its meaning: the gain applied once per pass around a loop. The control a user turns is **decay time**: the time to fall 60 dB.
 
-## Modes
+## Algorithms
 
-### The mode parameter
+### The algorithm parameter
 
-`mode` is a choice: **Plate** (index 0), **Moorer** (1). New modes are appended; an index never changes once released, because saved sessions store it.
+`algorithm` is a choice: **Plate** (index 0), **Moorer** (1). Its nine algorithms, their order and the spare places after them are in [algorithms-and-styles.md](algorithms-and-styles.md); an index never changes once released, because saved sessions store it.
 
-Controls are shared where they mean the same thing in every mode, and belong to one mode where they don't:
+Controls are shared where they mean the same thing in every algorithm, and belong to one algorithm where they don't:
 
-| Control | ID | Modes |
+| Control | ID | Algorithms |
 | --- | --- | --- |
 | Predelay | `predelay` | all |
 | Decay | `decayTime` | all |
 | Damping | `damping` | all |
 | Size | `size` | all |
 | Mix | `mix` | all |
-| Grains | `grain*` | all: the granulator sits before, after or beside whichever mode runs ([grains.md](grains.md)) |
+| Grains | `grain*` | all: the granulator sits before, after or beside whichever algorithm runs ([grains.md](grains.md)) |
 | Bandwidth | `bandwidth` | Plate |
 | Input diffusion | `inputDiffusion` | Plate |
 | Modulation depth, rate | `modulationDepth`, `modulationRate` | Plate, FDN ([fdn.md](fdn.md)) |
 | Early | `early` | Moorer, FDN |
 | Width | `width` | Moorer, FDN, Gerzon ([gerzon.md](gerzon.md)) |
 
-A control that belongs to another mode keeps its value while hidden.
+A control that belongs to another algorithm keeps its value while hidden.
 
 ### Switching
 
-- Each mode's processor is built and prepared up front, so switching allocates nothing.
-- Only the active mode runs. When Mode changes, both run for a 50 ms equal-power crossfade, both fed the input; then the old one stops.
-- A mode is reset just before it fades in, so it never brings back a tail from the last time it ran.
-- The tail length the host is told is the active mode's.
-- The crossfade is a `liv::dsp` type, `ModeCrossfade`, so it is tested without the plugin.
+- Each algorithm's processor is built and prepared up front, so switching allocates nothing.
+- Only the active algorithm runs. When Algorithm changes, both run for a 50 ms equal-power crossfade, both fed the input; then the old one stops.
+- An algorithm is reset just before it fades in, so it never brings back a tail from the last time it ran.
+- The tail length the host is told is the active algorithm's.
+- The crossfade is a `liv::dsp` type, `AlgorithmCrossfade`, so it is tested without the plugin.
 
 ### Decay
 
 - `decayTime` replaces `decay`: 0.2 s to 30 s, skewed so that 2 s sits mid-travel, default 2 s.
 - The plugin isn't released, so the old ID can go. Changing an ID after release would break saved sessions (AGENTS.md).
-- Each mode turns the time into its own loop gains:
+- Each algorithm turns the time into its own loop gains:
   - **Plate**: the inverse of `estimatedDecayTime`, from loop A's length and the Size, clamped to Dattorro's 0.99. Decay diffusion 2 still follows Dattorro's rule from that gain.
   - **Moorer**: each comb's gain is g = 10^(−3·τ/T60), where τ is the comb's delay at the current Size. All six then fall at the same rate.
 - Later, tempo sync adds new IDs (a sync switch and a note value) and the adapter turns the note into seconds from the host's tempo. `liv::dsp` only ever sees seconds, so nothing below the adapter changes.
@@ -149,15 +149,15 @@ inline constexpr MoorerDescription moorerHall {
 | Early | 0 to 1 | 1 | gain of the early reflections at the output |
 | Width | 0 to 1 | 1 | see [Signal flow](#signal-flow) |
 
-Moorer's own damping, about 5.7 kHz, is darker than the shared default of 18 kHz. Switching modes doesn't move a control, so the Moorer mode starts bright until Damping is turned down.
+Moorer's own damping, about 5.7 kHz, is darker than the shared default of 18 kHz. Switching algorithms doesn't move a control, so the Moorer algorithm starts bright until Damping is turned down.
 
 ## The page
 
-- A **Mode** selector in the header, beside Bypass, bound to `mode` like any choice.
-- Each control or group that belongs to one mode is marked with the modes it shows in (`data-modes="plate"`). The page hides the others when Mode changes.
+- An **Algorithm** selector in the header, beside Bypass, bound to `algorithm` like any choice.
+- Each control or group that belongs to one algorithm is marked with the algorithms it shows in (`data-algorithms="plate"`). The page hides the others when Algorithm changes.
 - A new **Moorer** group holds Early and Width.
 
-The page has changed since: each mode now has a panel of its own. See [ui.md](ui.md).
+The page has changed since: each algorithm now has a panel of its own. See [ui.md](ui.md).
 
 ## Tests
 
@@ -174,17 +174,17 @@ The page has changed since: each mode now has a panel of its own. See [ui.md](ui
 | Plate | the same measure, within 20%: the estimate ignores the allpasses inside the loops |
 | Moorer | Width 0 gives the same left and right; Width 1 gives a tail whose left–right correlation is below 0.3 |
 | Moorer | no NaN, no denormal and no growth across the full parameter range; silent within the decay time plus 1 s at 1 s decay |
-| Mode crossfade | equal power across the fade; the old mode stops after 50 ms; a mode is reset before it fades in |
+| Algorithm crossfade | equal power across the fade; the old algorithm stops after 50 ms; an algorithm is reset before it fades in |
 
 `render`:
 
-- Switching Mode while noise plays gives no step larger than the signal's own largest step.
+- Switching Algorithm while noise plays gives no step larger than the signal's own largest step.
 - With Mix at 1, the Moorer tail's RMS at the defaults is within 6 dB of the plate's.
-- `mode`, `decayTime`, `early` and `width` are saved and restored.
+- `algorithm`, `decayTime`, `early` and `width` are saved and restored.
 
-`bindings`: 23 parameters (`decay` goes; `decayTime`, `mode`, `early` and `width` come), and `mode` has a combo-box relay.
+`bindings`: 23 parameters (`decay` goes; `decayTime`, `algorithm`, `early` and `width` come), and `algorithm` has a combo-box relay.
 
-Page: the Mode selector is bound; switching to Moorer hides Bandwidth, Input diffusion and Modulation and shows Early and Width; switching back reverses it.
+Page: the Algorithm selector is bound; switching to Moorer hides Bandwidth, Input diffusion and Modulation and shows Early and Width; switching back reverses it.
 
 ## Changes to domain-model.md
 
@@ -195,5 +195,5 @@ Page: the Mode selector is bound; switching to Moorer hides Bandwidth, Input dif
 ## Done means
 
 - The checks in AGENTS.md, "Done means", pass, with the new tests.
-- In the Standalone app's test player, both modes play, and switching between them while playing doesn't click.
+- In the Standalone app's test player, both algorithms play, and switching between them while playing doesn't click.
 - AGENTS.md's table says `Source/dsp/` holds the Moorer reverb too.

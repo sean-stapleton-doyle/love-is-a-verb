@@ -9,7 +9,7 @@ export type Target = (typeof targets)[number]
 
 /** What decides whether a target can be heard. */
 export interface Situation {
-  mode: string
+  algorithm: string
   taps: boolean
   grainsOn: boolean
   /** The grain Timing is a note length, which sets Density itself. */
@@ -26,17 +26,17 @@ export interface LfoView {
   to: number
 }
 
-/** The parameter a target means in this mode and engine, as PluginProcessor::setMode uses it. */
-export function movedParameter(target: Target, { mode, taps }: Pick<Situation, 'mode' | 'taps'>): string | undefined {
+/** The parameter a target means in this algorithm and engine, as PluginProcessor::setAlgorithm uses it. */
+export function movedParameter(target: Target, { algorithm, taps }: Pick<Situation, 'algorithm' | 'taps'>): string | undefined {
   switch (target) {
     case 'off': return undefined
     case 'mix': return 'mix'
     case 'tone':
-      return ({ ambient: 'ambientTone', expanse: 'expanseTone', resonator: 'resonatorBrightness', 'tape-echo': 'treble' } as Record<string, string>)[mode] ?? 'damping'
-    case 'lowCut': return ({ ambient: 'ambientLowCut', expanse: 'expanseLowCut' } as Record<string, string>)[mode]
-    case 'width': return mode === 'plate' || mode === 'tape-echo' ? undefined : 'width'
-    case 'echoDensity': return mode === 'expanse' ? 'expanseDensity' : undefined
-    case 'shimmer': return mode === 'ambient' ? 'ambientShimmer' : undefined
+      return ({ ambient: 'ambientTone', expanse: 'expanseTone', resonator: 'resonatorBrightness', 'tape-echo': 'treble' } as Record<string, string>)[algorithm] ?? 'damping'
+    case 'lowCut': return ({ ambient: 'ambientLowCut', expanse: 'expanseLowCut' } as Record<string, string>)[algorithm]
+    case 'width': return algorithm === 'plate' || algorithm === 'tape-echo' ? undefined : 'width'
+    case 'echoDensity': return algorithm === 'expanse' ? 'expanseDensity' : undefined
+    case 'shimmer': return algorithm === 'ambient' ? 'ambientShimmer' : undefined
     case 'grainPosition': return taps ? undefined : 'grainPosition'
     case 'grainDensity': return taps ? undefined : 'grainDensity'
     case 'grainPitch': return 'grainPitch'
@@ -47,7 +47,7 @@ export function movedParameter(target: Target, { mode, taps }: Pick<Situation, '
 export function whyStill(target: Target, now: Situation): string {
   if (target === 'off') return ''
   const grains = target.startsWith('grain')
-  if (movedParameter(target, now) === undefined) return grains ? 'Not in Taps' : 'Not in this mode'
+  if (movedParameter(target, now) === undefined) return grains ? 'Not in Taps' : 'Not in this reverb'
   if (grains && !now.grainsOn) return 'Grains are off'
   if (target === 'grainDensity' && now.timed) return 'Set by Timing'
   if (now.held && ['tone', 'lowCut', 'shimmer'].includes(target)) return 'Held'
@@ -68,13 +68,13 @@ const across = (phase: number) => (5 + 74 * phase).toFixed(1)
 const up = (value: number) => (17 - 12 * value).toFixed(1)
 
 /** What the page needs to know of the settings around the LFOs. */
-export function readSituation(mode: string): Situation {
+export function readSituation(algorithm: string): Situation {
   return {
-    mode,
+    algorithm,
     taps: getComboBoxState('grainEngine').getChoiceIndex() === 1,
     grainsOn: getToggleState('grainOn').getValue(),
     timed: getComboBoxState('grainTiming').getChoiceIndex() >= 2, // after Random and Even
-    held: mode === 'ambient' && getToggleState('ambientHold').getValue() && !getToggleState('ambientPlayOver').getValue(),
+    held: algorithm === 'ambient' && getToggleState('ambientHold').getValue() && !getToggleState('ambientPlayOver').getValue(),
   }
 }
 
@@ -86,13 +86,13 @@ export function targetOf(n: number): Target {
 }
 
 /** Follows the plugin's LFOs: the curves and dots in the strip, and the marks on the knobs. */
-export function bindLfos(root: Document, mode: () => string): void {
+export function bindLfos(root: Document, algorithm: () => string): void {
   let marked: HTMLElement[] = []
 
   window.__JUCE__.backend.addEventListener('meter', (payload) => {
     const views = (payload as { lfos?: LfoView[] }).lfos
     if (!views) return
-    const now = readSituation(mode())
+    const now = readSituation(algorithm())
     const pushes = new Map<string, number>()
 
     for (const n of lfos) {

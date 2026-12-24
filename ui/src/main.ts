@@ -9,7 +9,7 @@ import { bindAudition } from './audition'
 import { bindIdle } from './idle'
 import { bindLfos } from './lfos'
 import { bindMeter } from './meter'
-import { bindModes } from './modes'
+import { bindAlgorithms, groupByFamily } from './algorithms'
 import { bindPanel, milliseconds } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
 import { bindPlot, headDelay, noteName } from './plot'
@@ -129,16 +129,18 @@ async function start(): Promise<void> {
   bindMeter(element('#meter-left'), element('#meter-right'))
 
   const parameters = await bindParameters(document, { format: formats })
+  const menu = element('#algorithm')
+  if (menu instanceof HTMLSelectElement) groupByFamily(menu)
   const panel = bindPanel(document)
 
-  let mode = 'plate'
+  let algorithm = 'plate'
   const dampingMax = parameters.find((p) => p.id === 'damping')?.max ?? 20000
-  const redraw = bindPlot(element('.plot'), element('.caption'), () => mode, dampingMax)
-  const refreshIdle = bindIdle(document, parameters, () => mode)
-  bindLfos(document, () => mode)
-  bindModes(document, parameters, 'mode', (shown) => {
-    mode = shown
-    panel.modeChanged()
+  const redraw = bindPlot(element('.plot'), element('.caption'), () => algorithm, dampingMax)
+  const refreshIdle = bindIdle(document, parameters, () => algorithm)
+  bindLfos(document, () => algorithm)
+  bindAlgorithms(document, parameters, 'algorithm', (shown) => {
+    algorithm = shown
+    panel.algorithmChanged()
     redraw()
     refreshIdle()
   })

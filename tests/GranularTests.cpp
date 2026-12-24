@@ -5,8 +5,8 @@
 #include "../Source/dsp/Granulator.h"
 #include "../Source/dsp/Random.h"
 #include "../Source/dsp/Units.h"
-#include "../Source/modes/Plates.h"
-#include "../Source/modes/Granulators.h"
+#include "../Source/algorithms/Plates.h"
+#include "../Source/algorithms/Granulators.h"
 
 #include <juce_core/juce_core.h>
 
@@ -49,7 +49,7 @@ namespace
 
     // A history long enough for every setting the spec allows: the
     // granulator's own.
-    DelayLine makeHistory (double seconds = liv::modes::granulator.history.value)
+    DelayLine makeHistory (double seconds = liv::algorithms::granulator.history.value)
     {
         DelayLine history;
         history.prepare (toSamples (Seconds { seconds }, Hertz { rate }));
@@ -592,22 +592,22 @@ public:
 
         beginTest ("descriptions are checked: a history too short for 6 s + 2 s and a reversed 2 s grain is refused");
         {
-            expect (isValid (liv::modes::granulator));
-            auto shortHistory = liv::modes::granulator;
+            expect (isValid (liv::algorithms::granulator));
+            auto shortHistory = liv::algorithms::granulator;
             shortHistory.history = 11.9_s;
             expect (! isValid (shortHistory));
-            auto badLimit = liv::modes::granulator;
+            auto badLimit = liv::algorithms::granulator;
             badLimit.feedbackKnee = badLimit.feedbackCeiling;
             expect (! isValid (badLimit));
         }
 
         beginTest ("Grain amount 0 is bit-identical to the plate alone");
         {
-            Granulator pre { liv::modes::granulator };
+            Granulator pre { liv::algorithms::granulator };
             pre.prepare (context);
             pre.set (EmitterSettings {});
 
-            Plate alone { liv::modes::dattorroPlate }, fed { liv::modes::dattorroPlate };
+            Plate alone { liv::algorithms::dattorroPlate }, fed { liv::algorithms::dattorroPlate };
             alone.prepare (context);
             fed.prepare (context);
 
@@ -629,7 +629,7 @@ public:
 
         beginTest ("centred grains: the stereo call's average is the mono call's output");
         {
-            Granulator mono { liv::modes::granulator }, stereo { liv::modes::granulator };
+            Granulator mono { liv::algorithms::granulator }, stereo { liv::algorithms::granulator };
             mono.prepare (context);
             stereo.prepare (context);
             EmitterSettings s;
@@ -653,7 +653,7 @@ public:
 
         beginTest ("at Grain amount 0 the stereo call passes both channels unchanged");
         {
-            Granulator pre { liv::modes::granulator };
+            Granulator pre { liv::algorithms::granulator };
             pre.prepare (context);
             pre.set (EmitterSettings {});
             float l = 0.0f, r = 0.0f;
@@ -664,7 +664,7 @@ public:
 
         beginTest ("at Grain amount 1 the grains repeat the input from their source position");
         {
-            Granulator pre { liv::modes::granulator };
+            Granulator pre { liv::algorithms::granulator };
             pre.prepare (context);
             EmitterSettings s;
             s.position = 300_ms;
@@ -705,7 +705,7 @@ public:
         {
             for (const auto on : { true, false })
             {
-                Granulator g { liv::modes::granulator };
+                Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
                 g.set (washSettings());
                 g.setFeedback (on ? 0.0f : 1.0f);
@@ -736,7 +736,7 @@ public:
         // the history's peak once the burst has passed.
         const auto washAfterBurst = [&context, &washSettings] (float feedback, double from)
         {
-            Granulator g { liv::modes::granulator };
+            Granulator g { liv::algorithms::granulator };
             g.prepare (context);
             g.set (washSettings());
             g.setFeedback (feedback);
@@ -762,7 +762,7 @@ public:
             const auto [early, peakEarly] = washAfterBurst (1.0f, 1.0);
             const auto [late, peakLate] = washAfterBurst (1.0f, 9.0);
             expectGreaterThan (late, 0.3 * early);
-            expectLessOrEqual (std::max (peakEarly, peakLate), liv::modes::granulator.feedbackCeiling);
+            expectLessOrEqual (std::max (peakEarly, peakLate), liv::algorithms::granulator.feedbackCeiling);
             logMessage ("Feedback 1: RMS " + juce::String (early, 4) + " at 1 s, " + juce::String (late, 4) + " at 9 s; history peak " + juce::String (peakLate, 3));
         }
 
@@ -781,7 +781,7 @@ public:
             // so that the mean is what shows.
             const auto fallDb = [&context] (float spray, bool wide)
             {
-                Granulator g { liv::modes::granulator };
+                Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
                 EmitterSettings s;
                 s.duration = 100_ms;
@@ -791,7 +791,7 @@ public:
                 s.shape = 0.5f;
                 s.width = spray;
                 g.set (s);
-                g.setFeedback (1.0f / liv::modes::granulator.largestFeedbackGain);
+                g.setFeedback (1.0f / liv::algorithms::granulator.largestFeedbackGain);
 
                 Random noise { 9 };
                 auto early = 0.0, late = 0.0;
@@ -822,7 +822,7 @@ public:
 
         beginTest ("a left-only source stays left, through the feedback too");
         {
-            Granulator g { liv::modes::granulator };
+            Granulator g { liv::algorithms::granulator };
             g.prepare (context);
             auto s = washSettings();
             s.width = 0.0f;
@@ -860,7 +860,7 @@ public:
             // follow each other every 500 ms.
             const auto run = [&context] (bool setsTone, double cutoff)
             {
-                auto g = std::make_unique<Granulator> (liv::modes::granulator);
+                auto g = std::make_unique<Granulator> (liv::algorithms::granulator);
                 g->prepare (context);
                 EmitterSettings s;
                 s.duration = 50_ms;
@@ -913,7 +913,7 @@ public:
         {
             const auto run = [&context] (float amount, bool impulse, double seconds)
             {
-                auto g = std::make_unique<Granulator> (liv::modes::granulator);
+                auto g = std::make_unique<Granulator> (liv::algorithms::granulator);
                 if (amount >= 0.0f)
                     g->setDiffusion (amount);
                 g->prepare (context);
@@ -967,7 +967,7 @@ public:
 
         beginTest ("the Freeze send is Feedback, faded in and out over 10 ms, and ignores the mute");
         {
-            Granulator g { liv::modes::granulator };
+            Granulator g { liv::algorithms::granulator };
             g.setFeedback (0.6f);
             g.prepare (context);
             g.set (washSettings());
@@ -999,7 +999,7 @@ public:
 
         beginTest ("after Freeze the history doesn't change, and the grains still play");
         {
-            Granulator g { liv::modes::granulator };
+            Granulator g { liv::algorithms::granulator };
             g.prepare (context);
             g.set (washSettings());
 
@@ -1045,7 +1045,7 @@ public:
             // grains cross the seam where the head stopped and started.
             const auto largestStep = [&context] (bool freezes)
             {
-                Granulator g { liv::modes::granulator };
+                Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
                 EmitterSettings s;
                 s.duration = 80_ms;
@@ -1085,7 +1085,7 @@ public:
             // overlap 400, but the cloud holds 128.
             const auto levelAt = [this, &context] (double density)
             {
-                Granulator g { liv::modes::granulator };
+                Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
                 EmitterSettings s;
                 s.duration = 2_s;
@@ -1124,7 +1124,7 @@ public:
 
             for (int trial = 0; trial < 24; ++trial)
             {
-                Granulator pre { liv::modes::granulator };
+                Granulator pre { liv::algorithms::granulator };
                 pre.prepare (context);
                 EmitterSettings s;
                 s.duration = Seconds { 0.005 + 1.995 * pick.uniform() };
@@ -1165,7 +1165,7 @@ public:
             // figures.
             const auto measure = [this, &context] (const EmitterSettings& settings, float feedback, const juce::String& name)
             {
-                Granulator g { liv::modes::granulator };
+                Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
                 g.set (settings);
                 g.setFeedback (feedback);

@@ -45,16 +45,16 @@ build installs the plugins into your user plug-in folders. To skip that, add
 
 ## Package it for macOS
 
-To build for Intel and Apple silicon and zip the three formats, run this
-command:
+To build for Intel and Apple silicon and zip the formats, together and one by
+one, run this command:
 
 ```sh
 scripts/package-mac.sh
 ```
 
-The zip goes in `build-universal/`. It is signed ad hoc, without an Apple
+The zips go in `build-universal/`. The plugin is signed ad hoc, without an Apple
 Developer ID, so macOS blocks it until the user allows it.
-`scripts/install-mac.txt`, which goes in the zip, tells them how.
+`scripts/install-mac.txt`, which goes in each zip, tells them how.
 
 ## How the page reaches the plugin
 
@@ -115,7 +115,7 @@ aren't connected, because there is no plugin behind it.
 | `ctest --test-dir build` | `render`: the plugin's processing, and saving and restoring state. `dsp`: each reverb, echo and stage on its own. `audition`: the Standalone app's test player. `bindings`: every parameter has the right relay and attachment, and `getParameterInfo` describes it. `resources`: every file in `ui/dist` is served unchanged with its MIME type, and nothing else is. |
 | `pnpm test`, in `ui/` | The page against a stand-in JUCE backend: initial values, what each control sends, the meter, and the notice without a plugin. |
 | `pnpm typecheck` and `pnpm lint`, in `ui/` | The page's types, and ESLint with typescript-eslint's strict rules. |
-| `scripts/test-rename.sh` | For each kind, renames a copy of the template, builds it and runs its tests. |
+| `scripts/test-rename.sh` | Renames a copy of the plugin, builds it and runs its tests. |
 | `python3 scripts/check-docs.py` | Every file, script and C++ name the agent docs mention exists. |
 
 `docs/agents/testing.md` describes each test.

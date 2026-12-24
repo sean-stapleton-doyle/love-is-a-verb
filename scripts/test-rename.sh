@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Checks that the template still builds after scripts/rename.py, for each
-# plugin kind: copies the working tree to a temporary folder, then for each
-# kind renames it, builds it and runs its tests. The copies don't install
-# their plugins (COPY_PLUGINS=OFF).
+# Checks that the plugin still builds after scripts/rename.py: copies the
+# working tree to a temporary folder, renames it, builds it and runs its
+# tests. The copy doesn't install its plugins (COPY_PLUGINS=OFF).
 #
-#   scripts/test-rename.sh                 every kind
+# Love Is A Verb is an effect only (Source/PluginProcessor.h says so with a
+# static_assert), so effect is the only kind checked unless you name others.
+#
+#   scripts/test-rename.sh                 the effect
 #   scripts/test-rename.sh instrument      one kind
 set -euo pipefail
 
@@ -13,7 +15,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 kinds=("$@")
-[ ${#kinds[@]} -eq 0 ] && kinds=(effect instrument midi-effect)
+[ ${#kinds[@]} -eq 0 ] && kinds=(effect)
 
 # Share JUCE with the original checkout rather than cloning it again.
 export CPM_SOURCE_CACHE="${CPM_SOURCE_CACHE:-$root/.cpm}"

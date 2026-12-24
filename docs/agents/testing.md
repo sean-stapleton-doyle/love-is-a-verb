@@ -102,12 +102,12 @@ cd ui && pnpm test
 
 | Command | What it checks |
 |---|---|
-| `scripts/test-rename.sh` | Copies the working tree, then for each kind renames the copy, builds it, runs its tests and checks the VST3 bundle ID and the AU type. Pass a kind (`scripts/test-rename.sh instrument`) to check only that one. |
+| `scripts/test-rename.sh` | Copies the working tree, renames the copy, builds it, runs its tests and checks the VST3 bundle ID and the AU type. It checks the effect kind only, because the plugin refuses to compile as another. |
 | `python3 scripts/check-docs.py` | Every path, script and `ui/package.json` script named in `AGENTS.md` and `docs/agents/` exists. |
 
 Run `scripts/test-rename.sh` after changing `scripts/rename.py`, the
-identity block, the kind block or anything kind-specific. It builds JUCE once
-per kind, so it takes a few minutes.
+identity block or the kind block. It builds JUCE from scratch, so it takes a
+few minutes.
 
 ## CI
 

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds the plugin for Intel and Apple silicon, signs it ad hoc and zips the
-# three formats with their licences. The zip goes in build-universal/.
+# Builds the plugin for Intel and Apple silicon, signs it ad hoc and zips it
+# with its licences: one zip with the three formats, and one for each format.
+# The zips go in build-universal/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,7 +17,7 @@ cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build "$build"
 
 out="$build/$name"
-rm -rf "$out" "$out.zip"
+rm -rf "$out" "$out"-* "$out"*.zip
 mkdir -p "$out"
 artefacts="$build/LoveIsAVerb_artefacts/Release"
 ditto "$artefacts/VST3/$product.vst3" "$out/$product.vst3"
@@ -34,4 +35,13 @@ cp LICENSE NOTICES.md "$out/"
 cp ui/fonts-OFL.txt "$out/"
 sed "s/@VERSION@/$version/g" scripts/install-mac.txt > "$out/Install.txt"
 ditto -c -k --keepParent "$out" "$out.zip"
-echo "Packaged $out.zip"
+
+for format in VST3:vst3 AU:component Standalone:app; do
+    one="$out-${format%%:*}"
+    mkdir "$one"
+    ditto "$out/$product.${format##*:}" "$one/$product.${format##*:}"
+    cp "$out"/{Install.txt,LICENSE,NOTICES.md,fonts-OFL.txt} "$one/"
+    ditto -c -k --keepParent "$one" "$one.zip"
+done
+
+ls -1 "$out"*.zip

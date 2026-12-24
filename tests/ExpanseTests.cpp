@@ -23,7 +23,7 @@ namespace
 
     std::unique_ptr<ExpanseReverb> make (const ExpanseSettings& s, double sampleRate = rate)
     {
-        auto r = std::make_unique<ExpanseReverb> (liv::algorithms::expanseWide);
+        auto r = std::make_unique<ExpanseReverb> (liv::algorithms::expanse, liv::algorithms::expanseStyles);
         r->set (s);
         r->prepare ({ sampleRate, 64 });
         return r;
@@ -281,8 +281,8 @@ public:
                 r->processParts (0.35f * left.next(), 0.35f * right.next());
                 tank = std::max (tank, r->tankLevel());
             }
-            logMessage ("lines at most " + juce::String (tank, 2) + " of " + juce::String (liv::algorithms::expanseWide.limitKnee, 2));
-            expectLessThan (tank, liv::algorithms::expanseWide.limitKnee);
+            logMessage ("lines at most " + juce::String (tank, 2) + " of " + juce::String (liv::algorithms::expanse.limitKnee, 2));
+            expectLessThan (tank, liv::algorithms::expanse.limitKnee);
         }
     }
 };

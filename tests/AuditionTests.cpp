@@ -924,7 +924,7 @@ public:
                     ++count;
                     expect (parameters != nullptr && parameters->hasProperty (ranged->getParameterID()), ranged->getParameterID());
                 }
-            expectEquals (count, 81);
+            expectEquals (count, 82);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decayTime")), 1.5, 1.0e-6);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("predelay")), 20.0, 1.0e-6);
         }

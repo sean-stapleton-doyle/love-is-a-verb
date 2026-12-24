@@ -219,6 +219,7 @@ target_sources(PluginTests
         tests/LfoTests.cpp
         tests/LfoRenderTests.cpp
         tests/ExpanseTests.cpp
+        tests/ExpanseStyleTests.cpp
         tests/TapTests.cpp
         tests/AuditionTests.cpp
         tests/TapeEchoTests.cpp)

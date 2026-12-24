@@ -256,6 +256,26 @@ describe('algorithms', () => {
     showAlgorithm(0)
   })
 
+  test('the Style menu shows in Expanse alone, and names its line and its Density knob', () => {
+    const style = query('#style') as HTMLSelectElement
+    expect(visible(style)).toBe(false)
+    showAlgorithm(5)
+    expect(visible(style)).toBe(true)
+    expect([...style.options].map((o) => o.text)).toEqual(['Wide', 'Gather', 'Cluster', 'Swell', 'Twins', 'Halo'])
+    const pick = (index: number) => { fire('__juce__comboBoxexpanseStyle', { eventType: 'valueChanged', value: index / 15 }) }
+    const lines = [0, 1, 2, 3, 4, 5].map((index) => {
+      pick(index)
+      expect(query('#style-density').textContent).toBe(index === 5 ? 'Reverb' : 'Density')
+      return query('#style-blurb').textContent
+    })
+    expect(new Set(lines).size).toBe(6)
+    pick(9)
+    expect(style.selectedOptions[0]?.text).toBe('Wide')
+    expect(query('#style-blurb').textContent).toBe(lines[0])
+    pick(0)
+    showAlgorithm(0)
+  })
+
   test('choosing Moorer sends its normalised index', () => {
     const select = query('select[data-param="algorithm"]') as HTMLSelectElement
     select.value = '1'

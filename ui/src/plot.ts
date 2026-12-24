@@ -4,6 +4,7 @@
 // illustrate the algorithm; they aren't measurements.
 
 import { getComboBoxState, getSliderState, getToggleState } from './juce/index.js'
+import { styleAt, type Style } from './styles'
 
 /** The values the graph reads, in the parameters' own units. */
 export interface PlotValues {
@@ -48,6 +49,8 @@ export interface PlotValues {
   playOver: boolean
   /** Expanse's: Decay and Delay in seconds, the rest 0 to 1. */
   expanseDecay: number
+  /** The Style menu's index. */
+  style: number
   expanseDelay: number
   expanseWarp: number
   density: number
@@ -256,16 +259,27 @@ export function climbed(shimmer: number, size: number, time: number): number {
   return 1 - (1 - eachPass) ** (Math.max(0, time) / (0.135 * size))
 }
 
-// Expanse's lines at Warp 1, as shares of Delay, and how much its output
-// listens across: expanseWide in Source/algorithms/Expanses.h.
-const expanseRatios = [
-  [1, 0.8713, 0.7391, 0.6317, 0.5279, 0.4457, 0.3691, 0.3083],
-  [1, 0.9287, 0.8039, 0.6833, 0.5741, 0.4871, 0.4073, 0.3347],
-] as const
+// How much Expanse's output listens across: expanse in Source/algorithms/Expanses.h.
 const expanseAcross = 2.5
-/** The graph shows this many Delays of Expanse, in steps of a 60th of one. */
-const expanseDelays = 4
+/** The graph shows this many Delays of Expanse, in steps of a 60th of one; Swell takes longer to rise. */
+const expanseDelays = (style: Style) => (style.swell > 0 ? 6 : 4)
 const expanseSteps = 60
+/** The longest swell, in seconds. */
+const longestSwell = 4
+const swellLength = (style: Style, v: PlotValues) => Math.min(style.swell, longestSwell / v.expanseDelay)
+
+/** What goes into Expanse's lines for a click, step by step: the click, a pair, or a swell. */
+function expanseEntry(style: Style, v: PlotValues): number[] {
+  if (style.swell > 0) {
+    const steps = Math.max(1, Math.round(swellLength(style, v) * expanseSteps))
+    const power = Math.sqrt(((steps + 1) * (2 * steps + 1)) / (6 * steps))
+    // Uneven signs, as the swell's taps have, so that they don't pile up.
+    return Array.from({ length: steps + 1 }, (_, n) => ((Math.sin(n * n * 1.7) < 0 ? -1 : 1) * n) / steps / power)
+  }
+  const entry = [1 / Math.hypot(1, style.twinLevel)]
+  if (style.twin > 0) entry[Math.round(style.twin * expanseSteps)] = style.twinLevel / Math.hypot(1, style.twinLevel)
+  return entry
+}
 
 const sign = (row: number, column: number) => {
   let bits = row & column
@@ -280,43 +294,59 @@ const sign = (row: number, column: number) => {
  * smear, motion and colour.
  */
 export function expanseEchoes(v: PlotValues): number[] {
-  const angle = (v.density * Math.PI) / 4
-  const [c, s] = [Math.cos(angle), Math.sin(angle)]
+  const style = styleAt(v.style)
+  const steps = expanseDelays(style) * expanseSteps
+  // The matrix's angles within a side's first four lines, its last four, and
+  // between the two. Halved, only the echo mixes with nothing.
+  const mixed = (v.density * Math.PI) / 4
+  const [first, second, joint] = style.halves ? [0, Math.PI / 4, 0] : [mixed, mixed, mixed]
   const lines = [0, 1].flatMap((side) => {
     const still = [...Array(8).keys()].map((j) =>
-      [1, 2, 4].reduce((share, bit) => share * (j & bit ? Math.sin(angle / 2) : Math.cos(angle / 2)), 1))
+      [1, 2, 4].reduce((share, bit) => {
+        const angle = bit === 4 ? joint : j < 4 ? first : second
+        return share * (j & bit ? Math.sin(angle / 2) : Math.cos(angle / 2))
+      }, 1))
     const raw = still.map((_, j) => sign(side ? 5 : 3, j))
     const along = raw.reduce((sum, x, j) => sum + x * (still[j] ?? 0), 0)
     const other = raw.map((x, j) => x - along * (still[j] ?? 0))
-    const across = (expanseAcross * Math.sin(2 * angle)) / Math.hypot(...other)
+    const across = (expanseAcross * Math.sin(2 * mixed)) / Math.hypot(...other)
     return still.map((share, j) => {
-      const ratio = (expanseRatios[side]?.[j] ?? 1) ** v.expanseWarp
+      const ratio = (style.ratios[side]?.[j] ?? 1) ** v.expanseWarp
+      const reverb = style.halves && j >= 4
       return {
-        side, j, enter: share, hear: share + across * (other[j] ?? 0),
-        length: Math.round(ratio * expanseSteps),
-        gain: 10 ** ((-3 * ratio * v.expanseDelay) / v.expanseDecay),
-        buffer: new Float64Array(expanseDelays * expanseSteps + 1),
+        side, j,
+        enter: reverb ? 0 : share,
+        hear: reverb ? Math.sin((v.density * Math.PI) / 2) * sign(1, j) : style.halves ? share : share + across * (other[j] ?? 0),
+        sent: reverb ? 0.5 : 0,
+        length: Math.max(1, Math.round(ratio * expanseSteps)),
+        gain: 10 ** ((-3 * ratio * v.expanseDelay) / (reverb ? v.expanseDecay / 4 : v.expanseDecay)),
+        buffer: new Float64Array(steps + 1),
       }
     })
   })
 
+  const entry = expanseEntry(style, v)
   const out: number[] = []
-  for (let n = 0; n <= expanseDelays * expanseSteps; n++) {
+  for (let n = 0; n <= steps; n++) {
     const heard = [0, 0]
     const x = lines.map((line) => {
       const y = n >= line.length ? line.gain * (line.buffer[n - line.length] ?? 0) : 0
       heard[line.side] = (heard[line.side] ?? 0) + line.hear * y
       return y
     })
+    const echo = [x[0] ?? 0, x[8] ?? 0]
     for (const bit of [1, 2, 4])
       for (let i = 0; i < 16; i++)
         if (!(i & bit)) {
+          const angle = bit === 4 ? joint : (i & 4) === 0 ? first : second
+          const [c, s] = [Math.cos(angle), Math.sin(angle)]
           const [a, b] = [x[i] ?? 0, x[i | bit] ?? 0]
           x[i] = c * a + s * b
           x[i | bit] = s * a - c * b
         }
-    // The sides swap, and the click comes in.
-    for (const line of lines) line.buffer[n] = (x[(1 - line.side) * 8 + line.j] ?? 0) + (n === 0 ? line.enter : 0)
+    // The sides swap, and the sound comes in; halved, so do the echoes.
+    for (const line of lines)
+      line.buffer[n] = (x[(1 - line.side) * 8 + line.j] ?? 0) + line.enter * (entry[n] ?? 0) + line.sent * (echo[line.side] ?? 0)
     out.push(Math.max(Math.abs(heard[0] ?? 0), Math.abs(heard[1] ?? 0)))
   }
   return out
@@ -460,7 +490,7 @@ export function plot(algorithm: string, v: PlotValues): PlotPaths {
     p.end = v.hold ? Infinity : until
   } else if (algorithm === 'expanse') {
     // The first echoes of a click, a stem each, under the line of the decay.
-    const window = pd + expanseDelays * v.expanseDelay
+    const window = pd + expanseDelays(styleAt(v.style)) * v.expanseDelay
     const xOf = (time: number) => left + (time / window) * (right - left)
     const echoes = expanseEchoes(v)
     p.stems = echoes
@@ -520,11 +550,17 @@ export function caption(algorithm: string, v: PlotValues): string {
     return `${swells}, then fades over ${seconds(v.ambientDecay)}`
   }
   if (algorithm === 'expanse') {
-    if (v.expanseWarp < 0.005 || v.density < 0.005) return `An echo every ${span(v.expanseDelay)}, fading over ${seconds(v.expanseDecay)}`
-    const from = span(v.expanseDelay * (expanseRatios[0][7] ** v.expanseWarp))
+    const style = styleAt(v.style)
+    const gone = `gone in ${seconds(v.expanseDecay)}`
+    // Measured: the peak comes about nine tenths of a Delay after the swell's end.
+    if (style.swell > 0) return `Loudest after ${((swellLength(style, v) + 0.9) * v.expanseDelay).toFixed(1)} s, ${gone}`
+    if (style.twin > 0) return `Pairs ${span(style.twin * v.expanseDelay)} apart, every ${span(v.expanseDelay)}`
+    if (style.halves && v.density >= 0.005) return `An echo every ${span(v.expanseDelay)}, each in a reverb`
+    if (v.expanseWarp < 0.005 || v.density < 0.005 || style.halves) return `An echo every ${span(v.expanseDelay)}, fading over ${seconds(v.expanseDecay)}`
+    const from = span(v.expanseDelay * ((style.ratios[0]?.[7] ?? 1) ** v.expanseWarp))
     const to = span(v.expanseDelay)
     const start = from.endsWith(' ms') === to.endsWith(' ms') ? from.replace(/ m?s$/, '') : from
-    return `Echoes at ${start} to ${to}, gone in ${seconds(v.expanseDecay)}`
+    return `Echoes at ${start} to ${to}, ${gone}`
   }
   return 'The wobble is the tank’s modulation'
 }
@@ -537,6 +573,7 @@ export function caption(algorithm: string, v: PlotValues): string {
 export function bindPlot(svg: Element, text: HTMLElement, algorithm: () => string, dampingMax: number): () => void {
   const states = Object.fromEntries(plotParameters.map((id) => [id, getSliderState(id)]))
   const heads = getComboBoxState('tapeHeads')
+  const style = getComboBoxState('expanseStyle')
   const hold = getToggleState('ambientHold')
   const playOver = getToggleState('ambientPlayOver')
   const values = (): PlotValues => {
@@ -552,7 +589,7 @@ export function bindPlot(svg: Element, text: HTMLElement, algorithm: () => strin
       brightness: value('resonatorBrightness'), position: value('resonatorPosition'),
       ambientDecay: value('ambientDecay'), bloom: value('ambientBloom'), shimmer: value('ambientShimmer'),
       hold: hold.getValue(), playOver: playOver.getValue(),
-      expanseDecay: value('expanseDecay'), expanseDelay: value('expanseDelay'),
+      style: style.getChoiceIndex(), expanseDecay: value('expanseDecay'), expanseDelay: value('expanseDelay'),
       expanseWarp: value('expanseWarp'), density: value('expanseDensity'),
     }
   }
@@ -568,7 +605,7 @@ export function bindPlot(svg: Element, text: HTMLElement, algorithm: () => strin
     text.textContent = caption(algorithm(), v)
   }
 
-  for (const state of [...Object.values(states), heads, hold, playOver]) {
+  for (const state of [...Object.values(states), heads, style, hold, playOver]) {
     state.valueChangedEvent.addListener(draw)
     state.propertiesChangedEvent.addListener(draw)
   }

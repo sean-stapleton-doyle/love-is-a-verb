@@ -32,6 +32,7 @@ namespace
     constexpr int resonatorAlgorithm = static_cast<int> (params::Algorithm::resonator);
     constexpr int ambientAlgorithm = static_cast<int> (params::Algorithm::ambient);
     constexpr int expanseAlgorithm = static_cast<int> (params::Algorithm::expanse);
+    static_assert (params::expanseStyleCount == static_cast<int> (liv::algorithms::expanseStyles.size()));
     static_assert (static_cast<int> (params::Heads::all) + 1 == static_cast<int> (liv::dsp::headChoices.size()));
 
     // Each instance's flutter, noise and springs from a seed of its own, so
@@ -168,6 +169,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::ambientDepth),
                valueOf (state, params::ambientHold),
                valueOf (state, params::ambientPlayOver),
+               valueOf (state, params::expanseStyle),
                valueOf (state, params::expanseDecay),
                valueOf (state, params::expanseDelay),
                valueOf (state, params::expanseWarp),
@@ -194,7 +196,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
       spectral (liv::algorithms::spectralCloud),
       resonator (liv::algorithms::resonatorBank),
       ambient (liv::algorithms::ambientSpace),
-      expanse (liv::algorithms::expanseWide),
+      expanse (liv::algorithms::expanse, liv::algorithms::expanseStyles),
       knobs { state.getParameterRange (params::mix), state.getParameterRange (params::damping),
               state.getParameterRange (params::resonatorBrightness), state.getParameterRange (params::treble),
               state.getParameterRange (params::ambientTone), state.getParameterRange (params::expanseTone),
@@ -309,6 +311,7 @@ liv::dsp::ExpanseSettings PluginProcessor::expanseSettings() const
 {
     liv::dsp::ExpanseSettings s;
     s.predelay = smoothed.predelay;
+    s.style = juce::roundToInt (values.expanseStyle.load());   // a spare place is Wide
     s.decayTime = liv::units::Seconds { values.expanseDecay.load() };
     s.delay = liv::units::Seconds { values.expanseDelay.load() };
     s.warp = values.expanseWarp.load();
@@ -645,7 +648,10 @@ double PluginProcessor::getTailLengthSeconds() const
     }
     else if (algorithm == expanseAlgorithm)
     {
-        decayTime = { static_cast<double> (values.expanseDecay.load()) };
+        const auto style = juce::roundToInt (values.expanseStyle.load());
+        const auto& numbers = liv::algorithms::expanseStyles[static_cast<std::size_t> (style < params::expanseStyleCount ? style : 0)];
+        decayTime = liv::units::Seconds { values.expanseDecay.load() }
+                  + liv::dsp::expanseEntryLength (numbers, { values.expanseDelay.load() }, liv::algorithms::expanse);
     }
 
     const auto algorithmTail = decayTime.value + values.predelay.load() / 1000.0;

@@ -60,7 +60,7 @@ namespace liv::dsp
         {
             for (auto& s : stages)
                 s.reset();
-            line.reset();
+            written = 0.0;   // clearing the line would take too long: what is older is never read
             current = tapsFor (wanted);
             fade = 1.0f;
         }
@@ -81,6 +81,7 @@ namespace liv::dsp
             for (auto& s : stages)
                 x = s.process (x);
             line.write (x);   // write, then read: a tap at 1 is the sample itself
+            written += 1.0;
 
             auto y = sum (current);
             if (fade < 1.0f)
@@ -129,7 +130,7 @@ namespace liv::dsp
         float sum (const Taps& t) const
         {
             auto y = 0.0f;
-            for (std::size_t i = 0; i < t.count; ++i)
+            for (std::size_t i = 0; i < t.count && t.at[i] <= written; ++i)   // in order of age
                 y += t.gain[i] * line.read<interpolation::None> (t.at[i]);
             return y;
         }
@@ -139,7 +140,7 @@ namespace liv::dsp
         std::array<double, bloomTaps> jitter {};
         std::array<float, bloomTaps> signs {};
         DelayLine line;
-        double sampleRate = 48000.0, wanted = 0.0;
+        double sampleRate = 48000.0, wanted = 0.0, written = 0.0;
         Taps current, old;
         float fade = 1.0f, fadeStep = 1.0f / 4800.0f;
     };

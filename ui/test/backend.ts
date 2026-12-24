@@ -95,6 +95,8 @@ export const parameters: ParameterInfo[] = [
   { id: 'lfo2Amount', name: 'LFO 2 amount', kind: 'slider', min: -1, max: 1, skew: 1, interval: 0.001, def: 0.25, label: '' },
   { id: 'lfo2Target', name: 'LFO 2 target', kind: 'choice', min: 0, max: 9, skew: 1, interval: 1, def: 0, label: '',
     choices: ['Off', 'Mix', 'Tone', 'Low cut', 'Width', 'Echo density', 'Shimmer', 'Grain position', 'Grain density', 'Grain pitch'] },
+  { id: 'expanseStyle', name: 'Expanse style', kind: 'choice', min: 0, max: 15, skew: 1, interval: 1, def: 0, label: '',
+    choices: withSpares(['Wide', 'Gather', 'Cluster', 'Swell', 'Twins', 'Halo'], 16) },
   { id: 'expanseDecay', name: 'Expanse decay', kind: 'slider', min: 1, max: 120, skew: skewFor(1, 120, 15), interval: 0.1, def: 20, label: 's' },
   { id: 'expanseDelay', name: 'Expanse delay', kind: 'slider', min: 0.05, max: 2, skew: skewFor(0.05, 2, 0.5), interval: 0.001, def: 0.6, label: 's' },
   { id: 'expanseWarp', name: 'Expanse warp', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.6, label: '' },

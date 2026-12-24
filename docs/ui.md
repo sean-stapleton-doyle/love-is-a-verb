@@ -45,7 +45,7 @@ From top to bottom:
 1. **Header**, 68 px, on the algorithm's ground: the title, then Mix, the output meter and Bypass.
 2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and Freeze on the right; under them the engine's cards.
 3. **Order strip**, 52 px, off-white: "Grains → Reverb" (Pre), "Reverb → Grains" (Post), "Side by side" (Parallel), and a line that says what the choice means.
-4. **Reverb**, 316 px, on the algorithm's ground: the heading, the Algorithm menu and the algorithm's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the algorithm's cards.
+4. **Reverb**, 316 px, on the algorithm's ground: the heading, the Algorithm menu, grouped by family, Expanse's Style menu, and the algorithm's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the algorithm's cards.
 5. **LFOs**, 96 px, off-white: LFO 1 on the left and LFO 2 on the right, each with its curve, its Target and Shape menus, Rate and Amount.
 
 Post swaps the two bands; the LFOs stay at the bottom, since they move controls in both. `panel.ts` moves the elements in the document, so the Tab order follows what is seen; a focused control keeps its focus, and while a pointer is down the bands wait, so a drag can end.
@@ -67,6 +67,8 @@ In the Standalone app the test player is a card under the panel, the full width,
 | Expanse | Decay | Echo (Delay, Warp) · Spread (Density, Width) · Tail (Tone, Low cut) · Motion (Rate, Depth) |
 
 - "Half decay" is the `damping` parameter in the FDN (docs/fdn.md, "Damping"); "Late tail" is `decayTime` in Gerzon (docs/gerzon.md, "Decay"), and "Smear" is `decayTime` in Spectral. Ambient's Decay is a parameter of its own, `ambientDecay`, and its Hold and Play over buttons sit beside the Algorithm menu, in this algorithm only (docs/ambient.md, "Parameters"; docs/expanse.md, "Play over"). Expanse's Decay is its own too, `expanseDecay`.
+- Expanse's Style menu sits beside the Algorithm menu. `styles.ts` writes the line that describes each style, and names its Density knob "Reverb" in Halo (docs/algorithms-and-styles.md, "Styles").
+- The menus never show the spare places a host's list has (docs/algorithms-and-styles.md, "Room to grow").
 - A card of three or four controls is twice as wide and carries the class `two`, which gives it two columns.
 - "Wow" is Wow and flutter, whose full name doesn't fit its card; its `aria-label` is the full name.
 - The tape echo has no Decay: its big knob is `repeatRate`, which reads as head 1's delay, 177 ms at 0 to 69 ms at 1 (docs/tape-echo.md, "Speeds and heads"). The Decay knob hides in this algorithm.
@@ -137,7 +139,7 @@ A new control that can be made useless by another belongs in this table and in `
 | Spectral | 24 bars falling from left to right, each moved to where Warp and Shift take it | "Every bin fades on its own · 85 ms behind", or "Held: nothing new gets in" at Refresh 0 |
 | Resonator | a stem for each partial below 20 kHz, on a log frequency axis from 20 Hz, as high as Position and Brightness make it | "64 partials on C3", with the count and note as they are |
 | Ambient | the level rising over Bloom, with the cube of the time, and falling over Decay, filled; dashed, the part Shimmer has moved | "Swells for 0.80 s, then fades over 12.0 s", "Starts at once, then fades over 12.0 s" at Bloom 0; held, "Held: play over it", or "Held: nothing new gets in" with Play over off |
-| Expanse | a click's first echoes over four Delays, as stems, from a small copy of the network; over them, the line of the decay | "An echo every 600 ms, fading over 20.0 s" at Warp or Density 0, otherwise "Echoes at 296 to 600 ms, gone in 20.0 s" |
+| Expanse | a click's first echoes over four Delays, as stems, from a small copy of the network; over them, the line of the decay | "An echo every 600 ms, fading over 20.0 s" at Warp or Density 0, otherwise "Echoes at 296 to 600 ms, gone in 20.0 s"; in Swell, over six Delays, "Loudest after 2.0 s, gone in 20.0 s"; in Twins "Pairs 225 ms apart, every 600 ms"; in Halo "An echo every 600 ms, each in a reverb" |
 
 Gerzon's numbers in the page:
 

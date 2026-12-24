@@ -10,7 +10,7 @@ const defaults: PlotValues = {
   heads: 0, repeatRate: 0.5, intensity: 0.3, echoLevel: 0.5, springLevel: 0.3, bass: 0, treble: 0,
   warp: 0, shift: 0, refresh: 1, pitch: 48, structure: 0.28, brightness: 0.5, position: 0.3,
   ambientDecay: 12, bloom: 0.8, shimmer: 0.25, hold: false, playOver: false,
-  expanseDecay: 20, expanseDelay: 0.6, expanseWarp: 0.6, density: 0.8,
+  style: 0, expanseDecay: 20, expanseDelay: 0.6, expanseWarp: 0.6, density: 0.8,
 }
 
 /** The last point of a path, as numbers. */
@@ -223,6 +223,35 @@ describe('Expanse', () => {
     expect(caption('expanse', { ...defaults, density: 0 })).toBe('An echo every 600 ms, fading over 20.0 s')
     expect(caption('expanse', defaults)).toBe('Echoes at 296 to 600 ms, gone in 20.0 s')
     expect(caption('expanse', { ...defaults, expanseDelay: 1.5 })).toBe('Echoes at 740 ms to 1.50 s, gone in 20.0 s')
+  })
+
+  const heard = (v: typeof defaults) => expanseEchoes(v).flatMap((level, n) => (level > 1e-6 ? [n] : []))
+
+  test('Twins draws pairs, 3/8 of a Delay apart', () => {
+    const v = { ...defaults, style: 4, density: 0 }
+    expect(heard(v)).toEqual([60, 83, 120, 143, 180, 203, 240])
+    expect(caption('expanse', v)).toBe('Pairs 225 ms apart, every 600 ms')
+  })
+
+  test('Swell rises for a few Delays', () => {
+    const v = { ...defaults, style: 3 }
+    const echoes = expanseEchoes(v)
+    const loud = (from: number, to: number) => Math.hypot(...echoes.slice(from, to))
+    expect(loud(120, 180)).toBeGreaterThan(2 * loud(30, 90))
+    expect(loud(180, 240)).toBeGreaterThan(loud(300, 360))
+    expect(caption('expanse', v)).toBe('Loudest after 2.0 s, gone in 20.0 s')
+  })
+
+  test('Halo keeps its echoes and puts Density between them', () => {
+    expect(heard({ ...defaults, style: 5, density: 0 })).toEqual([60, 120, 180, 240])
+    const some = expanseEchoes({ ...defaults, style: 5, density: 0.3 }), more = expanseEchoes({ ...defaults, style: 5, density: 0.9 })
+    expect(some[60]).toBeCloseTo(more[60] ?? 0, 9)
+    expect(Math.hypot(...more.slice(61, 120))).toBeGreaterThan(1.5 * Math.hypot(...some.slice(61, 120)))
+    expect(caption('expanse', { ...defaults, style: 5 })).toBe('An echo every 600 ms, each in a reverb')
+  })
+
+  test('a spare place draws Wide', () => {
+    expect(plot('expanse', { ...defaults, style: 11 })).toEqual(plot('expanse', defaults))
   })
 })
 

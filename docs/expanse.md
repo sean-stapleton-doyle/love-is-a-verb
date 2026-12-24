@@ -91,6 +91,32 @@ Density turns three of the matrix's four steps from 0° to 45°. The fourth alwa
 - **Moving lines** cost the top octave a little on every pass, so at the longest Decay the very highest sounds fade sooner.
 - **Memory**: sixteen lines of 2 s take about 8 MB at 48 kHz and 34 MB at 192 kHz, allocated when the plugin is prepared, whatever the algorithm. Clearing that much on the audio thread would take too long, so a reset only marks where the new sound starts, and nothing older is read.
 
+## Styles
+
+Expanse has six styles, set by its **Style** menu: Wide, Gather, Cluster, Swell, Twins and Halo. [algorithms-and-styles.md](algorithms-and-styles.md) says what each one is. Everything on this page describes **Wide**, the default. The others differ in this:
+
+- **Entry**: Smear is off in Gather. Swell has Ambient's Bloom in its place, and Twins sends the input in twice.
+- **Lines**: Cluster and Halo have shorter ones, so Warp reaches further down.
+- **Matrix**: in Halo, half the lines are an echo that doesn't mix and half are a reverb, and Density is the reverb's level.
+- **Tail length**: Swell adds its rise to it, and Twins the gap between its pair.
+
+Measured at the defaults, at 48 kHz in Release, on the machine it was built on:
+
+| | Wide | Gather | Cluster | Swell | Twins | Halo |
+| --- | --- | --- | --- | --- | --- | --- |
+| Density of a click's tail at 0.4 s, against noise | 0.15 | 0.03 | 0.50 | 0.23 | 0.15 | 0.00 |
+| at 0.7 s | 0.23 | 0.05 | 0.26 | 0.52 | 0.29 | 0.25 |
+| at 2 s | 0.95 | 0.55 | 0.98 | 0.61 | 0.92 | 0.84 |
+| Steady level against Wide | — | −0.3 dB | 0.0 dB | −0.4 dB | 0.0 dB | −0.1 dB |
+| CPU at 48 kHz | 0.5 % | 0.5 % | 0.5 % | 0.6 % | 0.6 % | 0.5 % |
+| CPU at 192 kHz | 2.3 % | 2.3 % | 2.3 % | 2.7 % | 2.5 % | 2.4 % |
+
+- **Wide** is the Expanse from before the styles, bit for bit.
+- **Swell** is loudest 1.05, 2.05 and 4.05 s after a click, for Delays of 0.3, 0.6 and 1.2 s. The first Delay is at least 43 dB quieter.
+- **Halo's reverb against its echo**, from the first echo to the eighth: −5.7 to −3.5 dB at Density 0.25, −0.4 to 1.8 dB at 0.5, 2.6 to 4.8 dB at 1.
+- **Decay** is within 8 % of its time in every style.
+- **Changing style** leaves nothing above 3 kHz in a 220 Hz tone louder than −77 dB.
+
 ## Play over
 
 When Hold is pressed with Play over on, over 50 ms:
@@ -112,6 +138,7 @@ Releasing Hold turns everything back: the halves mix again, and it all fades at 
 | Parameter | ID | Range | Default | Shown |
 | --- | --- | --- | --- | --- |
 | Algorithm | `algorithm` | adds Expanse | Plate | |
+| Style | `expanseStyle` | Wide, Gather, Cluster, Swell, Twins, Halo | Wide | menu |
 | Decay | `expanseDecay` (new) | 1 to 120 s, skewed, centre 15 | 20 s | s |
 | Delay | `expanseDelay` (new) | 0.05 to 2 s, skewed, centre 0.5 | 0.6 s | ms, s |
 | Warp | `expanseWarp` (new) | 0 to 1 | 0.6 | % |

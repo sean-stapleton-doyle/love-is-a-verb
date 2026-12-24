@@ -54,6 +54,7 @@ namespace params
     inline constexpr auto ambientPlayOver = "ambientPlayOver";            // on/off: a hold leaves half the tank live (docs/expanse.md)
 
     // The Expanse algorithm (docs/expanse.md), with a Decay and Tone of its own too.
+    inline constexpr auto expanseStyle = "expanseStyle";                  // choice: ExpanseStyle
     inline constexpr auto expanseDecay = "expanseDecay";                  // s
     inline constexpr auto expanseDelay = "expanseDelay";                  // s, the longest line
     inline constexpr auto expanseWarp = "expanseWarp";                    // 0 equal lines .. 1
@@ -122,6 +123,9 @@ namespace params
     // (docs/algorithms-and-styles.md, "Room to grow").
     enum class Algorithm { plate, moorer, fdn, gerzon, tapeEcho, expanse, ambient, spectral, resonator };
     inline constexpr int algorithmCount = 9, algorithmPlaces = 32;
+    // Spare places here too.
+    enum class ExpanseStyle { wide, gather, cluster, swell, twins, halo };
+    inline constexpr int expanseStyleCount = 6, expanseStylePlaces = 16;
     enum class Heads { one, two, three, oneTwo, twoThree, oneThree, all };
     enum class Timing { random, even, half, quarter, quarterTriplet, eighth, eighthTriplet, sixteenth, sixteenthTriplet, thirtySecond };
     enum class Interval { octaveUp, fifthUp, octaveAndFifth, octaveDown };

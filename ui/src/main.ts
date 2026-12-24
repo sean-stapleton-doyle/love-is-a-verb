@@ -9,6 +9,7 @@ import { bindAudition } from './audition'
 import { bindIdle } from './idle'
 import { bindLfos } from './lfos'
 import { bindMeter } from './meter'
+import { bindStyles } from './styles'
 import { bindAlgorithms, groupByFamily } from './algorithms'
 import { bindPanel, milliseconds } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
@@ -131,6 +132,7 @@ async function start(): Promise<void> {
   const parameters = await bindParameters(document, { format: formats })
   const menu = element('#algorithm')
   if (menu instanceof HTMLSelectElement) groupByFamily(menu)
+  bindStyles(document)
   const panel = bindPanel(document)
 
   let algorithm = 'plate'

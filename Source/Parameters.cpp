@@ -135,6 +135,9 @@ namespace params
             juce::ParameterID { ambientPlayOver, version }, "Ambient play over", true));
 
         // The Expanse algorithm (docs/expanse.md).
+        layout.add (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { expanseStyle, version }, "Expanse style",
+            withSpares ({ "Wide", "Gather", "Cluster", "Swell", "Twins", "Halo" }, expanseStylePlaces), static_cast<int> (ExpanseStyle::wide)));
         layout.add (makeFloat (expanseDecay, "Expanse decay", ranges::expanseDecayS, skewed (ranges::expanseDecayS, 0.1f, 15.0f), "s", 1));
         layout.add (makeFloat (expanseDelay, "Expanse delay", ranges::expanseDelayS, skewed (ranges::expanseDelayS, 0.001f, 0.5f), "s", 3));
         layout.add (makeFloat (expanseWarp, "Expanse warp", ranges::expanseWarp, linear (ranges::expanseWarp, 0.001f), "", 3));

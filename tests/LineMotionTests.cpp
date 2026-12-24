@@ -28,7 +28,7 @@ public:
         constexpr Seconds step { 0.001 };
 
         beginTest ("Rate is the lines' average speed, and no two are equal");
-        for (const auto* speeds : { &liv::algorithms::ambientSpace.speeds, &liv::algorithms::expanseWide.speeds })
+        for (const auto* speeds : { &liv::algorithms::ambientSpace.speeds, &liv::algorithms::expanse.speeds })
         {
             const LineMotion<fdnLines> m (*speeds, { 0.008 });
             auto sum = 0.0;

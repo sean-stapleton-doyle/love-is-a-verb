@@ -45,7 +45,7 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `algorithms.ts` (each algorithm's controls), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `algorithms.ts` (each algorithm's controls), `styles.ts` (Expanse's styles), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/fonts-OFL.txt` | The licences of the bundled fonts, Archivo and Space Mono |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
@@ -95,6 +95,6 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/grain-wash.md`: the grains' stereo history, feedback Tone, Diffusion and Freeze send
 - `docs/clouds-rings-beads.md`: the spectral and resonator algorithms, and the grains' Shape, Width, Timing and Taps
 - `docs/ambient.md`: the ambient algorithm: its bloom, drifting tank, shimmer and Hold
-- `docs/expanse.md`: the Expanse algorithm, the turning matrix, and playing over a hold in the ambient algorithm
+- `docs/expanse.md`: the Expanse algorithm, what was measured of its styles, the turning matrix, and playing over a hold in the ambient algorithm
 - `docs/algorithms-and-styles.md`: the Algorithm menu, its families and spare places, and Expanse's styles
 - `docs/lfos.md`: the two LFOs and their targets, and Rate and Depth in Ambient and Expanse

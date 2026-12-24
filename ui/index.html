@@ -210,6 +210,7 @@
             <div class="band-head">
               <h2 id="reverb-title">Reverb</h2>
               <select id="algorithm" data-param="algorithm" aria-label="Reverb algorithm"></select>
+              <select id="style" data-param="expanseStyle" data-algorithms="expanse" aria-label="Expanse style"></select>
               <button type="button" class="button toggle" data-param="ambientHold" data-algorithms="ambient">Hold</button>
               <button type="button" class="button toggle" data-param="ambientPlayOver" data-algorithms="ambient">Play over</button>
               <span class="spacer"></span>
@@ -221,7 +222,8 @@
               <p class="blurb" data-algorithms="spectral">A phase vocoder: every frequency holds its loudest moment and lets it fade.</p>
               <p class="blurb" data-algorithms="resonator">Sixty-four tuned filters, struck by the sound, ring like a string, a bar or a bell.</p>
               <p class="blurb" data-algorithms="ambient">A slow swell into a wide, drifting tank. Shimmer sends the tail climbing.</p>
-              <p class="blurb" data-algorithms="expanse">Sixteen long delays that feed each other. From one clean echo to a vast, slow wash.</p>
+              <!-- styles.ts writes the line for each style. -->
+              <p class="blurb" id="style-blurb" data-algorithms="expanse"></p>
             </div>
             <div class="reverb-body">
               <div class="hero">
@@ -704,7 +706,7 @@
                   <h3 class="sticker">Spread</h3>
                   <div class="knobs">
                     <div class="control">
-                      <span class="name">Density</span>
+                      <span class="name" id="style-density">Density</span>
                       <div class="knob" role="slider" data-param="expanseDensity" aria-label="Density"><span class="disc"></span></div>
                       <output data-param-value="expanseDensity"></output>
                     </div>

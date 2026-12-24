@@ -742,6 +742,13 @@ public:
             h.set (params::algorithm, static_cast<float> (params::Algorithm::expanse));
             h.set (params::expanseDecay, 90.0f);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 90.1, 1.0e-2);
+            h.set (params::expanseDelay, 0.8f);
+            h.set (params::expanseStyle, static_cast<float> (params::ExpanseStyle::swell));
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 92.1, 1.0e-2);
+            h.set (params::expanseStyle, static_cast<float> (params::ExpanseStyle::twins));
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 90.4, 1.0e-2);
+            h.set (params::expanseStyle, 12.0f);   // a spare: Wide
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 90.1, 1.0e-2);
             h.set (params::algorithm, static_cast<float> (params::Algorithm::resonator));
 
             // The taps: as far back as the last one.

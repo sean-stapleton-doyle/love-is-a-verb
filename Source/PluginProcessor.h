@@ -191,6 +191,7 @@ private:
         std::atomic<float>& ambientDepth;
         std::atomic<float>& ambientHold;
         std::atomic<float>& ambientPlayOver;
+        std::atomic<float>& expanseStyle;
         std::atomic<float>& expanseDecay;
         std::atomic<float>& expanseDelay;
         std::atomic<float>& expanseWarp;

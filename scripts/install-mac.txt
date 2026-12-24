@@ -1,0 +1,30 @@
+Love Is A Verb @VERSION@ (beta) for macOS 13.3 or later, Intel and Apple silicon
+
+INSTALL
+
+1. Quit your DAW.
+2. Copy the formats you want. In Finder, press Shift-Command-G to go to a
+   folder:
+
+     Love Is A Verb.vst3        ~/Library/Audio/Plug-Ins/VST3
+     Love Is A Verb.component   ~/Library/Audio/Plug-Ins/Components
+     Love Is A Verb.app         /Applications
+
+3. This beta isn't notarised by Apple, so macOS blocks it at first. To allow
+   it, open Terminal and run the line for each format you copied:
+
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Love Is A Verb.vst3"
+     xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Love Is A Verb.component"
+     xattr -dr com.apple.quarantine /Applications/"Love Is A Verb.app"
+
+4. Open your DAW. If the plugin isn't listed, scan for plugins again.
+
+This is a beta: a later version may change how a saved project sounds.
+
+LICENCE
+
+Copyright (C) 2026 Sean Stapleton Doyle. Free software under the GNU Affero
+General Public License, version 3, with no warranty. See LICENSE and
+NOTICES.md. The source code for this version:
+
+  https://github.com/sean-stapleton-doyle/love-is-a-verb/tree/v@VERSION@

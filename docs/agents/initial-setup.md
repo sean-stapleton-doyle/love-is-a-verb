@@ -107,5 +107,5 @@ example) isn't one of the three kinds. For that, use `effect`, then in the
 ## Before a release
 
 JUCE is licensed under the AGPLv3 or a commercial JUCE licence. Before the
-user releases the plugin, remind them to check which one applies: the
-template's MIT licence covers only the template's own code.
+user releases the plugin, remind them to check which one applies. Love Is A
+Verb uses the AGPLv3 (see `LICENSE`), so its source must stay public.

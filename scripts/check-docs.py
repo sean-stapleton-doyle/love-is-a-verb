@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DOCS = [ROOT / "AGENTS.md", *sorted((ROOT / "docs" / "agents").glob("*.md"))]
 
-ROOT_FILES = {"CMakeLists.txt", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE"}
+ROOT_FILES = {"CMakeLists.txt", "AGENTS.md", "CLAUDE.md", "README.md", "LICENSE", "NOTICES.md"}
 PATH_PATTERN = re.compile(r"(?<![\w./~-])((?:Source|ui|tests|scripts|docs|cmake|\.github)/[\w./<>*-]*)")
 BACKTICKED = re.compile(r"`([^`\n]+)`")
 PNPM_PATTERN = re.compile(r"\bpnpm (?:--dir \S+ )?([a-z][\w:-]*)")

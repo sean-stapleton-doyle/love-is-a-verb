@@ -169,7 +169,8 @@ public:
 
     void runTest() override
     {
-        constexpr double rate = 48000.0;
+        // Static, because MSVC refuses a local variable as a default argument.
+        static constexpr double rate = 48000.0;
         const auto at = [] (double seconds) { return static_cast<std::size_t> (seconds * rate); };
 
         struct Rig

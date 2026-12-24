@@ -27,7 +27,7 @@ cd ui && pnpm typecheck                      # page types
 cd ui && pnpm lint                           # page lint
 cd ui && pnpm dev                            # dev server; a Debug build shows it
 scripts/rename.py --help                     # set the plugin's identity and kind
-scripts/test-rename.sh                       # rename a copy, build and test each kind
+scripts/test-rename.sh                       # rename a copy, build it and test it
 python3 scripts/check-docs.py                # check these docs name real files
 ```
 

@@ -3,7 +3,7 @@ Love Is A Verb @VERSION@ (beta) for macOS 13.3 or later, Intel and Apple silicon
 INSTALL
 
 1. Quit your DAW.
-2. Copy the formats you want. In Finder, press Shift-Command-G to go to a
+2. Copy the formats you downloaded. In Finder, press Shift-Command-G to go to a
    folder:
 
      Love Is A Verb.vst3        ~/Library/Audio/Plug-Ins/VST3

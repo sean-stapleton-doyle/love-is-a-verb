@@ -97,6 +97,8 @@ void PluginEditor::timerCallback()
         lfos.add (juce::var (lfo));
     }
     peaks->setProperty ("lfos", lfos);
+    peaks->setProperty ("tempo", pluginProcessor.currentTempo());
+    peaks->setProperty ("bar", pluginProcessor.currentBar());
     webView.emitEventIfBrowserIsVisible ("meter", juce::var (peaks));
 
     if (const auto status = webview::auditionStatus (pluginProcessor); ! status.isVoid())

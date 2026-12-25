@@ -24,7 +24,7 @@ The code is written afresh from those designs. Comments name the file, the autho
 - Clouds' Position across stored spectra, its magnitude quantiser and its glitch algorithms.
 - Rings' other two models (sympathetic strings and FM), its internal exciter and its polyphony.
 - Beads' uneven second tap (0.77 of the time), tap tempo, clock input, and slices while frozen.
-- Swing, and tempo sync of anything but grain onsets and tap times.
+- Swing, and tempo sync of anything but grain onsets and tap times. The other times came later: [buffer-and-sync.md](buffer-and-sync.md).
 - Changing any other algorithm's sound.
 
 ## Glossary
@@ -161,7 +161,7 @@ The defaults (12 grains a second of 300 ms) give 0.93 of Width. The feedback gai
 
 - With a note length, a grain is born at each multiple of it, counted from the host's position, so grains land on the beat after a jump or a loop.
 - While the host is stopped, or gives no position, grains keep the last tempo and run freely. Without a tempo it is 120.
-- `liv::dsp` gets a plain `Transport` (tempo, position in quarter notes, playing); the processor fills it from the host once a block.
+- `liv::dsp` gets a plain `Transport` (tempo, bar, position in quarter notes, playing); the processor fills it from the host once a block.
 - A tempo or position change never cuts a live grain.
 
 ## Taps
@@ -169,7 +169,7 @@ The defaults (12 grains a second of 300 ms) give 0.93 of Width. The feedback gai
 A multitap delay on the grains' history, in place of the grains.
 
 - **Engine** (`grainEngine`): Cloud or Taps. On a change the taps fade over 20 ms; a cloud that is left gives no new grains and lets the live ones finish.
-- **Taps**: 1 to 8, at 1, 2, 3 … times the time. Each is 2 dB quieter than the one before, and their gains add to 1 for the feedback, whose `feedbackScale` counts that. Heard, they are scaled to a constant power. A tap further back than the history (12 s, less the pitch window) is silent.
+- **Taps**: 1 to 8, at 1, 2, 3 … times the time. Each is 2 dB quieter than the one before, and their gains add to 1 for the feedback, whose `feedbackScale` counts that. Heard, they are scaled to a constant power. A tap further back than the history (66 s, less the pitch window) is silent.
 - **Sync**: Free, 1/2, 1/4D, 1/4, 1/4T, 1/8D, 1/8, 1/8T, 1/16. Default 1/8D. Free uses Time, 20 to 1500 ms.
 - **A new time** crossfades from the old delay to the new over 50 ms, so it doesn't sweep the pitch. A change during a fade waits for its end.
 - **Pitch** is the grains' Pitch, ±12 semitones. Each tap reads with two heads half a 60 ms window apart, crossfaded, as in Beads; within 1 % of the original speed it fades to one plain read. The feedback goes round through the shifter, so each repeat climbs or falls again. Pitch spray and Reverse don't apply.

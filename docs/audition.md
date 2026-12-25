@@ -58,6 +58,7 @@ Each is made at the device's sample rate, peaks at −6 dBFS, and starts and end
 - **Repeat** (on by default) plays the source again after the gap. With Repeat off, the player stops at the end of the source.
 - **Gap**: 0 to 10 s, default 2 s.
 - **Level**: −24 to +6 dB, default 0 dB, applied to the source.
+- **Tempo**: 40 to 240 BPM, default 100, the tempo of the drums and the pluck. Note lengths go by it, as there is no host ([buffer-and-sync.md](buffer-and-sync.md)). There is no song position, so grains, taps and LFOs run freely at that tempo. A render uses the same tempo.
 - Picking another source while playing switches to it at once, from its beginning.
 - Bypass still works: with the plugin bypassed you hear the source dry.
 
@@ -114,13 +115,13 @@ Native functions, all asynchronous, all answering `{ ok, error? }` unless noted:
 | `auditionSelect(name)` | picks a signal, or the loaded file |
 | `auditionOpenFile()` | shows the open dialog and loads the file |
 | `auditionPlay()`, `auditionStop()` | start and stop |
-| `auditionSet({ repeat, gap, level })` | any subset |
+| `auditionSet({ repeat, gap, level, tempo })` | any subset |
 | `auditionRender()` | starts a render |
 | `auditionReveal()` | shows the last render in Finder |
 
 Event `audition`, about 30 times a second while something changes: `{ source, playing, position, length, loading, rendering, progress, lastRender, error }`.
 
-The panel's settings (source, file, repeat, gap, level) are saved in the app's settings, not in the plugin's state: they aren't part of a preset.
+The panel's settings (source, file, repeat, gap, level, tempo) are saved in the app's settings, not in the plugin's state: they aren't part of a preset.
 
 ## Tests
 
@@ -137,7 +138,7 @@ C++, a new ctest category `audition`:
 Page (Vitest):
 
 - The panel is hidden when `getHostInfo` says not Standalone, and shown when it does.
-- Play, Stop, the source list, Open file, Repeat, Gap, Level and Render each call their native function.
+- Play, Stop, the source list, Open file, Repeat, Gap, Level, Tempo and Render each call their native function.
 - An `audition` event updates the Play button, the source's name, the progress and the last render's name.
 
 ## Done means

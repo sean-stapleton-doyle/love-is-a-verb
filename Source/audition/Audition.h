@@ -34,6 +34,8 @@ namespace plugin
 
         static constexpr double maxFileSeconds = 60.0;
         static constexpr double minGap = 0.0, maxGap = 10.0;
+        static constexpr double minTempo = 40.0, maxTempo = 240.0;
+        static constexpr double defaultTempo = 100.0;   // the drums' and the pluck's
         static constexpr float minLevelDb = -24.0f, maxLevelDb = 6.0f;
 
         struct Options
@@ -84,10 +86,14 @@ namespace plugin
         void setRepeat (bool);
         void setGap (double seconds);
         void setLevelDb (float);
+        void setTempo (double beatsPerMinute);
 
         bool getRepeat() const { return player.getRepeat(); }
         double getGap() const { return player.getGap(); }
         float getLevelDb() const { return levelDb; }
+
+        // Any thread: what the note lengths go by, as there is no host.
+        double getTempo() const noexcept { return tempo.load(); }
 
         struct Status
         {
@@ -172,6 +178,7 @@ namespace plugin
 
         juce::String selectedId { "click" };
         float levelDb = 0.0f;
+        std::atomic<double> tempo { defaultTempo };
 
         // Sources made at builtRate, by ID.
         std::map<juce::String, SourcePtr> built;

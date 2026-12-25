@@ -25,7 +25,7 @@ const ok = () => ({ ok: true })
 beforeAll(async () => {
   Object.assign(nativeFunctions, {
     getHostInfo: () => ({ standalone: true }),
-    auditionSources: () => ({ ok: true, ...idle, repeat: true, gap: 2, level: 0 }),
+    auditionSources: () => ({ ok: true, ...idle, repeat: true, gap: 2, level: 0, tempo: 100 }),
     auditionSelect: (id: unknown) => (id === 'nope' ? { ok: false, error: 'No source called nope' } : { ok: true }),
     auditionOpenFile: ok,
     auditionPlay: ok,
@@ -115,6 +115,19 @@ describe('in the Standalone app', () => {
     expect(callsTo('auditionSet')).toEqual([[{ repeat: false }], [{ gap: 3.5 }], [{ level: -6 }]])
     expect(query('#audition-gap-value').textContent).toBe('3.5 s')
     expect(query('#audition-level-value').textContent).toBe('-6.0 dB')
+  })
+
+  test('Tempo is sent once typed, held to 40 to 240', async () => {
+    const tempo = query('#audition-tempo') as HTMLInputElement
+    expect(tempo.value).toBe('100')
+    const typed: [string, string][] = [['128', '128'], ['5', '40'], ['999', '240'], ['', '100']]
+    for (const [text, shown] of typed) {
+      tempo.value = text
+      tempo.dispatchEvent(new Event('change'))
+      expect(tempo.value).toBe(shown)
+    }
+    await settle()
+    expect(callsTo('auditionSet')).toEqual([[{ tempo: 128 }], [{ tempo: 40 }], [{ tempo: 240 }], [{ tempo: 100 }]])
   })
 
   test('Render shows progress, then the file, which Show in Finder reveals', async () => {

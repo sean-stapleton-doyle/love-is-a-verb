@@ -40,12 +40,12 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 | `CMakeLists.txt` | The identity block (name, codes, kind), the page build, the plugin and the tests |
 | `Source/Parameters.cpp` | Every parameter, with its ID, range and default |
 | `Source/PluginProcessor.cpp` | The audio and MIDI processing |
-| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator, its grains and its taps, the host's transport, the FFT, the spectral algorithm, the resonator, the ambient reverb with its bloom and pitch shifter, Expanse, the movement of their delay lines, the LFOs, the algorithm crossfade |
+| `Source/dsp/` | The domain types: units, delay lines, stages, loops, the plate, lowpass combs, the Moorer reverb, the FDN, Gerzon's network, the tape echo and its springs, the granulator, its history, grains and taps, the host's transport and the note lengths, the FFT, the spectral algorithm, the resonator, the ambient reverb with its bloom and pitch shifter, Expanse, the movement of their delay lines, the LFOs, the algorithm crossfade |
 | `Source/algorithms/` | Algorithm descriptions: data only, checked at compile time |
 | `Source/audition/` | The Standalone app's test player: signals, player, file loading, renders |
 | `Source/PluginEditor.cpp` | The WebView, its native functions and the meter events |
 | `Source/editor/` | The bridge: relays, parameter info, the resource provider, the test player's functions |
-| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `algorithms.ts` (each algorithm's controls), `styles.ts` (Expanse's styles), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
+| `ui/src/` | The page: `main.ts`, `params.ts` (bindings), `algorithms.ts` (each algorithm's controls), `styles.ts` (Expanse's styles), `panel.ts` (scale to fit, the two bands and the engines), `plot.ts` (the graph and caption), `sync.ts` (the note-length menus), `tape.ts` (the tape heads' delays), `lfos.ts` (the LFOs' strip and the rings on the knobs), `idle.ts` (greys what does nothing), `meter.ts`, `audition.ts` (test player), `style.css` |
 | `ui/fonts-OFL.txt` | The licences of the bundled fonts, Archivo and Space Mono |
 | `ui/src/juce/` | JUCE's JavaScript bridge, copied from JUCE, with types |
 | `tests/` | The C++ tests |
@@ -97,4 +97,5 @@ Use pnpm, not npm or yarn: `ui/pnpm-lock.yaml` is the lockfile.
 - `docs/ambient.md`: the ambient algorithm: its bloom, drifting tank, shimmer and Hold
 - `docs/expanse.md`: the Expanse algorithm, what was measured of its styles, the turning matrix, and playing over a hold in the ambient algorithm
 - `docs/algorithms-and-styles.md`: the Algorithm menu, its families and spare places, and Expanse's styles
+- `docs/buffer-and-sync.md`: Buffer, the note lengths and how they are made to fit, and what each synced control does
 - `docs/lfos.md`: the two LFOs and their targets, and Rate and Depth in Ambient and Expanse

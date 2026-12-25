@@ -562,6 +562,11 @@ public:
             expectEquals (player.getGap(), Audition::maxGap);
             audition.setRepeat (false);
             expect (! player.getRepeat());
+            expectEquals (audition.getTempo(), 100.0);
+            audition.setTempo (10.0);
+            expectEquals (audition.getTempo(), Audition::minTempo);
+            audition.setTempo (1000.0);
+            expectEquals (audition.getTempo(), Audition::maxTempo);
         }
 
         beginTest ("The panel's settings are kept between runs");
@@ -574,6 +579,7 @@ public:
                 audition.setDeviceRate (48000.0);
                 audition.setRepeat (false);
                 audition.setGap (3.5);
+                audition.setTempo (87.0);
                 audition.setLevelDb (-6.0f);
                 audition.openFile (temp / "kept.wav");
                 expect (audition.waitUntilIdle());
@@ -586,6 +592,7 @@ public:
                 expect (audition.waitUntilIdle());
                 expect (! audition.getRepeat());
                 expectEquals (audition.getGap(), 3.5);
+                expectEquals (audition.getTempo(), 87.0);
                 expectEquals (audition.getLevelDb(), -6.0f);
                 expectEquals (audition.selected(), juce::String ("pluck"), "the file loads but pluck stays selected");
                 expectEquals (audition.sources().back().name, juce::String ("kept.wav"));
@@ -924,7 +931,7 @@ public:
                     ++count;
                     expect (parameters != nullptr && parameters->hasProperty (ranged->getParameterID()), ranged->getParameterID());
                 }
-            expectEquals (count, 82);
+            expectEquals (count, 92);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("decayTime")), 1.5, 1.0e-6);
             expectWithinAbsoluteError (static_cast<double> (parameters->getProperty ("predelay")), 20.0, 1.0e-6);
         }
@@ -986,6 +993,7 @@ public:
             expect (static_cast<bool> (result["repeat"]));
             expectEquals (static_cast<double> (result["gap"]), 2.0);
             expectEquals (static_cast<double> (result["level"]), 0.0);
+            expectEquals (static_cast<double> (result["tempo"]), 100.0);
             expect (! static_cast<bool> (result["playing"]));
         }
 
@@ -999,7 +1007,7 @@ public:
             expect (! static_cast<bool> (call (p, "auditionSelect", "file")["ok"]), "no file loaded");
         }
 
-        beginTest ("auditionSet sets any of repeat, gap and level");
+        beginTest ("auditionSet sets any of repeat, gap, level and tempo");
         {
             auto* settings = new juce::DynamicObject();
             settings->setProperty ("repeat", false);
@@ -1014,6 +1022,15 @@ public:
             levelOnly->setProperty ("level", -6.0);
             call (p, "auditionSet", juce::var (levelOnly));
             expectEquals (audition->getGap(), 1.5, "the others stay");
+
+            auto* tempoOnly = new juce::DynamicObject();
+            tempoOnly->setProperty ("tempo", 80.0);
+            call (p, "auditionSet", juce::var (tempoOnly));
+            expectEquals (audition->getTempo(), 80.0);
+            expectEquals (audition->getLevelDb(), -6.0f);
+            s.block (0.0f);
+            expectEquals (p.currentTempo(), 80.0, "the note lengths go by it");
+            audition->setTempo (100.0);
             expect (! static_cast<bool> (call (p, "auditionSet", "loud")["ok"]));
             audition->setRepeat (true);
         }
@@ -1045,6 +1062,35 @@ public:
             expect (! static_cast<bool> (status["rendering"]));
             expect (status["lastRender"].toString().startsWith ("Drums-"), status["lastRender"].toString());
             expect (audition->lastRender().existsAsFile());
+        }
+
+        beginTest ("a render's note lengths go by the panel's Tempo");
+        {
+            // The dry click, then Moorer's first reflection an 1/8 later.
+            const auto set = [&p] (const char* id, float value)
+            {
+                auto* parameter = p.getState().getParameter (id);
+                parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
+            };
+            set (params::algorithm, static_cast<float> (params::Algorithm::moorer));
+            set (params::mix, 1.0f);
+            set (params::predelaySync, static_cast<float> (liv::dsp::Sync::eighth));
+            expect (audition->select ("click"));
+            audition->setTempo (80.0);
+            expect (audition->waitUntilIdle());
+            expect (static_cast<bool> (call (p, "auditionRender")["ok"]));
+            expect (audition->waitUntilIdle (30000));
+
+            juce::WavAudioFormat wav;
+            const std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (audition->lastRender().createInputStream().release(), true));
+            expect (reader != nullptr);
+            juce::AudioBuffer<float> out (2, static_cast<int> (0.5 * reader->sampleRate));
+            reader->read (&out, 0, out.getNumSamples(), 0, true, true);
+            auto first = 0;
+            while (first < out.getNumSamples() && std::abs (out.getSample (0, first)) < 0.001f)
+                ++first;
+            expectWithinAbsoluteError (first / reader->sampleRate, 0.375, 0.0001);
+            audition->setTempo (100.0);
         }
 
         beginTest ("An unknown function gets an error");

@@ -11,8 +11,9 @@ export function fitZoom(windowWidth: number, windowHeight: number, width: number
   return Math.min(windowWidth / width, windowHeight / height)
 }
 
-/** A time in milliseconds: seconds from 1 s up, whole milliseconds from 10 ms, tenths below. */
+/** A time in milliseconds: seconds from 1 s up, with one decimal from 10 s, whole milliseconds from 10 ms, tenths below. */
 export function milliseconds(value: number): string {
+  if (value >= 10000) return `${(value / 1000).toFixed(1)} s`
   if (value >= 1000) return `${(value / 1000).toFixed(2)} s`
   return value >= 10 ? `${String(Math.round(value))} ms` : `${value.toFixed(1)} ms`
 }

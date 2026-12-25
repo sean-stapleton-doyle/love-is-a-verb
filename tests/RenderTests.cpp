@@ -1,5 +1,6 @@
 #include "Harness.h"
 #include "../Source/algorithms/Granulators.h"
+#include "../Source/algorithms/Moorers.h"
 #include "../Source/algorithms/Spectrals.h"
 #include "../Source/algorithms/TapeEchoes.h"
 
@@ -13,6 +14,7 @@
 
 using test::blockSize;
 using test::Harness;
+using test::Host;
 
 #if ! JucePlugin_IsSynth && ! JucePlugin_IsMidiEffect
 namespace
@@ -222,6 +224,11 @@ public:
             h.set (params::grainOrder, static_cast<float> (params::GrainOrder::pre));
             h.set (params::grainFeedback, 0.5f);
             expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), algorithmTail + reach * 3.0 / -std::log10 (0.75), 0.05);
+
+            // Buffer stretches Position, and a tail is never shorter than its reach.
+            h.set (params::grainPosition, 6000.0f);
+            h.set (params::grainBuffer, 60.0f);
+            expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), algorithmTail + 61.0, 0.05);
 
             h.set (params::grainFeedback, 0.8f);   // 1.2 a pass: it sustains
             expect (std::isinf (h.processor.getTailLengthSeconds()));
@@ -813,19 +820,6 @@ public:
 
         beginTest ("the host's tempo and position reach the taps and the grains");
         {
-            struct Host : juce::AudioPlayHead
-            {
-                juce::Optional<PositionInfo> getPosition() const override
-                {
-                    PositionInfo p;
-                    p.setBpm (90.0);
-                    p.setPpqPosition (quarters);
-                    p.setIsPlaying (true);
-                    return p;
-                }
-                double quarters = 0.0;
-            };
-
             // A quarter at 90 is two thirds of a second: one tap there, and grains each time.
             for (const auto engine : { params::GrainEngine::taps, params::GrainEngine::cloud })
             {
@@ -888,6 +882,168 @@ public:
                         expectLessThan (peak (start - 4000, start - 4), 0.02f);
                     }
                 }
+                h.processor.setPlayHead (nullptr);
+            }
+        }
+
+        beginTest ("a note length sets Buffer, Duration and Position's grid, at the host's tempo and bar");
+        {
+            Host host;
+            Harness h;
+            h.processor.setPlayHead (&host);
+            const auto at = [&] (double tempo, int numerator, int denominator)
+            {
+                host.tempo = tempo, host.numerator = numerator, host.denominator = denominator;
+                h.process();
+                return h.processor.currentGrainSettings();
+            };
+            const auto pick = [&h] (const char* id, liv::dsp::Sync note) { h.set (id, static_cast<float> (note)); };
+            using liv::dsp::Sync;
+
+            h.set (params::grainPosition, 3000.0f);   // half of the buffer
+            pick (params::grainDurationSync, Sync::eighth);
+            expectWithinAbsoluteError (at (90.0, 4, 4).duration.value, 1.0 / 3.0, 1.0e-9);
+            expectWithinAbsoluteError (h.processor.currentGrainSettings().position.value, 3.0, 1.0e-4);
+            pick (params::grainBufferSync, Sync::eightBars);
+            expectWithinAbsoluteError (at (120.0, 7, 8).position.value, 7.0, 1.0e-4);       // 8 x 1.75 s, halved
+            expectWithinAbsoluteError (at (60.0, 4, 4).position.value, 16.0, 1.0e-4);       // 32 s
+            expectWithinAbsoluteError (at (30.0, 4, 4).position.value, 16.0, 1.0e-4);       // 64 s is too long: 32
+            pick (params::grainPositionSync, Sync::oneBar);
+            expectWithinAbsoluteError (at (120.0, 7, 8).position.value, 7.0, 1.0e-9);       // 4 bars of 1.75 s
+            h.set (params::grainPosition, 3300.0f);
+            expectWithinAbsoluteError (at (120.0, 7, 8).position.value, 7.0, 1.0e-9);       // 7.7 s: still nearest
+            h.set (params::grainPosition, 6000.0f);
+            expectWithinAbsoluteError (at (120.0, 7, 8).position.value, 14.0, 1.0e-9);
+            h.set (params::grainPositionSync, 25.0f);                                       // a spare place is Free
+            h.set (params::grainPosition, 3300.0f);
+            expectWithinAbsoluteError (at (120.0, 7, 8).position.value, 7.7, 1.0e-3);
+            h.processor.setPlayHead (nullptr);
+        }
+
+        beginTest ("grains on every 1/8, a beat back and an 1/8 long, play what was played a beat ago, sample for sample");
+        {
+            Host host;
+            Harness h;
+            h.processor.setPlayHead (&host);
+            host.tempo = 90.0;   // a beat is 32000 samples
+            h.set (params::mix, 1.0f);
+            h.set (params::grainOn, 1.0f);
+            h.set (params::grainAmount, 1.0f);
+            h.set (params::grainOrder, static_cast<float> (params::GrainOrder::parallel));
+            h.set (params::grainFeedback, 0.0f);
+            h.set (params::grainDiffusion, 0.0f);
+            h.set (params::grainPanSpray, 0.0f);
+            h.set (params::grainShape, 0.0f);
+            h.set (params::grainReverse, 0.0f);
+            h.set (params::grainPositionSpray, 0.0f);
+            h.set (params::grainPosition, 750.0f);
+            h.set (params::grainTiming, static_cast<float> (params::Timing::eighth));
+            h.set (params::grainDurationSync, static_cast<float> (liv::dsp::Sync::eighth));
+            h.set (params::grainPositionSync, static_cast<float> (liv::dsp::Sync::quarter));
+            h.processor.prepareToPlay (test::sampleRate, blockSize);
+
+            // Clicks at odd places in the first beat.
+            const std::array<int, 3> clicks { 3000, 9111, 23456 };
+            std::vector<float> out;
+            juce::AudioBuffer<float> buffer (2, blockSize);
+            juce::MidiBuffer midi;
+            for (int b = 0; b < 130; ++b)
+            {
+                host.quarters = b * blockSize / 32000.0;
+                buffer.clear();
+                for (const auto click : clicks)
+                    if (click / blockSize == b)
+                        for (int c = 0; c < 2; ++c)
+                            buffer.setSample (c, click % blockSize, 1.0f);
+                h.processor.processBlock (buffer, midi);
+                out.insert (out.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + blockSize);
+            }
+            for (const auto click : clicks)
+            {
+                const auto heard = std::abs (out[static_cast<std::size_t> (click + 32000)]);
+                expectGreaterThan (heard, 0.3f);
+                expectLessThan (std::abs (out[static_cast<std::size_t> (click + 31998)]) + std::abs (out[static_cast<std::size_t> (click + 32002)]), 0.1f * heard);
+            }
+            h.processor.setPlayHead (nullptr);
+        }
+
+        beginTest ("a click's echo comes back on the note, for Predelay, Expanse and each choice of tape heads");
+        {
+            using liv::dsp::Sync;
+            const auto pick = [] (Harness& h, const char* id, Sync note) { h.set (id, static_cast<float> (note)); };
+            const auto loudest = [] (const juce::AudioBuffer<float>& out, int from, int to)
+            {
+                auto at = from;
+                for (int n = from; n < to; ++n)
+                    if (std::abs (out.getSample (0, n)) > std::abs (out.getSample (0, at)))
+                        at = n;
+                return at;
+            };
+            Host host;
+            host.tempo = 90.0;   // a beat is 32000 samples
+
+            {   // Moorer's first reflection comes at Predelay: 1/8 is 16000 samples
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::mix, 1.0f);
+                h.set (params::algorithm, static_cast<float> (params::Algorithm::moorer));
+                pick (h, params::predelaySync, Sync::eighth);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                const auto out = impulse (h, 40);
+                expectLessThan (out.getMagnitude (0, 0, 15999), 1.0e-6f);
+                expectWithinAbsoluteError (loudest (out, 0, out.getNumSamples()), 16000, 1);
+                expectWithinAbsoluteError (h.processor.getTailLengthSeconds() - static_cast<double> (h.processor.getState().getRawParameterValue (params::decayTime)->load())
+                                               - liv::algorithms::moorerHall.early.back().time.value, 1.0 / 3.0, 1.0e-3);
+                h.processor.setPlayHead (nullptr);
+            }
+            {   // Expanse as a plain echo
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::mix, 1.0f);
+                h.set (params::algorithm, static_cast<float> (params::Algorithm::expanse));
+                h.set (params::expanseWarp, 0.0f);
+                h.set (params::expanseDensity, 0.0f);
+                h.set (params::expanseDepth, 0.0f);
+                h.set (params::expanseTone, 20000.0f);   // its filter would round the click, and delay its top by 8 samples
+                h.set (params::expanseLowCut, 20.0f);
+                pick (h, params::expanseDelaySync, Sync::quarterDotted);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                const auto out = impulse (h, 110);
+                expectWithinAbsoluteError (loudest (out, 1000, out.getNumSamples()), 48000, 3);   // its lines are read at least 3 samples back
+                h.processor.setPlayHead (nullptr);
+            }
+            {   // The swell of Ambient, by its settings alone: a note, not the knob
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::algorithm, static_cast<float> (params::Algorithm::ambient));
+                h.set (params::ambientDecay, 10.0f);
+                pick (h, params::ambientBloomSync, Sync::oneBar);
+                h.process();
+                expectWithinAbsoluteError (h.processor.getTailLengthSeconds(), 10.0 + 4.0 * 60.0 / 90.0, 1.0e-3);
+                h.processor.setPlayHead (nullptr);
+            }
+            const auto& tape = liv::algorithms::tapeEcho;
+            for (int heads = 0; heads < 7; ++heads)
+            {
+                const auto last = liv::dsp::lastHead (heads);
+                const auto limits = liv::dsp::headLimits (tape, last);
+                const auto note = liv::dsp::fitted ({ 60.0 / 90.0 }, limits);
+                expectWithinAbsoluteError (liv::dsp::headDistance (tape, last) / liv::dsp::targetSpeed (tape, liv::dsp::repeatRateFor (tape, last, note)), note.value, 1.0e-12);
+
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::mix, 1.0f);
+                h.set (params::algorithm, static_cast<float> (params::Algorithm::tapeEcho));
+                h.set (params::springLevel, 0.0f);
+                h.set (params::intensity, 0.0f);
+                h.set (params::wowFlutter, 0.0f);
+                h.set (params::tapeHeads, static_cast<float> (heads));
+                pick (h, params::tapeSync, Sync::quarter);
+                h.processor.prepareToPlay (test::sampleRate, blockSize);
+                const auto out = impulse (h, 60);
+                const auto wanted = juce::roundToInt (note.value * test::sampleRate);
+                expectWithinAbsoluteError (loudest (out, wanted - 1500, wanted + 1500), wanted, 48);   // the loss filter rounds the click
+                expectLessThan (out.getMagnitude (0, wanted + 1500, 5000), 0.1f * out.getMagnitude (0, wanted - 100, 200));
                 h.processor.setPlayHead (nullptr);
             }
         }
@@ -1008,6 +1164,7 @@ public:
                 { params::tapCount, 6.0f },
                 { params::tapFilter, -0.4f },
                 { params::grainTiming, 7.0f },
+                { params::grainBuffer, 42.0f },
                 { params::spectralWarp, 0.3f },
                 { params::spectralShift, -7.0f },
                 { params::spectralPhase, 0.9f },
@@ -1070,6 +1227,22 @@ public:
             expectWithinAbsoluteError (state.getRawParameterValue (params::grainDiffusion)->load(), 0.8f, 1.0e-3f);
             for (const auto& [id, value] : newer)
                 expectWithinAbsoluteError (state.getRawParameterValue (id)->load(), value, 2.0e-3f * std::max (1.0f, std::abs (value)), id);
+        }
+
+        beginTest ("a project from 0.1.0, which has no Buffer, opens with it at 6 s, even over an instance that had another");
+        {
+            Harness old;
+            old.set (params::grainPosition, 3000.0f);
+            auto tree = old.processor.getState().copyState();
+            tree.removeChild (tree.getChildWithProperty ("id", params::grainBuffer), nullptr);
+            juce::MemoryBlock saved;
+            juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), saved);
+
+            Harness h;
+            h.set (params::grainBuffer, 42.0f);
+            h.processor.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+            expectEquals (h.processor.getState().getRawParameterValue (params::grainBuffer)->load(), 6.0f);
+            expectWithinAbsoluteError (h.processor.currentGrainSettings().position.value, 3.0, 1.0e-3);
         }
     }
 };

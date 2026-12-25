@@ -9,6 +9,7 @@
 #include "Spring.h"
 #include "Tape.h"
 #include "TapeDescription.h"
+#include "Transport.h"
 
 #include <algorithm>
 #include <array>
@@ -59,6 +60,31 @@ namespace liv::dsp
         return d.slowestSpeed * std::pow (d.fastestSpeed / d.slowestSpeed, std::clamp (repeatRate, 0.0, 1.0));
     }
 
+    // The last of the heads a choice plays, which is heard as the end of the
+    // pattern.
+    inline std::size_t lastHead (int heads)
+    {
+        const auto& chosen = headChoices[static_cast<std::size_t> (std::clamp (heads, 0, 6))];
+        std::size_t last = 0;
+        for (std::size_t k = 0; k < tapeHeadCount; ++k)
+            if (chosen[k])
+                last = k;
+        return last;
+    }
+
+    // The shortest and longest delay the tape's speeds give a head.
+    inline TimeLimits headLimits (const TapeEchoDescription& d, std::size_t head)
+    {
+        return { { headDistance (d, head) / d.fastestSpeed }, { headDistance (d, head) / d.slowestSpeed } };
+    }
+
+    // The Repeat rate at which a head plays this far behind: targetSpeed,
+    // turned round (docs/buffer-and-sync.md, "Tape echo").
+    inline double repeatRateFor (const TapeEchoDescription& d, std::size_t head, units::Seconds delay)
+    {
+        return std::log (headDistance (d, head) / delay.value / d.slowestSpeed) / std::log (d.fastestSpeed / d.slowestSpeed);
+    }
+
     inline double fromDb (double db) { return std::pow (10.0, db / 20.0); }
 
     // How much a repeat keeps each pass: β times the larger shelf's gain,
@@ -84,11 +110,7 @@ namespace liv::dsp
         if (gain >= 1.0)
             return units::Seconds { std::numeric_limits<double>::infinity() };
 
-        const auto& chosen = headChoices[static_cast<std::size_t> (std::clamp (s.heads, 0, 6))];
-        auto longest = 0.0;
-        for (std::size_t k = 0; k < tapeHeadCount; ++k)
-            if (chosen[k])
-                longest = headDistance (d, k) / targetSpeed (d, s.repeatRate);
+        const auto longest = headDistance (d, lastHead (s.heads)) / targetSpeed (d, s.repeatRate);
 
         const auto passes = gain > 1.0e-6 ? 3.0 / -std::log10 (gain) : 1.0;
         return units::Seconds { longest * std::max (1.0, passes) + springs };

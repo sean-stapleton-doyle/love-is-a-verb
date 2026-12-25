@@ -1,6 +1,7 @@
 #include "Harness.h"
 #include "../Source/dsp/Filters.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -234,6 +235,51 @@ public:
                     largest = std::max (largest, std::abs (out[n] - first[n]));
                 expectLessThan (largest, 1.0e-4f);
             }
+        }
+
+        beginTest ("synced, the same bar gives the same value in blocks of 1, 64 and 480, and after a jump");
+        {
+            // Half a second of bar 9 at 90 BPM: blocks of 1 are slow.
+            constexpr auto barNine = 32.0, quartersPerSample = 90.0 / 60.0 / test::sampleRate;
+            const auto swing = [&] (int size, bool jump)
+            {
+                test::Host host;
+                Harness h;
+                h.processor.setPlayHead (&host);
+                h.set (params::mix, 0.5f);
+                route (h, LfoTarget::mix, 1.0f, 0.8f, 2.0f);
+                h.set (params::lfo1Sync, static_cast<float> (liv::dsp::Sync::quarter));
+                h.processor.setRateAndBufferSizeDetails (test::sampleRate, size);
+                host.quarters = jump ? 5.7 : barNine;
+                h.processor.prepareToPlay (test::sampleRate, size);
+                juce::AudioBuffer<float> buffer (2, size);
+                juce::MidiBuffer midi;
+                const auto play = [&] (double from, int samples, bool keep)
+                {
+                    std::vector<float> seen;
+                    for (int n = 0; n < samples; n += size)
+                    {
+                        host.quarters = from + n * quartersPerSample;
+                        buffer.clear();
+                        h.processor.processBlock (buffer, midi);
+                        if (keep && (n + size) % 960 == 0)
+                            seen.push_back (h.processor.lfoView (0).value);
+                    }
+                    return seen;
+                };
+                if (jump)
+                    static_cast<void> (play (5.7, 9600, false));
+                const auto seen = play (barNine, 24000, true);
+                h.processor.setPlayHead (nullptr);
+                return seen;
+            };
+            const auto wanted = swing (480, false);
+            expectEquals (static_cast<int> (wanted.size()), 25);
+            // The steps of 64 samples start elsewhere after a jump, which is up to 1.3 ms.
+            for (const auto& [seen, within] : { std::pair { swing (1, false), 1.0e-4f }, std::pair { swing (64, false), 1.0e-4f }, std::pair { swing (480, true), 0.01f } })
+                for (std::size_t n = 4; n < wanted.size(); ++n)
+                    expectWithinAbsoluteError (seen[n], wanted[n], within);
+            expectGreaterThan (*std::max_element (wanted.begin(), wanted.end()) - *std::min_element (wanted.begin(), wanted.end()), 0.2f);
         }
 
         beginTest ("no target clicks at full swing, nor does changing the target or the algorithm");

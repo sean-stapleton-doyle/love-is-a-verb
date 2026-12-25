@@ -162,6 +162,50 @@ public:
     }
 };
 
+class NoteLengthTests : public juce::UnitTest
+{
+public:
+    NoteLengthTests() : UnitTest ("Note lengths", "dsp") {}
+
+    void runTest() override
+    {
+        beginTest ("each note's length in quarters, in 4/4, 3/4 and 7/8");
+        {
+            constexpr std::array<double, 14> quarters { 0.0, 0.125, 1.0 / 6.0, 0.25, 0.375, 1.0 / 3.0, 0.5, 0.75, 2.0 / 3.0, 1.0, 1.5, 4.0 / 3.0, 2.0, 3.0 };
+            for (std::size_t i = 0; i < syncCount; ++i)
+                for (const auto bar : { 4.0, 3.0, 3.5 })
+                    expectWithinAbsoluteError (noteOf (static_cast<Sync> (i), bar), i < quarters.size() ? quarters[i] : bar * std::exp2 (static_cast<double> (i - quarters.size())), 1.0e-12);
+        }
+
+        beginTest ("every note fits every control from 20 to 999 BPM, a power of two from the one chosen");
+        {
+            for (const TimeLimits limits : { TimeLimits { 1_s, 60_s }, { 0_s, 1_s }, { 0_s, 60_s }, { 0.005_s, 2_s }, { 0_s, 0.5_s }, { 0.05_s, 2_s }, { 0_s, 4_s },
+                                             { 0.069_s, 0.1769_s }, { 0.131_s, 0.3358_s }, { 0.189_s, 0.4846_s }, { 0.5_s, 100_s } })
+                for (std::size_t i = 1; i < syncCount; ++i)
+                    for (auto tempo = 20.0; tempo < 1000.0; tempo += 3.7)
+                    {
+                        const auto wanted = noteOf (static_cast<Sync> (i), 3.5) * 60.0 / tempo;
+                        const auto got = fitted ({ wanted }, limits).value;
+                        const auto octaves = std::log2 (got / wanted);
+                        if (got < limits.shortest.value * (1.0 - 1.0e-8) || got > limits.longest.value * (1.0 + 1.0e-8) || std::abs (octaves - std::round (octaves)) > 1.0e-9)
+                            expect (false, "note " + juce::String (static_cast<int> (i)) + " at " + juce::String (tempo) + " gave " + juce::String (got));
+                    }
+            expectEquals (fitted ({ 0.5 }, { 0_s, 0.5_s }).value, 0.5);
+            expectEquals (fitted ({ 0.75 }, { 0_s, 0.5_s }).value, 0.375);
+        }
+
+        beginTest ("a snap goes to the nearest multiple, and never past the end");
+        {
+            expectWithinAbsoluteError (snapped (0.8_s, 0.25_s, 6_s).value, 0.75, 1.0e-12);
+            expectEquals (snapped (0.1_s, 0.25_s, 6_s).value, 0.0);
+            expectWithinAbsoluteError (snapped (6_s, 0.7_s, 6_s).value, 5.6, 1.0e-12);
+            expectWithinAbsoluteError (snapped (6_s, 0.25_s, 6_s).value, 6.0, 1.0e-12);
+        }
+    }
+};
+
+static NoteLengthTests noteLengthTests;
+
 class TapTests : public juce::UnitTest
 {
 public:
@@ -175,11 +219,12 @@ public:
 
         struct Rig
         {
-            std::unique_ptr<Granulator> g = std::make_unique<Granulator> (liv::algorithms::granulator);
+            std::unique_ptr<Granulator> g;
             TapSettings taps;
             std::vector<float> left, right;
 
-            explicit Rig (const TapSettings& t = {}, double sampleRate = rate) : taps (t)
+            explicit Rig (const TapSettings& t = {}, double sampleRate = rate, const GranulatorDescription& d = liv::algorithms::granulator)
+                : g (std::make_unique<Granulator> (d)), taps (t)
             {
                 g->setEngine (Engine::taps);
                 g->prepare ({ sampleRate, 512 });
@@ -379,9 +424,11 @@ public:
         beginTest ("a tap further back than the history is silent, and the others keep their level");
         {
             TapSettings t;
-            t.time = 5_s;   // a half note at 24 bpm
+            t.time = 5_s;
             t.count = 8;
-            Rig rig { t };
+            auto shorter = liv::algorithms::granulator;   // room for four of them
+            shorter.history = 12_s;
+            Rig rig { t, rate, shorter };
             Random noise { 5 };
             for (std::size_t n = 0; n < at (14.0); ++n)
                 rig.play (static_cast<float> (noise.bipolar()), static_cast<float> (noise.bipolar()));

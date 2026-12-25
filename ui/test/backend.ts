@@ -15,6 +15,10 @@ function skewFor(min: number, max: number, centre: number): number {
 
 const frequencySkew = skewFor(1000, 20000, 4500)
 
+/** The Sync menus' choices, as Source/Parameters.cpp makes them. */
+export const syncChoices = ['Free', '1/32', '1/16T', '1/16', '1/16D', '1/8T', '1/8', '1/8D', '1/4T', '1/4', '1/4D', '1/2T', '1/2', '1/2D',
+  '1 bar', '2 bars', '4 bars', '8 bars', '16 bars', '32 bars']
+
 /** A menu's choices, then spares up to its fixed length, as Source/Parameters.cpp makes them. */
 const withSpares = (choices: string[], places: number) =>
   [...choices, ...Array.from({ length: places - choices.length }, (_, i) => `Spare ${String(choices.length + i + 1)}`)]
@@ -44,6 +48,7 @@ export const parameters: ParameterInfo[] = [
     choices: ['Random', 'Even', '1/2', '1/4', '1/4T', '1/8', '1/8T', '1/16', '1/16T', '1/32'],
   },
   { id: 'grainPosition', name: 'Grain position', kind: 'slider', min: 0, max: 6000, skew: skewFor(0, 6000, 500), interval: 0.1, def: 400, label: 'ms' },
+  { id: 'grainBuffer', name: 'Grain buffer', kind: 'slider', min: 1, max: 60, skew: skewFor(1, 60, 10), interval: 0.01, def: 6, label: 's' },
   { id: 'grainPositionSpray', name: 'Grain position spray', kind: 'slider', min: 0, max: 2000, skew: skewFor(0, 2000, 200), interval: 0.1, def: 300, label: 'ms' },
   { id: 'grainPitch', name: 'Grain pitch', kind: 'slider', min: -12, max: 12, skew: 1, interval: 0.01, def: 0, label: 'st' },
   { id: 'grainPitchSpray', name: 'Grain pitch spray', kind: 'slider', min: 0, max: 12, skew: 1, interval: 0.01, def: 0, label: 'st' },
@@ -118,6 +123,17 @@ export const parameters: ParameterInfo[] = [
   { id: 'inputDrive', name: 'Input', kind: 'slider', min: -12, max: 24, skew: 1, interval: 0.1, def: 0, label: 'dB' },
   { id: 'wowFlutter', name: 'Wow and flutter', kind: 'slider', min: 0, max: 1, skew: 1, interval: 0.001, def: 0.3, label: '' },
   { id: 'tapeDrive', name: 'Tape drive', kind: 'slider', min: -12, max: 12, skew: 1, interval: 0.1, def: 0, label: 'dB' },
+  ...[
+    ['grainBufferSync', 'Grain buffer sync'],
+    ['grainPositionSync', 'Grain position snap'],
+    ['grainDurationSync', 'Grain duration sync'],
+    ['predelaySync', 'Predelay sync'],
+    ['expanseDelaySync', 'Expanse delay sync'],
+    ['ambientBloomSync', 'Ambient bloom sync'],
+    ['tapeSync', 'Tape echo sync'],
+    ['lfo1Sync', 'LFO 1 sync'],
+    ['lfo2Sync', 'LFO 2 sync'],
+  ].map(([id = '', name = '']): ParameterInfo => ({ id, name, kind: 'choice', min: 0, max: 31, skew: 1, interval: 1, def: 0, label: '', choices: withSpares(syncChoices, 32) })),
 ]
 
 /**

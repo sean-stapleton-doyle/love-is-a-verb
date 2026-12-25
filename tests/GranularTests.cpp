@@ -49,13 +49,80 @@ namespace
 
     // A history long enough for every setting the spec allows: the
     // granulator's own.
-    DelayLine makeHistory (double seconds = liv::algorithms::granulator.history.value)
+    History makeHistory (double seconds = liv::algorithms::granulator.history.value)
     {
-        DelayLine history;
+        History history;
         history.prepare (toSamples (Seconds { seconds }, Hertz { rate }));
         return history;
     }
 }
+
+class HistoryTests : public juce::UnitTest
+{
+public:
+    HistoryTests() : UnitTest ("History", "dsp") {}
+
+    void runTest() override
+    {
+        beginTest ("it reads as a cleared delay line does, before, across and after a clear, with every interpolator");
+        {
+            // A clear in the middle: the line starts again from zeros, the
+            // history only forgets.
+            History history;
+            DelayLine line;
+            history.prepare (Samples { 250.0 });
+            line.prepare (Samples { 250.0 });
+            expectEquals (history.capacity().value, line.capacity().value);
+
+            Random random { 4 };
+            auto same = true;
+            const auto compare = [&]<Interpolator I> (I)
+            {
+                for (int i = 0; i < 40; ++i)
+                {
+                    const auto d = I::minimumDelay + random.uniform() * (history.capacity().value - I::minimumDelay);
+                    for (const auto delay : { d, std::floor (d) })
+                    {
+                        const auto a = history.read<I> (delay), b = line.read<I> (delay);
+                        same = same && std::memcmp (&a, &b, sizeof (float)) == 0;
+                    }
+                }
+            };
+            for (int n = 0; n < 3000; ++n)
+            {
+                if (n == 700 || n == 1000 || n == 1003)
+                {
+                    history.reset();
+                    line.reset();
+                }
+                compare (interpolation::None {});
+                compare (interpolation::Linear {});
+                compare (interpolation::Cubic {});
+                compare (interpolation::Lagrange6 {});
+                const auto x = static_cast<float> (random.bipolar()) + 2.0f;   // never 0, so old sound would show
+                history.write (x);
+                line.write (x);
+            }
+            expect (same);
+        }
+
+        beginTest ("clearing takes no longer at 192 kHz than at 48");
+        {
+            History history;
+            history.prepare (toSamples (liv::algorithms::granulator.history, Hertz { 192000.0 }));
+            const auto start = juce::Time::getHighResolutionTicks();
+            for (int i = 0; i < 1000; ++i)
+            {
+                history.write (1.0f);
+                history.reset();
+            }
+            // Writing 64 MB a thousand times would take seconds.
+            expectLessThan (juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - start), 0.05);
+        }
+    }
+};
+
+static HistoryTests historyTests;
 
 class EnvelopeTests : public juce::UnitTest
 {
@@ -537,7 +604,7 @@ public:
                     ones.write (1.0f);
                     zeros.write (0.0f);
                 }
-                const auto middle = [&] (const DelayLine& a, const DelayLine& b)
+                const auto middle = [&] (const History& a, const History& b)
                 {
                     Grain grain;
                     grain.start ({ 1000.0, 401, 0.0, pan, { 0.0f, 401, rate } });
@@ -590,11 +657,11 @@ public:
             expectWithinAbsoluteError (peakOut, 1.0f, 1.0e-3f);
         }
 
-        beginTest ("descriptions are checked: a history too short for 6 s + 2 s and a reversed 2 s grain is refused");
+        beginTest ("descriptions are checked: a history too short for 60 s + 2 s and a reversed 2 s grain is refused");
         {
             expect (isValid (liv::algorithms::granulator));
             auto shortHistory = liv::algorithms::granulator;
-            shortHistory.history = 11.9_s;
+            shortHistory.history = 65.9_s;
             expect (! isValid (shortHistory));
             auto badLimit = liv::algorithms::granulator;
             badLimit.feedbackKnee = badLimit.feedbackCeiling;
@@ -1079,6 +1146,97 @@ public:
             logMessage ("largest step: " + juce::String (plain, 4) + " playing, " + juce::String (frozen, 4) + " with Freeze on and off");
         }
 
+        beginTest ("at the longest Buffer a click comes back 60 s later, forwards and reversed");
+        {
+            for (const auto reverse : { 0.0f, 1.0f })
+            {
+                Granulator g { liv::algorithms::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.duration = 0.1_s;
+                s.density = Hertz { 20.0 };
+                s.timing = Timing::even;
+                s.position = 60_s;
+                s.positionSpray = 0_s;
+                s.width = 0.0f;
+                s.shape = 0.0f;
+                s.reverse = reverse;
+                g.set (s);
+
+                const auto end = static_cast<int> (62.0 * rate);
+                auto early = 0.0, loudest = 0.0;
+                auto at = 0;
+                for (int n = 0; n < end; ++n)
+                {
+                    float l = 0.0f, r = 0.0f;
+                    const auto x = n == static_cast<int> (rate) ? 1.0f : 0.0f;
+                    g.processCloud (x, x, true, l, r);
+                    const auto level = static_cast<double> (std::abs (l));
+                    if (n < static_cast<int> (60.8 * rate))
+                        early = std::max (early, level);
+                    if (level > loudest)
+                        loudest = level, at = n;
+                }
+                expectGreaterThan (loudest, 0.1);
+                expectLessThan (early, 1.0e-6);
+                expectWithinAbsoluteError (at / rate, 61.0, reverse > 0.0f ? 0.11 : 0.001);
+            }
+        }
+
+        beginTest ("moving Buffer while a tone plays makes no step above the signal's own");
+        {
+            const auto largestStep = [&context] (bool moves)
+            {
+                Granulator g { liv::algorithms::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.position = 1_s;
+                float last = 0.0f, largest = 0.0f;
+                for (int n = 0; n < static_cast<int> (4.0 * rate); ++n)
+                {
+                    if (n % 512 == 0)   // a block: Position follows Buffer, up and down
+                        s.position = Seconds { moves ? 1.0 + 0.9 * std::sin (n / rate * 7.0) : 1.0 }, g.set (s);
+                    const auto x = static_cast<float> (0.5 * std::sin (2.0 * std::numbers::pi * 200.0 * n / rate));
+                    float l = 0.0f, r = 0.0f;
+                    g.processCloud (x, x, true, l, r);
+                    if (n > static_cast<int> (2.0 * rate))
+                        largest = std::max (largest, std::abs (l - last));
+                    last = l;
+                }
+                return largest;
+            };
+            expectLessOrEqual (largestStep (true), 1.5f * largestStep (false));
+        }
+
+        beginTest ("after a reset nothing old is heard, whether it is frozen or not");
+        {
+            for (const auto freeze : { false, true })
+            {
+                Granulator g { liv::algorithms::granulator };
+                g.prepare (context);
+                EmitterSettings s;
+                s.position = 1_s;
+                s.positionSpray = 1_s;
+                g.set (s);
+                Random noise { 11 };
+                float l = 0.0f, r = 0.0f;
+                for (int n = 0; n < static_cast<int> (3.0 * rate); ++n)
+                {
+                    const auto x = static_cast<float> (noise.bipolar());
+                    g.processCloud (x, x, true, l, r);
+                }
+                g.setFreeze (freeze);
+                g.reset();
+                auto loudest = 0.0f;
+                for (int n = 0; n < static_cast<int> (3.0 * rate); ++n)
+                {
+                    g.processCloud (0.0f, 0.0f, true, l, r);
+                    loudest = std::max ({ loudest, std::abs (l), std::abs (r) });
+                }
+                expectEquals (loudest, 0.0f);
+            }
+        }
+
         beginTest ("a full cloud keeps its level: the gain counts no more grains than it holds");
         {
             // Noise in, grains of 2 s: 32/s fills 64 grains; 200/s would
@@ -1163,7 +1321,7 @@ public:
             // the most the granulator does. And the new defaults, for
             // comparison. docs/grains.md, "Measurements", records the Release
             // figures.
-            const auto measure = [this, &context] (const EmitterSettings& settings, float feedback, const juce::String& name)
+            const auto measure = [this, &context] (const EmitterSettings& settings, float feedback, const juce::String& name, double fill = 3.0)
             {
                 Granulator g { liv::algorithms::granulator };
                 g.prepare (context);
@@ -1183,7 +1341,7 @@ public:
                         sink += l + r;
                     }
                 };
-                run (static_cast<int> (3.0 * rate));   // fill the cloud
+                run (static_cast<int> (fill * rate));   // fill the cloud
                 const auto live = g.liveGrains();
                 const auto t0 = juce::Time::getMillisecondCounterHiRes();
                 run (static_cast<int> (10.0 * rate));
@@ -1205,6 +1363,12 @@ public:
             full.width = 0.7f;
             expectEquals (static_cast<int> (measure (full, 0.6f, "full cloud")), 128);
             measure (washSettings(), 0.3f, "defaults");
+
+            // Spread over the longest Buffer, where each grain reads a part of
+            // the history that the processor's cache doesn't hold.
+            full.position = 30000_ms;
+            full.positionSpray = 29000_ms;
+            expectEquals (static_cast<int> (measure (full, 0.6f, "full cloud over 60 s", 62.0)), 128);
         }
     }
 };

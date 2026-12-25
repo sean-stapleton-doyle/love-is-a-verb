@@ -353,6 +353,125 @@ h3 {
   min-width: 56px;
 }
 
+/* A time knob's value holds its Sync menu (docs/buffer-and-sync.md, "The
+   page"): a small note after the value, and the menu itself, invisible, over
+   both. A knob whose time a note sets is grey; its value isn't. */
+.value {
+  position: relative;
+  display: inline-flex;
+}
+
+.beside .value {
+  align-self: start;
+}
+
+.group .value {
+  margin-top: -5px;
+}
+
+.group .value output {
+  margin-top: 0;
+}
+
+.syncable::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 11px;
+  margin-left: 5px;
+  background: currentcolor;
+  opacity: 0.4;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 11'%3E%3Cellipse cx='2.6' cy='9' rx='2.6' ry='2'/%3E%3Cpath d='M4 0h1.2v9H4z'/%3E%3Cpath d='M4.6 0c.2 2 2.4 2.200 2.400 5-.6-1.300-1.500-1.700-2.400-1.800z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.value:hover .syncable::after,
+.on-note .syncable::after {
+  opacity: 1;
+}
+
+select.sync,
+.group select.sync {
+  position: absolute;
+  inset: -4px -6px;
+  width: calc(100% + 12px);
+  max-width: none;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.value:focus-within {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.hero .control {
+  position: relative;
+}
+
+.hero select.sync {
+  inset: auto auto 70px 35px;
+  width: 100px;
+  height: 30px;
+}
+
+.hero .control:has(select.sync:focus-visible) .knob.big output {
+  outline: 2px solid currentcolor;
+}
+
+.synced .knob,
+.synced.small .knob {
+  --knob: #c9c6bc;
+}
+
+/* "1/16D → 1/4D" has to fit in the strip. */
+.lfo .synced .value output {
+  font-size: 11px;
+}
+
+/* "1/2D → 1/16D" goes on two lines. */
+.synced .knob.big output {
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 14px;
+  font-size: 14px;
+  white-space: normal;
+}
+
+.synced .knob:not(.big),
+.synced .knob.big::before {
+  opacity: 0.45;
+}
+
+/* Buffer, in the grains' heading, on ink: the ring is drawn in the band's text colour. */
+.small .knob {
+  --size: 40px;
+  --disc: 26px;
+  --ring: 4px;
+  --pointer: 4px;
+  --knob: var(--c2);
+}
+
+.grains .small .knob::before {
+  background: conic-gradient(
+    from -135deg,
+    var(--card) calc(var(--value) * 270deg),
+    rgb(255 255 255 / 25%) 0 270deg,
+    transparent 0
+  );
+}
+
+.grains .small .knob:focus-visible {
+  outline-color: var(--card);
+}
+
+[hidden].control {
+  display: none;
+}
+
 .name {
   font-size: 12px;
   line-height: 14px;
@@ -574,6 +693,7 @@ select {
 
 .lfo {
   flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -605,7 +725,7 @@ select {
 }
 
 .lfo-menus select {
-  width: 132px;
+  width: 124px;
   height: 31px;
   padding: 0 24px 0 9px;
   background-color: var(--knob);
@@ -748,6 +868,18 @@ select:focus-visible,
 
 .check input {
   accent-color: var(--ink);
+}
+
+.field input[type='number'] {
+  width: 62px;
+  height: 30px;
+  padding: 0 4px 0 8px;
+  border: var(--outline);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
 }
 
 .field output {

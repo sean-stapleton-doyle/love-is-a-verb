@@ -15,7 +15,7 @@ Long, sustained sounds should keep changing without a hand on a knob. Two additi
 
 ### Out of scope
 
-- LFOs locked to the host's tempo. They belong with tempo sync for the delay times, in a later spec.
+- LFOs locked to the host's tempo. They came later: [buffer-and-sync.md](buffer-and-sync.md), "LFOs", and "Synced to the song" here.
 - An LFO on Expanse's Delay or Warp. Each change of those crossfades for 100 ms, so an LFO would step instead of glide. Depth moves the delay times smoothly.
 - An LFO on Decay, on a switch or on a menu.
 - More than one target for each LFO, one LFO moving another, and envelopes or level followers.
@@ -123,6 +123,15 @@ The list is the same in every algorithm. A target means the control that does th
 - While two algorithms crossfade, both follow the LFOs.
 - They don't write to the parameters. The knob stays where you put it, the host records no automation, and automating the knob moves the centre of the swing.
 - With both targets Off the present code path runs, and the output is the same as without LFOs.
+
+### Synced to the song
+
+Click the value under Rate to pick a note length ([buffer-and-sync.md](buffer-and-sync.md)). A cycle then lasts the note, halved or doubled until it is between 0.5 and 100 s.
+
+- While the host plays, the LFO's place is the song's position divided by the note, so a bar sounds the same every time: after a jump, in a loop and in a render.
+- Random's value for each cycle comes from the cycle's number and the LFO's seed.
+- A jump of more than two steps of 64 samples, a new note, and a change to or from Free fade the LFO out over 20 ms, move it and fade it back in.
+- When the host stops, the LFO runs on from where it is, at the last tempo. When the host starts again, it fades to the song's place.
 
 ## Parameters
 

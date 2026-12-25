@@ -18,5 +18,6 @@ describe('milliseconds', () => {
     expect(milliseconds(999.4)).toBe('999 ms')
     expect(milliseconds(1000)).toBe('1.00 s')
     expect(milliseconds(6000)).toBe('6.00 s')
+    expect(milliseconds(30000)).toBe('30.0 s')
   })
 })

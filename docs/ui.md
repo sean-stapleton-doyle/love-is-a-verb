@@ -43,7 +43,7 @@ The panel carries `data-algorithm="<algorithm>"`, set by `algorithms.ts` with th
 From top to bottom:
 
 1. **Header**, 68 px, on the algorithm's ground: the title, then Mix, the output meter and Bypass.
-2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and Freeze on the right; under them the engine's cards.
+2. **Grains**, 320 px, an ink band: the heading, On, the engine buttons Cloud and Taps, and on the right Buffer (a 40 px knob, Cloud only) and Freeze; under them the engine's cards.
 3. **Order strip**, 52 px, off-white: "Grains → Reverb" (Pre), "Reverb → Grains" (Post), "Side by side" (Parallel), and a line that says what the choice means.
 4. **Reverb**, 316 px, on the algorithm's ground: the heading, the Algorithm menu, grouped by family, Expanse's Style menu, and the algorithm's one-line description; under them the big knob (170 px, its value inside the disc), the graph (252 × 100) with its caption and Predelay under it, and the algorithm's cards.
 5. **LFOs**, 96 px, off-white: LFO 1 on the left and LFO 2 on the right, each with its curve, its Target and Shape menus, Rate and Amount.
@@ -86,7 +86,7 @@ In the Standalone app the test player is a card under the panel, the full width,
 - A card marked `data-engines` shows for that engine only; `panel.ts` hides the rest.
 - While On is off, the cards lose their shadows and grey ("Greyed controls").
 - Shape reads "Square", "Decay", "Bell" or "Reverse" within 0.02 of 0, 1/3, 0.5 and 1, else a percentage. Filter reads its cutoff ("LP 2.4 kHz", "HP 300 Hz") or "off".
-- Times from 1 s read in seconds ("1.20 s"); below that in whole milliseconds.
+- Times from 1 s read in seconds ("1.20 s", and from 10 s "15.0 s"); below that in whole milliseconds.
 
 ### LFOs
 
@@ -96,6 +96,15 @@ In the Standalone app the test player is a card under the panel, the full width,
 - A ring on the target's knob shows where the LFO has moved it. The knob itself stays where you put it. Two LFOs on one knob share one ring.
 - Rate reads as the length of a cycle ("20 s") up to 1 Hz, then in Hz. Amount reads with its sign.
 - An LFO that moves nothing greys, all but its Target menu, and says why in the curve's place: "Not in this reverb", "Not in Taps", "Grains are off", "Set by Timing" or "Held".
+
+### Note lengths
+
+`sync.ts` puts a menu on the value of each knob that can follow the tempo: Buffer, Position, Duration, Predelay, Delay (Expanse), Bloom, Repeat rate and the LFOs' Rate ([buffer-and-sync.md](buffer-and-sync.md)).
+
+- A small note after the value marks it, faint while the menu is at Free. Click the value for the menu, or reach it with Tab. It is named after its control: "Predelay sync".
+- A synced value reads as its note: "1/8D", "16 bars". When the note was made to fit, it shows both: "1/4D → 1/8D". On the big knob that takes two lines.
+- Position still chooses the place, so it reads as a multiple, "3 × 1/8", or "now" at 0.
+- The tempo and the bar come with the meter event, and the graphs use the synced times.
 
 ## Greyed controls
 
@@ -107,6 +116,7 @@ Whatever does nothing just now is grey and faint. `idle.ts` decides, for the who
 | The grains' cards, and Order | the grains are off |
 | Density (Cloud) | Timing is a note length, which sets it |
 | Time (Taps) | Sync is a note length, which sets it |
+| Buffer, Duration, Predelay, Delay (Expanse), Bloom, Repeat rate and an LFO's Rate: the knob, not its value | their note length sets them |
 | Rate, in Plate, FDN, Ambient and Expanse | Depth is 0 |
 | Interval | Shimmer is 0, and no LFO moves it |
 | Play over | Hold is off |
@@ -122,7 +132,7 @@ A new control that can be made useless by another belongs in this table and in `
 
 - The drawing is CSS on the existing `.knob` element, driven by the `--value` custom property that `params.ts` already sets: a 270° ring (track at 15% ink, value in ink, from −135°), a coloured disc with a 3 px ink outline, an ink copy of the disc offset as its shadow, and an ink pointer rotated to −135° + 270° × value.
 - Handling is unchanged: drag up and down, Shift for ten times finer, double-click for the default, arrow keys, Home and End.
-- Knobs in the cards are 54 px, Mix and Predelay 50 px; the hero is 170 px with its value inside the disc and a short tick at the rim for a pointer.
+- Knobs in the cards are 54 px, Mix and Predelay 50 px, Buffer 40 px; the hero is 170 px with its value inside the disc and a short tick at the rim for a pointer.
 - A focused knob shows a 3 px ink outline around its control.
 
 ## The graph and caption

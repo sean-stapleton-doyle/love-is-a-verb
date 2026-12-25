@@ -10,10 +10,12 @@ import { bindIdle } from './idle'
 import { bindLfos } from './lfos'
 import { bindMeter } from './meter'
 import { bindStyles } from './styles'
+import { addSyncMenus, bindSync, canSync, onSyncChange, syncText } from './sync'
+import { headDelay } from './tape'
 import { bindAlgorithms, groupByFamily } from './algorithms'
 import { bindPanel, milliseconds } from './panel'
 import { bindParameters, hasBackend, type Formatter } from './params'
-import { bindPlot, headDelay, noteName } from './plot'
+import { bindPlot, noteName } from './plot'
 
 const percent: Formatter = (value) => `${String(Math.round(value * 100))} %`
 const decibels: Formatter = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} dB`
@@ -66,6 +68,7 @@ export const formats: Record<string, Formatter> = {
   grainAmount: percent,
   grainDuration: milliseconds,
   grainDensity: (value) => `${value.toFixed(1)} /s`,
+  grainBuffer: (value) => milliseconds(value * 1000),
   grainPosition: milliseconds,
   grainPositionSpray: (value) => `±${milliseconds(value)}`,
   grainPitch: (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)} st`,
@@ -114,6 +117,11 @@ export const formats: Record<string, Formatter> = {
   tapeDrive: decibels,
 }
 
+/** The same, with a note length in place of the time where one sets it (docs/buffer-and-sync.md, "The page"). */
+const syncedFormats = Object.fromEntries(
+  Object.entries(formats).map(([id, format]): [string, Formatter] => [id, (value, info) => syncText(id) ?? format(value, info)]),
+)
+
 function element(selector: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(selector)
   if (!found) throw new Error(`The page has no ${selector}`)
@@ -129,7 +137,11 @@ async function start(): Promise<void> {
 
   bindMeter(element('#meter-left'), element('#meter-right'))
 
-  const parameters = await bindParameters(document, { format: formats })
+  addSyncMenus(document)
+  const parameters = await bindParameters(document, {
+    format: syncedFormats,
+    follow: (id, show) => { if (canSync(id)) onSyncChange(show) },
+  })
   const menu = element('#algorithm')
   if (menu instanceof HTMLSelectElement) groupByFamily(menu)
   bindStyles(document)
@@ -140,6 +152,11 @@ async function start(): Promise<void> {
   const redraw = bindPlot(element('.plot'), element('.caption'), () => algorithm, dampingMax)
   const refreshIdle = bindIdle(document, parameters, () => algorithm)
   bindLfos(document, () => algorithm)
+  onSyncChange(() => {
+    redraw()
+    refreshIdle()
+  })
+  bindSync(document)
   bindAlgorithms(document, parameters, 'algorithm', (shown) => {
     algorithm = shown
     panel.algorithmChanged()

@@ -2,7 +2,8 @@
 // "The graph and caption").
 
 import { describe, expect, test } from 'vitest'
-import { caption, climbed, echoTrain, expanseEchoes, gerzonFloor, headDelay, noteName, partials, plot, tapeGainPerPass, type PlotValues, warped, yOf } from '../src/plot'
+import { caption, climbed, echoTrain, expanseEchoes, gerzonFloor, noteName, partials, plot, tapeGainPerPass, type PlotValues, warped, yOf } from '../src/plot'
+import { headDelay } from '../src/tape'
 
 const defaults: PlotValues = {
   predelay: 0, decayTime: 2, damping: 18000, dampingMax: 20000, modulationDepth: 0.5, modulationRate: 1,
@@ -69,10 +70,10 @@ describe('the tape echo', () => {
   const xAt = (time: number) => 8 + (time / 2) * (244 - 8)
 
   test('a head\'s delay runs from 177 ms at Repeat rate 0 to 69 ms at 1, as the processor\'s speeds give', () => {
-    expect(headDelay(0, 0)).toBeCloseTo(0.177, 9)
+    expect(headDelay(0, 0)).toBeCloseTo((0.069 * 0.4) / 0.156, 9)
     expect(headDelay(0, 1)).toBeCloseTo(0.069, 9)
     expect(headDelay(2, 1)).toBeCloseTo(0.189, 9)
-    expect(headDelay(0, 0.5)).toBeCloseTo(Math.sqrt(0.069 * 0.177), 9)
+    expect(headDelay(0, 0.5)).toBeCloseTo(Math.sqrt(0.069 * 0.069 * 0.4 / 0.156), 9)
   })
 
   test('the loop gain is 1.5 x Intensity, raised by a boosting shelf only', () => {

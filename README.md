@@ -10,7 +10,7 @@ reverb, and two very slow LFOs.
 | Echoes | Tape echo, Expanse |
 | Textures | Ambient, Spectral, Resonator |
 
-You can hear it on [its page](https://dsp.seanstapletondoyle.ie/plugins/love-is-a-verb/).
+You can hear it on [its page](https://seanstapletondoyle.ie/plugins/love-is-a-verb/).
 
 It is a beta: a later version may change how a saved project sounds.
 

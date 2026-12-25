@@ -11,6 +11,7 @@ namespace plugin
         const juce::Identifier fileKey { "file" };
         const juce::Identifier repeatKey { "repeat" };
         const juce::Identifier gapKey { "gap" };
+        const juce::Identifier tempoKey { "tempo" };
         const juce::Identifier levelKey { "level" };
 
         std::optional<Signal> signalFor (const juce::String& id)
@@ -88,6 +89,7 @@ namespace plugin
 
         setRepeat (settings->getBoolValue (repeatKey, true));
         setGap (settings->getDoubleValue (gapKey, 2.0));
+        setTempo (settings->getDoubleValue (tempoKey, defaultTempo));
         setLevelDb (static_cast<float> (settings->getDoubleValue (levelKey, 0.0)));
 
         const auto id = settings->getValue (sourceKey, "click");
@@ -119,6 +121,7 @@ namespace plugin
         settings->setValue (fileKey, filePath);
         settings->setValue (repeatKey, player.getRepeat());
         settings->setValue (gapKey, player.getGap());
+        settings->setValue (tempoKey, tempo.load());
         settings->setValue (levelKey, levelDb);
     }
 
@@ -334,6 +337,12 @@ namespace plugin
     void Audition::setRepeat (bool shouldRepeat)
     {
         player.setRepeat (shouldRepeat);
+        save();
+    }
+
+    void Audition::setTempo (double beatsPerMinute)
+    {
+        tempo.store (juce::jlimit (minTempo, maxTempo, beatsPerMinute));
         save();
     }
 

@@ -6,10 +6,10 @@ namespace params
     {
         std::unique_ptr<juce::AudioParameterFloat> makeFloat (const char* id, const char* name, Range r,
                                                               juce::NormalisableRange<float> range,
-                                                              const char* label, int decimals)
+                                                              const char* label, int decimals, int hint = version)
         {
             return std::make_unique<juce::AudioParameterFloat> (
-                juce::ParameterID { id, version },
+                juce::ParameterID { id, hint },
                 name,
                 range,
                 r.def,
@@ -176,6 +176,24 @@ namespace params
         layout.add (makeFloat (inputDrive, "Input", ranges::inputDriveDb, linear (ranges::inputDriveDb, 0.1f), "dB", 1));
         layout.add (makeFloat (wowFlutter, "Wow and flutter", ranges::wowFlutter, linear (ranges::wowFlutter, 0.001f), "", 3));
         layout.add (makeFloat (tapeDrive, "Tape drive", ranges::tapeDriveDb, linear (ranges::tapeDriveDb, 0.1f), "dB", 1));
+
+        // After 0.1.0, so last here and with a later version hint: hosts then
+        // keep the order they had (docs/buffer-and-sync.md, "Parameters").
+        layout.add (makeFloat (grainBuffer, "Grain buffer", ranges::grainBufferS, skewed (ranges::grainBufferS, 0.01f, 10.0f), "s", 2, secondVersion));
+        const juce::StringArray notes { "Free", "1/32", "1/16T", "1/16", "1/16D", "1/8T", "1/8", "1/8D", "1/4T", "1/4", "1/4D", "1/2T", "1/2", "1/2D",
+                                        "1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars" };
+        jassert (notes.size() == syncCount);
+        for (const auto& [id, name] : std::initializer_list<std::pair<const char*, const char*>> {
+                 { grainBufferSync, "Grain buffer sync" },
+                 { grainPositionSync, "Grain position snap" },
+                 { grainDurationSync, "Grain duration sync" },
+                 { predelaySync, "Predelay sync" },
+                 { expanseDelaySync, "Expanse delay sync" },
+                 { ambientBloomSync, "Ambient bloom sync" },
+                 { tapeSync, "Tape echo sync" },
+                 { lfo1Sync, "LFO 1 sync" },
+                 { lfo2Sync, "LFO 2 sync" } })
+            layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { id, secondVersion }, name, withSpares (notes, syncPlaces), 0));
 
         return layout;
     }

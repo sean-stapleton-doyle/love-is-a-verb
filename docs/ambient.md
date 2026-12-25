@@ -99,7 +99,7 @@ That is Hold with **Play over** off. With it on, the default, only half of the t
 | --- | --- | --- | --- | --- |
 | Algorithm | `algorithm` | adds Ambient | Plate | |
 | Decay | `ambientDecay` (new) | 1 to 60 s, skewed, centre 10 | 12 s | s |
-| Bloom | `ambientBloom` (new) | 0 to 4 s, skewed, centre 1 | 0.8 s | "at once", ms, s |
+| Bloom | `ambientBloom` (new) | 0 to 4 s, skewed, centre 1 | 0.8 s | "at once", ms, s; a note length when synced (`ambientBloomSync`, [buffer-and-sync.md](buffer-and-sync.md)) |
 | Shimmer | `ambientShimmer` (new) | 0 to 1 | 0.25 | % |
 | Interval | `ambientInterval` (new) | the four choices above | Octave up | |
 | Tone | `ambientTone` (new) | 1 to 20 kHz, skewed | 5 kHz | Hz, "open" |

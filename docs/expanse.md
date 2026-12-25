@@ -17,7 +17,7 @@ Valhalla Supermassive is the best-known reverb of the first kind. Its insides ar
 
 ### Out of scope
 
-- Delay locked to the host's tempo. It can follow later: the plugin already reads the tempo for the grains' taps.
+- Delay locked to the host's tempo. It came later: [buffer-and-sync.md](buffer-and-sync.md).
 - Hold in Expanse. Its Decay goes up to 120 s instead.
 - Sparkles (single notes picked from the tail and shifted up). A later spec.
 - Changes to the other algorithms, the grains or Mix.
@@ -140,7 +140,7 @@ Releasing Hold turns everything back: the halves mix again, and it all fades at 
 | Algorithm | `algorithm` | adds Expanse | Plate | |
 | Style | `expanseStyle` | Wide, Gather, Cluster, Swell, Twins, Halo | Wide | menu |
 | Decay | `expanseDecay` (new) | 1 to 120 s, skewed, centre 15 | 20 s | s |
-| Delay | `expanseDelay` (new) | 0.05 to 2 s, skewed, centre 0.5 | 0.6 s | ms, s |
+| Delay | `expanseDelay` (new) | 0.05 to 2 s, skewed, centre 0.5 | 0.6 s | ms, s; a note length when synced (`expanseDelaySync`, [buffer-and-sync.md](buffer-and-sync.md)) |
 | Warp | `expanseWarp` (new) | 0 to 1 | 0.6 | % |
 | Density | `expanseDensity` (new) | 0 to 1 | 0.8 | % |
 | Rate | `expanseRate` | 0.02 to 5 Hz, skewed, centre 0.3 | 0.156 Hz | Hz |

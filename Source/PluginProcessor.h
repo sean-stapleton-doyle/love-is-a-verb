@@ -92,6 +92,11 @@ public:
                  v.from.load (std::memory_order_relaxed), v.to.load (std::memory_order_relaxed) };
     }
 
+    // The tempo and the quarter notes in a bar that the note lengths go by, for
+    // the page. Any thread.
+    double currentTempo() const { return lastTempo.load(); }
+    double currentBar() const { return lastBar.load(); }
+
     // The Standalone app's test player; nullptr in the VST3 and AU.
     plugin::Audition* getAudition() noexcept { return audition.get(); }
 
@@ -112,13 +117,27 @@ private:
     void setAlgorithm (int algorithm);
     void setGrains();
     void readLfos();
-    void advanceLfos (double seconds);
+    struct LfoCycle
+    {
+        liv::units::Hertz rate;
+        double quarters = 0.0;   // 0 while Sync is Free
+    };
+    LfoCycle lfoCycle (const std::atomic<float>& sync, const std::atomic<float>& rate) const;
+    void advanceLfos (double seconds, const liv::dsp::SongPlace& place);
     float moved (float value, liv::dsp::LfoTarget target, const juce::NormalisableRange<float>& range) const;
     int wantedAlgorithm() const;
     void resetAlgorithm (int algorithm);
     liv::dsp::WetParts processAlgorithm (int algorithm, float left, float right);
     liv::dsp::EmitterSettings grainSettings() const;
     liv::dsp::TapSettings tapSettings() const;
+    liv::units::Seconds synced (const std::atomic<float>& sync, double freeSeconds, const liv::dsp::TimeLimits& limits) const;
+    liv::units::Seconds predelayTime() const;
+    liv::units::Seconds expanseDelayTime() const;
+    liv::units::Seconds ambientBloomTime() const;
+    double tapeRepeatRate() const;
+    liv::units::Seconds bufferTime() const;
+    liv::units::Seconds grainDurationTime() const;
+    liv::units::Seconds grainPositionTime (float knob) const;
     double tapSeconds() const;
     void readTransport();
 
@@ -156,6 +175,7 @@ private:
         std::atomic<float>& grainDensity;
         std::atomic<float>& grainTiming;
         std::atomic<float>& grainPosition;
+        std::atomic<float>& grainBuffer;
         std::atomic<float>& grainPositionSpray;
         std::atomic<float>& grainPitch;
         std::atomic<float>& grainPitchSpray;
@@ -208,6 +228,15 @@ private:
         std::atomic<float>& lfo2Shape;
         std::atomic<float>& lfo2Amount;
         std::atomic<float>& lfo2Target;
+        std::atomic<float>& grainBufferSync;
+        std::atomic<float>& grainPositionSync;
+        std::atomic<float>& grainDurationSync;
+        std::atomic<float>& predelaySync;
+        std::atomic<float>& expanseDelaySync;
+        std::atomic<float>& ambientBloomSync;
+        std::atomic<float>& tapeSync;
+        std::atomic<float>& lfo1Sync;
+        std::atomic<float>& lfo2Sync;
     };
 
     ParameterValues values;
@@ -274,10 +303,12 @@ private:
     // The taps (docs/clouds-rings-beads.md, "Taps"), and the host's tempo and
     // position, read once a block. The tempo stays at the last one given. The
     // tail length, which the host may ask for on another thread, reads the
-    // copy in lastTempo.
+    // copies in lastTempo and lastBar.
     float smoothedTapFilter = 0.0f;
     liv::dsp::Transport transport;
+    double renderTempo = 0.0;   // the test player's, in the copy that renders. 0: none
     std::atomic<double> lastTempo { liv::dsp::Transport {}.tempo };
+    std::atomic<double> lastBar { liv::dsp::Transport {}.bar };
 
     // The last sample's cloud. In Post the cloud is made after the algorithm, so
     // the Freeze send takes this one (docs/grain-wash.md, "Freeze send").

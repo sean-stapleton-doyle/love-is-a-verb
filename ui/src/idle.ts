@@ -44,7 +44,7 @@ export function idleParameters(algorithm: string): Set<string> {
 
 /** Keeps the greying up to date. Returns a refresh, for when the algorithm shown changes. */
 export function bindIdle(root: Document, parameters: ParameterInfo[], algorithm: () => string): () => void {
-  const controls = [...root.querySelectorAll<HTMLElement>('[data-param]')]
+  const controls = [...root.querySelectorAll<HTMLElement>('[data-param]:not(.sync)')]
   const panel = root.querySelector('.stage')
 
   const show = () => {

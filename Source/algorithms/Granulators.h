@@ -12,11 +12,11 @@ namespace liv::algorithms
     // clouds/dsp/fx/diffuser.h), given there in samples at 32 kHz.
     constexpr units::Seconds clouds (double samples) { return { samples / 32000.0 }; }
 
-    // The granulator. 12 s of history covers the furthest source position
-    // (6 s + 2 s of spray) with a 2 s grain read backwards, which falls a
-    // further 4 s behind (docs/grains.md, "Longer grains and reach").
+    // The granulator. 66 s of history covers the longest Buffer (60 s) with
+    // 2 s of spray and a 2 s grain read backwards, which falls a further 4 s
+    // behind (docs/buffer-and-sync.md, "Buffer").
     inline constexpr dsp::GranulatorDescription granulator {
-        .history = units::Seconds { 12.0 },
+        .history = units::Seconds { 66.0 },
         .dcCutoff = units::Hertz { 20.0 },
         .largestFeedbackGain = 1.5f,
         .feedbackKnee = 0.5f,

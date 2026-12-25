@@ -83,6 +83,7 @@ namespace
     static_assert (static_cast<int> (params::LfoShape::random) == static_cast<int> (liv::dsp::LfoShape::random));
     static_assert (static_cast<int> (params::LfoTarget::grainPitch) == static_cast<int> (liv::dsp::LfoTarget::grainPitch));
     static_assert (static_cast<std::size_t> (params::LfoTarget::grainPitch) + 1 == liv::dsp::lfoTargetCount);
+    static_assert (static_cast<std::size_t> (params::syncCount) == liv::dsp::syncCount && params::syncCount <= params::syncPlaces);
     static_assert (static_cast<int> (params::GrainEngine::taps) == static_cast<int> (liv::dsp::Engine::taps));
 
     using Target = liv::dsp::LfoTarget;
@@ -91,6 +92,12 @@ namespace
     Enum choiceOf (const std::atomic<float>& value, Enum last)
     {
         return static_cast<Enum> (juce::jlimit (0, static_cast<int> (last), juce::roundToInt (value.load())));
+    }
+
+    // A time parameter's range, which its note length has to fit.
+    constexpr liv::dsp::TimeLimits limitsOf (const params::Range& r, double perSecond = 1.0)
+    {
+        return { { static_cast<double> (r.min) / perSecond }, { static_cast<double> (r.max) / perSecond } };
     }
 }
 
@@ -134,6 +141,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::grainDensity),
                valueOf (state, params::grainTiming),
                valueOf (state, params::grainPosition),
+               valueOf (state, params::grainBuffer),
                valueOf (state, params::grainPositionSpray),
                valueOf (state, params::grainPitch),
                valueOf (state, params::grainPitchSpray),
@@ -185,7 +193,16 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
                valueOf (state, params::lfo2Rate),
                valueOf (state, params::lfo2Shape),
                valueOf (state, params::lfo2Amount),
-               valueOf (state, params::lfo2Target) },
+               valueOf (state, params::lfo2Target),
+               valueOf (state, params::grainBufferSync),
+               valueOf (state, params::grainPositionSync),
+               valueOf (state, params::grainDurationSync),
+               valueOf (state, params::predelaySync),
+               valueOf (state, params::expanseDelaySync),
+               valueOf (state, params::ambientBloomSync),
+               valueOf (state, params::tapeSync),
+               valueOf (state, params::lfo1Sync),
+               valueOf (state, params::lfo2Sync) },
       tapeSeed (nextTapeSeed()),
       granulator (liv::algorithms::granulator),
       plate (liv::algorithms::dattorroPlate),
@@ -215,7 +232,7 @@ PluginProcessor::PluginProcessor (plugin::Audition::Options auditionOptions)
 liv::dsp::PlateSettings PluginProcessor::targetSettings() const
 {
     liv::dsp::PlateSettings s;
-    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.predelay = predelayTime();
     s.bandwidth = liv::units::Hertz { values.bandwidth.load() };
     s.inputDiffusion = values.inputDiffusion.load();
     s.decayTime = liv::units::Seconds { values.decayTime.load() };
@@ -229,7 +246,7 @@ liv::dsp::PlateSettings PluginProcessor::targetSettings() const
 liv::dsp::MoorerSettings PluginProcessor::targetMoorerSettings() const
 {
     liv::dsp::MoorerSettings s;
-    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.predelay = predelayTime();
     s.decayTime = liv::units::Seconds { values.decayTime.load() };
     s.damping = liv::units::Hertz { values.damping.load() };
     s.size = values.size.load();
@@ -241,9 +258,9 @@ liv::dsp::MoorerSettings PluginProcessor::targetMoorerSettings() const
 liv::dsp::TapeEchoSettings PluginProcessor::targetTapeSettings() const
 {
     liv::dsp::TapeEchoSettings s;
-    s.predelay = liv::units::Seconds { values.predelay.load() / 1000.0 };
+    s.predelay = predelayTime();
     s.heads = static_cast<int> (choiceOf (values.tapeHeads, params::Heads::all));
-    s.repeatRate = values.repeatRate.load();
+    s.repeatRate = tapeRepeatRate();
     s.intensity = values.intensity.load();
     s.echoLevel = values.echoLevel.load();
     s.springLevel = values.springLevel.load();
@@ -292,7 +309,7 @@ liv::dsp::AmbientSettings PluginProcessor::ambientSettings() const
     liv::dsp::AmbientSettings s;
     s.predelay = smoothed.predelay;
     s.decayTime = liv::units::Seconds { values.ambientDecay.load() };
-    s.bloom = liv::units::Seconds { values.ambientBloom.load() };
+    s.bloom = ambientBloomTime();
     s.shimmer = moved (values.ambientShimmer.load(), Target::shimmer, knobs.shimmer);
     s.interval = choiceOf (values.ambientInterval, liv::dsp::Interval::octaveDown);
     s.tone = liv::units::Hertz { moved (values.ambientTone.load(), Target::tone, knobs.ambientTone) };
@@ -313,7 +330,7 @@ liv::dsp::ExpanseSettings PluginProcessor::expanseSettings() const
     s.predelay = smoothed.predelay;
     s.style = juce::roundToInt (values.expanseStyle.load());   // a spare place is Wide
     s.decayTime = liv::units::Seconds { values.expanseDecay.load() };
-    s.delay = liv::units::Seconds { values.expanseDelay.load() };
+    s.delay = expanseDelayTime();
     s.warp = values.expanseWarp.load();
     s.density = moved (values.expanseDensity.load(), Target::echoDensity, knobs.density);
     s.tone = liv::units::Hertz { moved (values.expanseTone.load(), Target::tone, knobs.expanseTone) };
@@ -335,22 +352,33 @@ float PluginProcessor::moved (float value, liv::dsp::LfoTarget target, const juc
     return range.convertFrom0to1 (juce::jlimit (0.0f, 1.0f, travel + push));
 }
 
+// An LFO's speed: its Rate, or one cycle a note, fitted to Rate's range.
+PluginProcessor::LfoCycle PluginProcessor::lfoCycle (const std::atomic<float>& sync, const std::atomic<float>& rate) const
+{
+    constexpr auto range = params::ranges::lfo1RateHz;   // both LFOs' are the same
+    const auto length = synced (sync, 0.0, { { 1.0 / static_cast<double> (range.max) }, { 1.0 / static_cast<double> (range.min) } });
+    if (length.value <= 0.0)
+        return { { rate.load() }, 0.0 };
+    return { { 1.0 / length.value }, length.value * lastTempo.load() / 60.0 };
+}
+
 void PluginProcessor::readLfos()
 {
     using namespace liv::dsp;
-    lfos[0].set ({ { values.lfo1Rate.load() }, choiceOf (values.lfo1Shape, LfoShape::random), values.lfo1Amount.load(), choiceOf (values.lfo1Target, LfoTarget::grainPitch) });
-    lfos[1].set ({ { values.lfo2Rate.load() }, choiceOf (values.lfo2Shape, LfoShape::random), values.lfo2Amount.load(), choiceOf (values.lfo2Target, LfoTarget::grainPitch) });
+    const auto first = lfoCycle (values.lfo1Sync, values.lfo1Rate), second = lfoCycle (values.lfo2Sync, values.lfo2Rate);
+    lfos[0].set ({ first.rate, choiceOf (values.lfo1Shape, LfoShape::random), values.lfo1Amount.load(), choiceOf (values.lfo1Target, LfoTarget::grainPitch), first.quarters });
+    lfos[1].set ({ second.rate, choiceOf (values.lfo2Shape, LfoShape::random), values.lfo2Amount.load(), choiceOf (values.lfo2Target, LfoTarget::grainPitch), second.quarters });
 }
 
 // One step of both LFOs, and of the settings they move. With both off, no
 // setting is touched.
-void PluginProcessor::advanceLfos (double seconds)
+void PluginProcessor::advanceLfos (double seconds, const liv::dsp::SongPlace& place)
 {
     const auto before = pushes;
     pushes.fill (0.0f);
     for (std::size_t i = 0; i < lfos.size(); ++i)
     {
-        lfos[i].advance ({ seconds });
+        lfos[i].advance ({ seconds }, place);
         const auto view = lfos[i].view();
         lfoViews[i].value.store (view.value, std::memory_order_relaxed);
         lfoViews[i].phase.store (view.phase, std::memory_order_relaxed);
@@ -476,13 +504,68 @@ liv::dsp::WetParts PluginProcessor::processAlgorithm (int algorithm, float left,
     return p;
 }
 
+// A time control's time: its knob's, or its note's length at the last tempo,
+// made to fit the control (docs/buffer-and-sync.md, "Sync"). Any thread.
+liv::units::Seconds PluginProcessor::synced (const std::atomic<float>& sync, double freeSeconds, const liv::dsp::TimeLimits& limits) const
+{
+    const auto index = juce::roundToInt (sync.load());   // a spare place is Free
+    const auto note = index > 0 && index < params::syncCount ? liv::dsp::noteOf (static_cast<liv::dsp::Sync> (index), lastBar.load()) : 0.0;
+    return note > 0.0 ? liv::dsp::fitted ({ note * 60.0 / lastTempo.load() }, limits) : liv::units::Seconds { freeSeconds };
+}
+
+liv::units::Seconds PluginProcessor::predelayTime() const
+{
+    return synced (values.predelaySync, values.predelay.load() / 1000.0, limitsOf (params::ranges::predelayMs, 1000.0));
+}
+
+liv::units::Seconds PluginProcessor::expanseDelayTime() const
+{
+    return synced (values.expanseDelaySync, values.expanseDelay.load(), limitsOf (params::ranges::expanseDelayS));
+}
+
+liv::units::Seconds PluginProcessor::ambientBloomTime() const
+{
+    return synced (values.ambientBloomSync, values.ambientBloom.load(), limitsOf (params::ranges::ambientBloomS));
+}
+
+// The tape has one speed, and the heads stay where they are, so a note sets
+// the last head that plays (docs/buffer-and-sync.md, "Tape echo").
+double PluginProcessor::tapeRepeatRate() const
+{
+    const auto& tape = liv::algorithms::tapeEcho;
+    const auto head = liv::dsp::lastHead (static_cast<int> (choiceOf (values.tapeHeads, params::Heads::all)));
+    const auto note = synced (values.tapeSync, 0.0, liv::dsp::headLimits (tape, head));
+    return note.value > 0.0 ? liv::dsp::repeatRateFor (tape, head, note) : static_cast<double> (values.repeatRate.load());
+}
+
+liv::units::Seconds PluginProcessor::bufferTime() const
+{
+    return synced (values.grainBufferSync, values.grainBuffer.load(), limitsOf (params::ranges::grainBufferS));
+}
+
+liv::units::Seconds PluginProcessor::grainDurationTime() const
+{
+    return synced (values.grainDurationSync, values.grainDuration.load() / 1000.0, limitsOf (params::ranges::grainDurationMs, 1000.0));
+}
+
+// Position is a place in the buffer, so it stretches with Buffer, and its note
+// snaps it to a grid instead of setting it. knob is the parameter's value,
+// with the LFOs' push.
+liv::units::Seconds PluginProcessor::grainPositionTime (float knob) const
+{
+    const auto buffer = bufferTime();
+    const liv::units::Seconds place { knob / 1000.0 * (buffer.value / params::positionRangeS) };   // the scale is exactly 1 at the default
+    const auto grid = synced (values.grainPositionSync, 0.0, { { 0.0 }, buffer });
+    return grid.value > 0.0 ? liv::dsp::snapped (place, grid, buffer) : place;
+}
+
 liv::dsp::EmitterSettings PluginProcessor::grainSettings() const
 {
     liv::dsp::EmitterSettings s;
-    s.duration = liv::units::Seconds { values.grainDuration.load() / 1000.0 };
+    s.duration = grainDurationTime();
     s.density = liv::units::Hertz { moved (values.grainDensity.load(), Target::grainDensity, knobs.grainDensity) };
     s.timing = choiceOf (values.grainTiming, liv::dsp::Timing::thirtySecond);
-    s.position = liv::units::Seconds { moved (values.grainPosition.load(), Target::grainPosition, knobs.grainPosition) / 1000.0 };
+    s.position = grainPositionTime (moved (values.grainPosition.load(), Target::grainPosition, knobs.grainPosition));
     s.positionSpray = liv::units::Seconds { values.grainPositionSpray.load() / 1000.0 };
     s.pitch = moved (values.grainPitch.load(), Target::grainPitch, knobs.grainPitch);
     s.pitchSpray = values.grainPitchSpray.load();
@@ -515,6 +598,8 @@ liv::dsp::TapSettings PluginProcessor::tapSettings() const
 void PluginProcessor::readTransport()
 {
     transport.playing = false;
+    if (const auto own = audition != nullptr ? audition->getTempo() : renderTempo; own > 0.0)
+        transport.tempo = own;
     if (auto* host = getPlayHead())
         if (const auto position = host->getPosition())
         {
@@ -525,8 +610,11 @@ void PluginProcessor::readTransport()
                 transport.position = *quarters;
                 transport.playing = position->getIsPlaying();
             }
+            if (const auto time = position->getTimeSignature(); time.hasValue() && time->numerator > 0 && time->denominator > 0)
+                transport.bar = 4.0 * time->numerator / time->denominator;
         }
     lastTempo.store (transport.tempo);
+    lastBar.store (transport.bar);
 }
 
 // Grain amount while the grains are on, else 0 (docs/grains.md, "On and off").
@@ -537,6 +625,8 @@ float PluginProcessor::grainShare() const
 
 void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    readTransport();
+
     // The LFOs start from 0, where they move nothing.
     readLfos();
     for (auto& lfo : lfos)
@@ -552,7 +642,6 @@ void PluginProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     granulator.setDiffusion (values.grainDiffusion.load());
     granulator.setEngine (choiceOf (values.grainEngine, liv::dsp::Engine::taps));
     granulator.prepare ({ sampleRate, samplesPerBlock });
-    readTransport();
     granulator.setTransport (transport);
     granulator.set (grainSettings());
     smoothedTapFilter = values.tapFilter.load();
@@ -644,17 +733,17 @@ double PluginProcessor::getTailLengthSeconds() const
     else if (algorithm == ambientAlgorithm)   // it swells, then falls; or it is held
     {
         decayTime = { values.ambientHold.load() >= 0.5f ? std::numeric_limits<double>::infinity()
-                                                        : static_cast<double> (values.ambientBloom.load() + values.ambientDecay.load()) };
+                                                        : ambientBloomTime().value + static_cast<double> (values.ambientDecay.load()) };
     }
     else if (algorithm == expanseAlgorithm)
     {
         const auto style = juce::roundToInt (values.expanseStyle.load());
         const auto& numbers = liv::algorithms::expanseStyles[static_cast<std::size_t> (style < params::expanseStyleCount ? style : 0)];
         decayTime = liv::units::Seconds { values.expanseDecay.load() }
-                  + liv::dsp::expanseEntryLength (numbers, { values.expanseDelay.load() }, liv::algorithms::expanse);
+                  + liv::dsp::expanseEntryLength (numbers, expanseDelayTime(), liv::algorithms::expanse);
     }
 
-    const auto algorithmTail = decayTime.value + values.predelay.load() / 1000.0;
+    const auto algorithmTail = decayTime.value + predelayTime().value;
     if (grainShare() <= 0.0f)
         return algorithmTail;
 
@@ -664,12 +753,12 @@ double PluginProcessor::getTailLengthSeconds() const
     // takes to fall 60 dB. Frozen, or at a gain of 1 or more, it never ends.
     // The taps reach as far as the last one.
     const auto reach = choiceOf (values.grainEngine, liv::dsp::Engine::taps) == liv::dsp::Engine::taps
-        ? values.tapCount.load() * tapSeconds()
-        : (values.grainPosition.load() + values.grainPositionSpray.load() + values.grainDuration.load()) / 1000.0;
+        ? static_cast<double> (values.tapCount.load()) * tapSeconds()
+        : grainPositionTime (values.grainPosition.load()).value + values.grainPositionSpray.load() / 1000.0 + grainDurationTime().value;
     const auto perPass = static_cast<double> (liv::algorithms::granulator.largestFeedbackGain * values.grainFeedback.load());
     const auto grainTail = values.grainFreeze.load() >= 0.5f || perPass >= 1.0 ? std::numeric_limits<double>::infinity()
-                         : perPass > 1.0e-3 ? std::min (60.0, reach * std::max (1.0, 3.0 / -std::log10 (perPass)))
-                                            : static_cast<double> (reach);
+                         : perPass > 1.0e-3 ? std::max (reach, std::min (60.0, reach * std::max (1.0, 3.0 / -std::log10 (perPass))))
+                                            : reach;
 
     // Pre and Post: one after the other; Parallel: side by side.
     return choiceOf (values.grainOrder, params::GrainOrder::parallel) == params::GrainOrder::parallel
@@ -718,6 +807,9 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     else if (buffer.getNumChannels() >= 2)
     {
         wasBypassed = false;
+
+        // First, as the note lengths below go by it.
+        readTransport();
 
         const auto target = targetSettings();
         const auto k = static_cast<double> (blockSmoothing);
@@ -768,7 +860,6 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
         mix.setTargetValue (moved (values.mix.load(), Target::mix, knobs.mix));
         grainAmount.setTargetValue (grainShare());
-        readTransport();
         granulator.setTransport (transport);
         granulator.setEngine (choiceOf (values.grainEngine, liv::dsp::Engine::taps));
         // The filter ends exactly on its value, as 0 switches it off.
@@ -791,7 +882,7 @@ void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         {
             if (untilLfoStep == 0)
             {
-                advanceLfos (lfoStep / getSampleRate());
+                advanceLfos (lfoStep / getSampleRate(), { transport.position + i * transport.quartersPerSecond() / getSampleRate(), transport.playing });
                 untilLfoStep = lfoStep;
             }
             --untilLfoStep;
@@ -873,6 +964,7 @@ bool PluginProcessor::startRender()
     getStateInformation (settings);
     auto copy = std::make_unique<PluginProcessor> (plugin::Audition::Options { {}, false, {} });
     copy->setStateInformation (settings.getData(), static_cast<int> (settings.getSize()));
+    copy->renderTempo = audition->getTempo();
     copy->tapeSeed = tapeSeed;
     copy->tapeEcho.setSeed (tapeSeed);
     return audition->startRender (std::move (copy));
@@ -892,7 +984,19 @@ void PluginProcessor::getStateInformation (juce::MemoryBlock& destData)
 void PluginProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (const auto xml = getXmlFromBinary (data, sizeInBytes); xml != nullptr && xml->hasTagName (state.state.getType()))
-        state.replaceState (juce::ValueTree::fromXml (*xml));
+    {
+        auto saved = juce::ValueTree::fromXml (*xml);
+
+        // A parameter that a project from an older version doesn't have goes to
+        // its default. JUCE would leave it where it is now, which could change
+        // how the project sounds (docs/buffer-and-sync.md, "Nothing changes
+        // until you ask").
+        for (auto* parameter : getParameters())
+            if (const auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (parameter); ranged != nullptr && ! saved.getChildWithProperty ("id", ranged->paramID).isValid())
+                saved.appendChild (juce::ValueTree { "PARAM", { { "id", ranged->paramID }, { "value", ranged->convertFrom0to1 (ranged->getDefaultValue()) } } }, nullptr);
+
+        state.replaceState (saved);
+    }
 }
 
 juce::AudioProcessorParameter* PluginProcessor::getBypassParameter() const

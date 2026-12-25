@@ -30,7 +30,7 @@ interface Answer {
   error?: string
 }
 
-type Sources = Answer & AuditionStatus & { repeat: boolean; gap: number; level: number }
+type Sources = Answer & AuditionStatus & { repeat: boolean; gap: number; level: number; tempo: number }
 
 async function call<Result = Answer>(name: string, ...params: unknown[]): Promise<Result> {
   return (await getNativeFunction(name)(...params)) as Result
@@ -79,6 +79,7 @@ export async function bindAudition(root: HTMLElement): Promise<boolean> {
   const gapValue = within(root, '#audition-gap-value') as HTMLOutputElement
   const level = within(root, '#audition-level') as HTMLInputElement
   const levelValue = within(root, '#audition-level-value') as HTMLOutputElement
+  const tempo = within(root, '#audition-tempo') as HTMLInputElement
   const render = within(root, '#audition-render') as HTMLButtonElement
   const reveal = within(root, '#audition-reveal') as HTMLButtonElement
   const status = within(root, '#audition-status')
@@ -120,6 +121,7 @@ export async function bindAudition(root: HTMLElement): Promise<boolean> {
   gapValue.textContent = formatGap(initial.gap)
   level.value = String(initial.level)
   levelValue.textContent = formatLevel(initial.level)
+  tempo.value = String(initial.tempo)
   show(initial)
 
   window.__JUCE__.backend.addEventListener('audition', (payload) => {
@@ -142,6 +144,14 @@ export async function bindAudition(root: HTMLElement): Promise<boolean> {
     const db = Number(level.value)
     levelValue.textContent = formatLevel(db)
     void call('auditionSet', { level: db }).then(report)
+  })
+
+  // On change, not on input: typing 120 passes through 1 and 12.
+  tempo.addEventListener('change', () => {
+    const typed = tempo.valueAsNumber
+    const bpm = Number.isNaN(typed) ? 100 : Math.min(240, Math.max(40, typed))
+    tempo.value = String(bpm)
+    void call('auditionSet', { tempo: bpm }).then(report)
   })
 
   render.addEventListener('click', () => { void call('auditionRender').then(report) })

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Concepts.h"
-#include "DelayLine.h"
+#include "History.h"
 #include "Filters.h"
 #include "Pan.h"
 #include "Units.h"
@@ -129,7 +129,7 @@ namespace liv::dsp
         // headStep is 1, or 0 when no sample will be written because the
         // history is frozen. Then the taps read round a loop of the last
         // count x time, or a fixed delay would read one sample for ever.
-        void process (const DelayLine& historyLeft, const DelayLine& historyRight, float& left, float& right, double headStep)
+        void process (const History& historyLeft, const History& historyRight, float& left, float& right, double headStep)
         {
             const auto stopped = headStep <= 0.0;
             const Heads wanted { wantedBase, stopped, stopped ? wantedBase * audible : 0.0, 0.0, 0.0 };
@@ -204,7 +204,7 @@ namespace liv::dsp
         }
 
         // Both histories at `delay` behind where the heads started.
-        Frame readAt (const Heads& h, double delay, const DelayLine& l, const DelayLine& r) const
+        Frame readAt (const Heads& h, double delay, const History& l, const History& r) const
         {
             using I = interpolation::Cubic;
             const auto capacity = l.capacity().value;
@@ -234,7 +234,7 @@ namespace liv::dsp
             return x;
         }
 
-        Frame tapsAt (const Heads& h, const DelayLine& l, const DelayLine& r) const
+        Frame tapsAt (const Heads& h, const History& l, const History& r) const
         {
             Frame sum;
             const auto otherPhase = phase < 0.5 ? phase + 0.5 : phase - 0.5;

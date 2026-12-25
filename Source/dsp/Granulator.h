@@ -3,6 +3,7 @@
 #include "Concepts.h"
 #include "DelayLine.h"
 #include "Grains.h"
+#include "History.h"
 #include "MultitapDelay.h"
 #include "Saturation.h"
 #include "Stages.h"
@@ -18,7 +19,7 @@
 // The granulator (docs/domain-model.md, "The granulator"; docs/grains.md;
 // docs/grain-wash.md; docs/clouds-rings-beads.md):
 //
-//   source L, R + limited feedback -> History, one delay line a side
+//   source L, R + limited feedback -> History, one a side
 //   History -> the engine, Cloud (grains) or Taps -> DC blocker -> diffuser
 //           -> the cloud
 //   the cloud -> Tone (low-pass) -> soft limit -> the feedback
@@ -52,7 +53,7 @@ namespace liv::dsp
     // "Ranges and defaults").
     inline constexpr struct
     {
-        units::Seconds longestPosition { 6.0 };
+        units::Seconds longestPosition { 60.0 };          // the longest Buffer (docs/buffer-and-sync.md)
         units::Seconds longestPositionSpray { 2.0 };
         units::Seconds shortestDuration { 0.005 };
         units::Seconds longestDuration { 2.0 };
@@ -328,7 +329,7 @@ namespace liv::dsp
 
         std::size_t liveGrains() const { return cloud.liveCount(); }
         // 0 the left side, 1 the right.
-        const DelayLine& historyLine (int side = 0) const { return side == 0 ? history : historyRight; }
+        const History& historyLine (int side = 0) const { return side == 0 ? history : historyRight; }
         std::uint64_t droppedGrains() const { return cloud.dropped(); }
         std::uint64_t refusedGrains() const { return emitter.refused(); }
 
@@ -361,8 +362,8 @@ namespace liv::dsp
         }
 
         GranulatorDescription desc;
-        DelayLine history;          // the left side
-        DelayLine historyRight;
+        History history;            // the left side
+        History historyRight;
         Emitter<> emitter;
         Cloud<cloudCapacity> cloud;
         Engine engine = Engine::cloud;

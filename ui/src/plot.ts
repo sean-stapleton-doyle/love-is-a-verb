@@ -5,6 +5,8 @@
 
 import { getComboBoxState, getSliderState, getToggleState } from './juce/index.js'
 import { styleAt, type Style } from './styles'
+import { timeValue } from './sync'
+import { headDelay, tapeHeadChoices } from './tape'
 
 /** The values the graph reads, in the parameters' own units. */
 export interface PlotValues {
@@ -79,24 +81,9 @@ export const plotParameters = [
   'expanseDecay', 'expanseDelay', 'expanseWarp', 'expanseDensity',
 ] as const
 
-// The tape echo, as in tapeEcho (Source/algorithms/TapeEchoes.h) and headChoices
-// (Source/dsp/TapeEcho.h): each head's delay at the fastest speed, in
-// seconds; the slowest speed takes head 1 to 177 ms.
-export const tapeHeadDelays = [0.069, 0.131, 0.189] as const
-const tapeSpeedRange = 0.177 / 0.069
-/** The heads each Heads choice plays, by index, and the choice's name. */
-export const tapeHeadChoices: readonly (readonly [string, readonly number[]])[] = [
-  ['1', [0]], ['2', [1]], ['3', [2]], ['1+2', [0, 1]], ['2+3', [1, 2]], ['1+3', [0, 2]], ['1+2+3', [0, 1, 2]],
-]
 /** How long the graph shows of the tape echo, in seconds, and how long the springs ring. */
 const tapeWindow = 2
 const springDecay = 2
-
-/** A head's delay at a Repeat rate: the speed is v_min (v_max / v_min)^rate (docs/tape-echo.md, "Speeds and heads"). */
-export function headDelay(head: number, repeatRate: number): number {
-  const rate = Math.min(1, Math.max(0, repeatRate))
-  return (tapeHeadDelays[head] ?? 0) * tapeSpeedRange ** (1 - rate)
-}
 
 /**
  * What a repeat keeps each pass: 1.5 x Intensity times the larger shelf's
@@ -577,7 +564,7 @@ export function bindPlot(svg: Element, text: HTMLElement, algorithm: () => strin
   const hold = getToggleState('ambientHold')
   const playOver = getToggleState('ambientPlayOver')
   const values = (): PlotValues => {
-    const value = (id: (typeof plotParameters)[number]) => states[id]?.getScaledValue() ?? 0
+    const value = (id: (typeof plotParameters)[number]) => timeValue(id) // a note's time, where one is set
     return {
       predelay: value('predelay'), decayTime: value('decayTime'), damping: value('damping'), dampingMax,
       modulationDepth: value('modulationDepth'), modulationRate: value('modulationRate'), early: value('early'),

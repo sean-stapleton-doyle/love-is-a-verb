@@ -11,7 +11,7 @@ Today the grains always feed the algorithm, are heard only through it, reach bac
 - An **On** switch for the grains, separate from Grain amount, so the setting survives switching off.
 - An **Order** choice: Pre (grains feed the algorithm, as now), Post (grains read the algorithm's output) and Parallel (grains beside the algorithm, heard directly).
 - **Feedback**: the cloud is written back into its own history, through a soft limit, so grains of grains build into a wash.
-- **Longer grains and reach**: grains up to 2 s; Position up to 6 s and its spray up to 2 s, so the cloud reaches up to 8 s back.
+- **Longer grains and reach**: grains up to 2 s; Position up to 6 s and its spray up to 2 s, so the cloud reaches up to 8 s back. Buffer now stretches Position's reach to anything from 1 to 60 s: see [buffer-and-sync.md](buffer-and-sync.md).
 - **Reverse**: the chance that each grain plays backwards.
 - **Freeze**: stops recording into the history, so the grains keep playing what was there.
 - New defaults that sound like a granular delay when you switch the grains on.
@@ -20,7 +20,7 @@ Today the grains always feed the algorithm, are heard only through it, reach bac
 
 ### Out of scope for now
 
-- Tempo sync of position. Grains on the beat came later: [clouds-rings-beads.md](clouds-rings-beads.md), "Timing".
+- Tempo sync of position. Grains on the beat came later ([clouds-rings-beads.md](clouds-rings-beads.md), "Timing"), and then note lengths for Position, Duration and Buffer ([buffer-and-sync.md](buffer-and-sync.md)).
 - A graph for the grains.
 - Making Bypass more visible on the page (offered separately).
 
@@ -105,7 +105,7 @@ The plugin isn't released, so changing ranges and defaults is allowed (AGENTS.md
 
 ### Longer grains and reach
 
-- The history grows from 2.5 s to 12 s: the furthest Position (6 s), plus its spray (2 s), plus a 2 s grain read backwards at the original pitch, which falls 2 × 2 s further behind as it plays. At 192 kHz that is 9.2 MB of floats, allocated in `prepare`.
+- The history grew from 2.5 s to 12 s here, and has since grown to 66 s for Buffer ([buffer-and-sync.md](buffer-and-sync.md), "Buffer"). The 12 s were: the furthest Position (6 s), plus its spray (2 s), plus a 2 s grain read backwards at the original pitch, which falls 2 × 2 s further behind as it plays. At 192 kHz that is 9.2 MB of floats, allocated in `prepare`.
 - A grain whose rate and length can't fit at the drawn position is moved closer, as now; one that can't fit anywhere is refused and counted. Long grains at four times speed, forwards or backwards, are the ones moved.
 - The cloud's capacity stays 128 grains. Long grains at high density fill it (2 s at 200/s is a fill factor of 400); then new grains are dropped and counted, as now. The fill-factor gain uses min (fill factor, 128), so the level doesn't fall when the cloud is full.
 - `isValid (const GranulatorDescription&)` checks the history against the new limits.
@@ -155,7 +155,7 @@ The grains have a band of their own above the reverb: [ui.md](ui.md), "Grains", 
 
 | Type | Test |
 | --- | --- |
-| Description | `isValid (granulator)` holds; a history too short for 6 s + 2 s + a reversed 2 s grain fails |
+| Description | `isValid (granulator)` holds; a history too short for the longest Buffer (60 s) + 2 s + a reversed 2 s grain fails |
 | Emitter | Reverse 0 births no reversed grain; Reverse 1 births only reversed ones; Reverse 0.25 reverses 25% within 2 points over 10,000 grains; no grain breaks the read invariants |
 | Emitter | at Duration 2 s, Position 6 s and spray 2 s, forwards and reversed at ±24 st, no grain breaks the read invariants |
 | Cloud | at 200 grains/s and 2 s the cloud holds 128 grains and counts the drops; the output level stays within 3 dB of the level at 64 grains |

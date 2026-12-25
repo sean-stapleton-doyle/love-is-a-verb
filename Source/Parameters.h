@@ -95,7 +95,8 @@ namespace params
     inline constexpr auto grainDuration = "grainDuration";          // ms
     inline constexpr auto grainDensity = "grainDensity";            // grains per second
     inline constexpr auto grainTiming = "grainTiming";              // choice: Timing
-    inline constexpr auto grainPosition = "grainPosition";          // ms behind the input
+    inline constexpr auto grainPosition = "grainPosition";          // ms behind the input, at a grainBuffer of 6 s
+    inline constexpr auto grainBuffer = "grainBuffer";              // s, how far back grainPosition reaches at its end (docs/buffer-and-sync.md)
     inline constexpr auto grainPositionSpray = "grainPositionSpray";// ms
     inline constexpr auto grainPitch = "grainPitch";                // semitones
     inline constexpr auto grainPitchSpray = "grainPitchSpray";      // semitones
@@ -116,6 +117,17 @@ namespace params
     inline constexpr auto tapCount = "tapCount";                    // 1..8
     inline constexpr auto tapFilter = "tapFilter";                  // -1 low-pass .. 0 off .. 1 high-pass
 
+    // Times given as note lengths (docs/buffer-and-sync.md, "Sync"). All choices: Sync.
+    inline constexpr auto grainBufferSync = "grainBufferSync";
+    inline constexpr auto grainPositionSync = "grainPositionSync";
+    inline constexpr auto grainDurationSync = "grainDurationSync";
+    inline constexpr auto predelaySync = "predelaySync";
+    inline constexpr auto expanseDelaySync = "expanseDelaySync";
+    inline constexpr auto ambientBloomSync = "ambientBloomSync";
+    inline constexpr auto tapeSync = "tapeSync";
+    inline constexpr auto lfo1Sync = "lfo1Sync";
+    inline constexpr auto lfo2Sync = "lfo2Sync";
+
     // The order of the choices; the stored value is the index. These match
     // the liv::dsp enums of the same names, which PluginProcessor checks.
     // An algorithm added later takes the first spare place, so no index moves
@@ -134,10 +146,13 @@ namespace params
     enum class LfoTarget { off, mix, tone, lowCut, width, echoDensity, shimmer, grainPosition, grainDensity, grainPitch };
     enum class TapSync { free, half, quarterDotted, quarter, quarterTriplet, eighthDotted, eighth, eighthTriplet, sixteenth };
     enum class GrainOrder { pre, post, parallel };
+    // liv::dsp::Sync, with spare places.
+    inline constexpr int syncCount = 20, syncPlaces = 32;
 
     // The parameter version hint that AU hosts need. Give parameters you add
     // later a higher number.
     inline constexpr int version = 1;
+    inline constexpr int secondVersion = 2;     // after 0.1.0
 
     struct Range
     {
@@ -176,6 +191,7 @@ namespace params
         inline constexpr Range grainDurationMs { 5.0f, 2000.0f, 300.0f };
         inline constexpr Range grainDensityHz { 1.0f, 200.0f, 12.0f };
         inline constexpr Range grainPositionMs { 0.0f, 6000.0f, 400.0f };
+        inline constexpr Range grainBufferS { 1.0f, 60.0f, 6.0f };
         inline constexpr Range grainPositionSprayMs { 0.0f, 2000.0f, 300.0f };
         inline constexpr Range grainPitch { -12.0f, 12.0f, 0.0f };
         inline constexpr Range grainPitchSpray { 0.0f, 12.0f, 0.0f };
@@ -215,6 +231,12 @@ namespace params
         inline constexpr Range grainToneHz { 1000.0f, 20000.0f, 6000.0f };
         inline constexpr Range grainDiffusion { 0.0f, 1.0f, 0.5f };
     }
+
+    // Grain position is a place in the buffer: its range is for a buffer of
+    // this length, the default, and stretches with it.
+    inline constexpr double positionRangeS = 6.0;
+    static_assert (static_cast<int> (ranges::grainPositionMs.max) == static_cast<int> (1000.0 * positionRangeS));
+    static_assert (static_cast<int> (ranges::grainBufferS.def) == static_cast<int> (positionRangeS));
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 }

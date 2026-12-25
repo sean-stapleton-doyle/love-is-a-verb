@@ -53,6 +53,7 @@ Added to [domain-model.md](domain-model.md), "Glossary":
 | Predelay, Mix, Grains | as before | | | |
 | Heads | `tapeHeads` (new, choice) | 1, 2, 3, 1+2, 2+3, 1+3, 1+2+3 | 1 | the choice |
 | Repeat rate | `repeatRate` (new) | 0 to 1 | 0.5 | head 1's delay at the target speed, "110 ms" |
+| Repeat rate sync | `tapeSync` | Free, or a note length | Free | "1/8D" |
 | Intensity | `intensity` (new) | 0 to 1 | 0.3 | % |
 | Echo | `echoLevel` (new) | 0 to 1 | 0.5 | % |
 | Spring | `springLevel` (new) | 0 to 1 | 0.3 | % |
@@ -102,6 +103,8 @@ The target speed is v* = v_min · (v_max / v_min)^p, for Repeat rate p: 0 is the
 ### Motor
 
 A one-pole lag per sample, with a time constant of 0.5 s when speeding up and 0.9 s when slowing down (the research's starting values). Repeat rate has no other smoothing: the motor is the smoothing, and the pitch glide comes from it.
+
+With a note length ([buffer-and-sync.md](buffer-and-sync.md)), the target speed is the one at which the last head that plays is that far behind: v* = d / t, for the head's distance d and the note's time t. The motor glides to it in the same way.
 
 ### Wow and flutter
 

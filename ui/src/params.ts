@@ -47,6 +47,8 @@ export type Formatter = (value: number, info: ParameterInfo) => string
 export interface BindOptions {
   /** Text for a parameter's value, by parameter ID. The default shows the value and its unit. */
   format?: Record<string, Formatter>
+  /** Called with each slider's redraw, for text that depends on more than its own value. */
+  follow?: (id: string, show: () => void) => void
   /** Knob travel for a full sweep, in pixels. Shift makes it ten times finer. */
   dragPixels?: number
 }
@@ -79,7 +81,10 @@ export async function bindParameters(root: ParentNode = document, options: BindO
     const displays = [...root.querySelectorAll<HTMLElement>(`[data-param-value="${CSS.escape(id)}"]`)]
     const format = options.format?.[id] ?? defaultFormat
 
-    if (info.kind === 'slider') bindSlider(element, info, displays, format, options.dragPixels ?? 200)
+    if (info.kind === 'slider') {
+      const show = bindSlider(element, info, displays, format, options.dragPixels ?? 200)
+      options.follow?.(id, show)
+    }
     else if (info.kind === 'toggle') bindToggle(element, info)
     else bindChoice(element, info)
   }
@@ -104,7 +109,7 @@ function bindSlider(
   displays: HTMLElement[],
   format: Formatter,
   dragPixels: number,
-): void {
+): () => void {
   const state = getSliderState(info.id)
 
   const show = () => {
@@ -128,10 +133,11 @@ function bindSlider(
     element.addEventListener('pointerdown', () => { state.sliderDragStarted() })
     element.addEventListener('pointerup', () => { state.sliderDragEnded() })
     element.addEventListener('input', () => { state.setNormalisedValue(Number(element.value)) })
-    return
+    return show
   }
 
   bindKnob(element, info, state, dragPixels)
+  return show
 }
 
 function bindKnob(element: HTMLElement, info: ParameterInfo, state: SliderState, dragPixels: number): void {

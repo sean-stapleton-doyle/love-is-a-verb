@@ -3,6 +3,7 @@
 #include "Concepts.h"
 #include "DelayLine.h"
 #include "Envelopes.h"
+#include "History.h"
 #include "Pan.h"
 #include "Random.h"
 #include "Transport.h"
@@ -18,7 +19,7 @@
 // Grains, the emitter that births them and the cloud that holds them
 // (docs/domain-model.md, "Granular" and "The granulator").
 //
-// A grain is a transient, enveloped, moving read of a delay line, the history.
+// A grain is a transient, enveloped, moving read of the history.
 // Times here are in samples at the current rate; EmitterSettings holds them in
 // seconds and the emitter converts.
 
@@ -73,7 +74,7 @@ namespace liv::dsp
         // recording faded to.
         // The two histories must have the same capacity.
         template <Interpolator I>
-        void process (const DelayLine& historyLeft, const DelayLine& historyRight, float& left, float& right, double headStep = 1.0)
+        void process (const History& historyLeft, const History& historyRight, float& left, float& right, double headStep = 1.0)
         {
             // The first and last samples land on the envelope's zeros.
             const auto phase = static_cast<float> (age) / static_cast<float> (length - 1);
@@ -88,7 +89,7 @@ namespace liv::dsp
 
         // A mono history: both sides read the same line.
         template <Interpolator I>
-        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
+        void process (const History& history, float& left, float& right, double headStep = 1.0)
         {
             process<I> (history, history, left, right, headStep);
         }
@@ -345,13 +346,13 @@ namespace liv::dsp
         // The sum of the live grains for this sample. Read, then write: call
         // before writing this sample's input to the history. headStep is 0
         // when no sample will be written: the history is frozen.
-        void process (const DelayLine& history, float& left, float& right, double headStep = 1.0)
+        void process (const History& history, float& left, float& right, double headStep = 1.0)
         {
             process (history, history, left, right, headStep);
         }
 
         // A stereo history: one line a side, of the same capacity.
-        void process (const DelayLine& historyLeft, const DelayLine& historyRight, float& left, float& right, double headStep = 1.0)
+        void process (const History& historyLeft, const History& historyRight, float& left, float& right, double headStep = 1.0)
         {
             left = 0.0f;
             right = 0.0f;

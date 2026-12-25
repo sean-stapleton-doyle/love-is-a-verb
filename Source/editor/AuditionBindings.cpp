@@ -53,6 +53,7 @@ namespace webview
             object->setProperty ("repeat", audition->getRepeat());
             object->setProperty ("gap", audition->getGap());
             object->setProperty ("level", audition->getLevelDb());
+            object->setProperty ("tempo", audition->getTempo());
             return result;
         }
 
@@ -87,6 +88,8 @@ namespace webview
                 audition->setGap (static_cast<double> (arg["gap"]));
             if (arg.hasProperty ("level"))
                 audition->setLevelDb (static_cast<float> (static_cast<double> (arg["level"])));
+            if (arg.hasProperty ("tempo"))
+                audition->setTempo (static_cast<double> (arg["tempo"]));
             return answer (true);
         }
 

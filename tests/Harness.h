@@ -66,4 +66,21 @@ namespace test
             return process (none);
         }
     };
+
+    // A host that plays, with the tempo, bar and position a test gives it.
+    struct Host : juce::AudioPlayHead
+    {
+        juce::Optional<PositionInfo> getPosition() const override
+        {
+            PositionInfo p;
+            p.setBpm (tempo);
+            p.setTimeSignature (TimeSignature { numerator, denominator });
+            p.setPpqPosition (quarters);
+            p.setIsPlaying (playing);
+            return p;
+        }
+        double tempo = 90.0, quarters = 0.0;
+        int numerator = 4, denominator = 4;
+        bool playing = true;
+    };
 }

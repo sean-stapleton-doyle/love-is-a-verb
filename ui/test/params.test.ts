@@ -168,6 +168,23 @@ describe('initial values', () => {
     expect(query('output[data-param-value="grainPosition"]').textContent).toBe('400 ms')
   })
 
+  test('Buffer sits by Freeze, for the cloud only, and stretches what Position reads', () => {
+    const buffer = query('.knob[data-param="grainBuffer"]')
+    expect(buffer.closest('.band-head')).not.toBeNull()
+    expect(query('output[data-param-value="grainBuffer"]').textContent).toBe('6.00 s')
+    fire('__juce__slidergrainBuffer', { eventType: 'valueChanged', value: 30 })
+    expect(query('output[data-param-value="grainBuffer"]').textContent).toBe('30.0 s')
+    expect(query('output[data-param-value="grainPosition"]').textContent).toBe('2.00 s')
+    expect(query('.knob[data-param="grainPosition"]').getAttribute('aria-valuetext')).toBe('2.00 s')
+    fire('__juce__slidergrainBuffer', { eventType: 'valueChanged', value: 6 })
+    expect(query('output[data-param-value="grainPosition"]').textContent).toBe('400 ms')
+
+    fire('__juce__comboBoxgrainEngine', { eventType: 'valueChanged', value: 1 })
+    expect(buffer.closest<HTMLElement>('.control')?.hidden).toBe(true)
+    fire('__juce__comboBoxgrainEngine', { eventType: 'valueChanged', value: 0 })
+    expect(buffer.closest<HTMLElement>('.control')?.hidden).toBe(false)
+  })
+
   test('the grains\' On and Freeze start off, and send a press', () => {
     const on = query('button[data-param="grainOn"]')
     expect(on.getAttribute('aria-pressed')).toBe('false')
@@ -327,8 +344,8 @@ describe('algorithms', () => {
     const bigKnobs = [...document.querySelectorAll('.knob.big')].filter(visible)
     expect(bigKnobs.map((k) => k.getAttribute('aria-label'))).toEqual(['Repeat rate'])
     expect([...document.querySelectorAll('.hero-name')].filter(visible).map((e) => e.textContent)).toEqual(['Repeat rate'])
-    // Repeat rate 0.5: head 1 at sqrt(69 x 177) ms.
-    expect(query('output[data-param-value="repeatRate"]').textContent).toBe('111 ms')
+    // Repeat rate 0.5: head 1 at 69 x sqrt(0.40 / 0.156) ms.
+    expect(query('output[data-param-value="repeatRate"]').textContent).toBe('110 ms')
     showAlgorithm(0)
     expect([...document.querySelectorAll('.knob.big')].filter(visible).map((k) => k.getAttribute('data-param'))).toEqual(['decayTime'])
   })

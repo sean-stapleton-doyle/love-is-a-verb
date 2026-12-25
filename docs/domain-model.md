@@ -77,7 +77,8 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 
 | Term | Meaning | Unit | Literature also says |
 | --- | --- | --- | --- |
-| History | The delay line that holds the recent input for grains to read | seconds | source buffer, grain buffer |
+| History | The recording that grains read from. It is always as long as the longest Buffer needs, and clears at once ([buffer-and-sync.md](buffer-and-sync.md)) | seconds | source buffer |
+| Buffer | How far back Position reaches at the end of its travel | seconds (1 to 60) | buffer size, window |
 | Grain | One windowed read from the history: born, read for its duration, then gone | — | particle, splice |
 | Onset | When a grain is born | sample time | start time |
 | Grain duration | How long a grain lasts | seconds (5 ms to 2 s) | grain size, window length |
@@ -88,7 +89,7 @@ One name per thing, used the same way in code, tests, parameters and the page. W
 | Pan | A grain's stereo position | −1 to 1 | spatial position |
 | Emitter | Decides when grains are born and draws their parameters | — | scheduler, grain generator |
 | Timing | When grains are born: Random or Even, Density times a second, or on each multiple of a note length | — | asynchronous, synchronous; stream |
-| Transport | The host's tempo and position in quarter notes, and whether it plays | — | playhead |
+| Transport | The host's tempo, bar length and position in quarter notes, and whether it plays | — | playhead |
 | Density | Mean grains born per second | hertz | grain rate |
 | Spray | Random spread of a parameter around its set value | same unit as the parameter | jitter, deviation, scatter |
 | Cloud | The set of live grains, with a fixed maximum | — | grain pool, voices |
@@ -145,6 +146,16 @@ From [expanse.md](expanse.md).
 | Warp | How far the other lines are shortened from Delay | 0 to 1 | — |
 | Density | How much the lines feed each other | 0 to 1 | diffusion, mixing |
 | Turn | The angle of one 2 × 2 step of the matrix: 0° keeps two groups of lines apart, 45° mixes them fully | degrees | kernel angle |
+
+### Tempo sync
+
+See [buffer-and-sync.md](buffer-and-sync.md).
+
+| Term | Meaning | Unit | Literature also says |
+|---|---|---|---|
+| Sync | A time given as a note length at the host's tempo, or Free | — | tempo sync, division |
+| Fitted | A note halved or doubled until it is within its control's limits | — | — |
+| Snap | Position rounded to a multiple of a note length | — | quantise, grid |
 
 ### LFOs
 
@@ -379,7 +390,8 @@ The mono algorithms take the average of the cloud's left and right outputs; Gerz
 | Density | 1 to 200 grains/s | 12 |
 | Engine | Cloud, Taps | Cloud |
 | Timing | Random, Even, or a note length from 1/2 to 1/32 | Random |
-| Position | 0 to 6 s behind the input | 400 ms |
+| Buffer | 1 to 60 s: how far back Position reaches at its end | 6 s |
+| Position | 0 to 6 s behind the input at a Buffer of 6 s, and in proportion at others | 400 ms |
 | Position spray | 0 to 2 s | 300 ms |
 | Pitch | −12 to +12 semitones | 0 |
 | Pitch spray | 0 to 12 semitones | 0 |
@@ -446,6 +458,6 @@ To show the model is not plate-specific, these must be expressible without chang
 
 ## Open questions
 
-1. **Decay control.** Answered: a decay time in seconds (`decayTime`), which each algorithm converts to its loop gains from its loop lengths and Size. Tempo sync will add new IDs and convert a note value to seconds in the adapter ([moorer.md](moorer.md), "Decay").
+1. **Decay control.** Answered: a decay time in seconds (`decayTime`), which each algorithm converts to its loop gains from its loop lengths and Size. Tempo sync ([buffer-and-sync.md](buffer-and-sync.md)) works the same way for the delay times: its own IDs, and a note turned into seconds in the adapter ([moorer.md](moorer.md), "Decay").
 2. **True stereo.** The plate takes a mono sum. A later stereo-in version could feed each loop from one channel. Leave for later?
 3. **Description loading.** Built-in descriptions are `constexpr` and checked at compile time. Loading them at run time (user-editable algorithms) would need the same checks run on load. Leave for later?
